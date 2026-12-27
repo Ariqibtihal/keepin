@@ -1,7 +1,7 @@
 [
   {
     "version": "0.5.5",
-    "date": "2026-12-26",
+    "date": "2026-12-27",
     "notes": {
       "en": [
         "Keepin now looks for a new version each time you open it, instead of once a day.",

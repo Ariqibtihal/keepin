@@ -12,7 +12,7 @@ keeps every version there listed here.
 
 ## [Unreleased]
 
-## [0.5.5] - 2026-12-26
+## [0.5.5] - 2026-12-27
 
 ### Added
 
@@ -28,7 +28,8 @@ keeps every version there listed here.
   not again the next time Keepin was opened.
 - Keepin checks for a new version each time it is opened, and hourly while it
   stays open, at least five minutes apart. Before, it checked once a day. An
-  update whose download keeps failing is still fetched at most once a day.
+  update whose download fails is tried again after about an hour, twice, and
+  then at most once a day.
 - Android: the check is also made on the way back to Keepin, and once a lost
   connection returns.
 

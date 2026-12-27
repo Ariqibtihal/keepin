@@ -238,11 +238,12 @@ once.
   download unfinished. A version that does not start is taken back
   automatically.
 - **Checks** run each time you open Keepin, and hourly while it stays open.
-  A new version is offered at the top of the Download page: on Android until
-  you install it, on Windows until it is downloaded or you close the notice.
-  On Android one also runs about once a day while Keepin is closed, and shows
-  a notification when a new version is out.
+  On Android, Keepin also checks about once a day while it is closed, and
+  shows a notification when a new version is out.
   You can turn automatic checks off and use *Check now* instead.
+- **A new version** is offered at the top of the Download page: on Android
+  until you install it, on Windows until it is downloaded or you close the
+  notice.
 - **What's New** appears once after an update. *Update history* lists the
   versions your computer ran and the notes of every release.
 

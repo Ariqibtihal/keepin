@@ -15,7 +15,7 @@ body:
     attributes:
       label: Keepin version
       description: Shown in Settings → About.
-      placeholder: "0.5.4"
+      placeholder: "0.5.5"
     validations:
       required: true
   - type: dropdown

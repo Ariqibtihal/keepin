@@ -135,11 +135,10 @@ type State struct {
 	Available *Artifact `json:"available,omitempty"`
 	// Ready names the verified download of Available, in Dir.
 	Ready string `json:"ready,omitempty"`
-	// TriedAt is when a download of Available began that did not finish:
-	// it failed, or Keepin closed or was ended meanwhile.
+	// TriedAt is when the last download of Available began, finished or not:
+	// a virus scanner may take away one that did.
 	TriedAt time.Time `json:"triedAt,omitempty"`
-	// Tries is how many downloads of Available began since the last that
-	// finished.
+	// Tries is how many downloads of Available began.
 	Tries int `json:"tries,omitempty"`
 }
 
@@ -225,11 +224,8 @@ func New(cfg Config) *Checker {
 			if err := c.verifyOffer(c.st); err != nil {
 				c.st.Available, c.st.Ready = nil, ""
 				c.st.CheckedAt = time.Time{}
-			} else if c.st.Ready != "" {
-				name := c.downloadName(*a)
-				if fi, err := os.Lstat(filepath.Join(cfg.Dir, name)); c.st.Ready != name || err != nil || !fi.Mode().IsRegular() || fi.Size() != a.Size {
-					c.st.Ready = ""
-				}
+			} else if !c.inPlace(c.st) {
+				c.st.Ready = ""
 			}
 		}
 		if switched {
@@ -237,6 +233,16 @@ func New(cfg Config) *Checker {
 		}
 	}
 	return c
+}
+
+// inPlace reports whether st's ready download is still there, by its name and
+// size; its bytes are checked before it is used.
+func (c *Checker) inPlace(st State) bool {
+	if st.Available == nil || st.Ready == "" || st.Ready != c.downloadName(*st.Available) {
+		return false
+	}
+	fi, err := os.Lstat(filepath.Join(c.cfg.Dir, st.Ready))
+	return err == nil && fi.Mode().IsRegular() && fi.Size() == st.Available.Size
 }
 
 // stateChannel is the channel st belongs to.
@@ -404,10 +410,10 @@ func (c *Checker) Due() bool {
 	return !within(Every, c.st.CheckedAt, now) && !within(Every, c.st.FailedAt, now)
 }
 
-// DownloadDue reports whether a download that did not finish is due again,
-// an hour after it began, or a day once it was tried again maxRetries times.
-// One never begun is not: the user may have only asked whether there is a
-// newer version.
+// DownloadDue reports whether a download that did not finish, or is no longer
+// there, is due again: an hour after it began, or a day once it was tried
+// again maxRetries times. One never begun is not: the user may have only asked
+// whether there is a newer version.
 func (c *Checker) DownloadDue() bool {
 	st := c.State()
 	wait := retryAfter
@@ -505,6 +511,8 @@ func (c *Checker) Check(ctx context.Context) (*Artifact, error) {
 	if newer && c.offered(m.App) {
 		if next.Available == nil || *next.Available != m.App {
 			next.Ready, next.TriedAt, next.Tries = "", time.Time{}, 0 // another release: an earlier download is not it
+		} else if !c.inPlace(next) {
+			next.Ready = "" // taken away since: DownloadDue says when to fetch it again
 		}
 		a := m.App
 		next.Available = &a
@@ -695,7 +703,7 @@ func (c *Checker) Download(ctx context.Context, progress func(done, total int64)
 	c.mu.Lock()
 	next = c.st
 	if next.Available != nil && *next.Available == a {
-		next.Ready, next.TriedAt, next.Tries = name, time.Time{}, 0
+		next.Ready = name
 	}
 	err = c.saveLocked(next)
 	c.mu.Unlock()

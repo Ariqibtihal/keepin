@@ -128,9 +128,9 @@ use `%LOCALAPPDATA%\Keepin` for data. Setup asks a running Keepin to close
 and stops if the user still needs to respond.
 
 Keepin checks each time it is opened and hourly while it stays open, at
-least five minutes apart. A failed download is tried again after an hour,
-twice, and then at most once a day. Up to 0.5.4 Keepin checked once a day,
-so those versions can find a release a day late. Users can turn off
+least five minutes apart. On Windows a failed download is tried again after
+an hour, twice, and then at most once a day. Up to 0.5.4 Keepin checked once
+a day, so those versions can find a release a day late. Users can turn off
 automatic checks or check manually. When closing with a finished queue,
 Keepin rechecks the signed offer, checks the downloaded app and probes its
 version before swapping files. It skips the swap at sign-out and shutdown.

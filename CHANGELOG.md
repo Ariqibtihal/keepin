@@ -27,9 +27,9 @@ keeps every version there listed here.
   leads to it. Before, a message at the bottom told of it for four seconds, and
   not again the next time Keepin was opened.
 - Keepin checks for a new version each time it is opened, and hourly while it
-  stays open, at least five minutes apart. Before, it checked once a day. An
-  update whose download fails is tried again after about an hour, twice, and
-  then at most once a day.
+  stays open, at least five minutes apart. Before, it checked once a day.
+- Windows: an update whose download fails is tried again after about an hour,
+  twice, and then at most once a day.
 - Android: the check is also made on the way back to Keepin, and once a lost
   connection returns.
 

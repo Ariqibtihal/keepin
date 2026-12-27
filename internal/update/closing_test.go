@@ -282,7 +282,7 @@ func look(t *testing.T, c *Checker, answered func()) bool {
 		if answered != nil {
 			answered()
 		}
-		if st := c.State(); st.Available == nil || !st.TriedAt.IsZero() && !c.DownloadDue() {
+		if st := c.State(); st.Available == nil || st.Ready == "" && !st.TriedAt.IsZero() && !c.DownloadDue() {
 			return false
 		}
 	} else if !c.DownloadDue() {
@@ -294,7 +294,7 @@ func look(t *testing.T, c *Checker, answered func()) bool {
 
 // A download that never finishes is tried again by itself maxRetries times,
 // across starts and later days too, and from then on once a day, though Keepin
-// checks at every start. Another release, and one that finished, start over.
+// checks at every start. Another release starts over.
 func TestADownloadThatNeverFinishesIsTriedOnceADay(t *testing.T) {
 	h, s, data := newHost(t), newSigner(t), t.TempDir()
 	h.publish(t, s, 7, "0.5.0", bigApp)
@@ -328,8 +328,61 @@ func TestADownloadThatNeverFinishesIsTriedOnceADay(t *testing.T) {
 	if got, want := hours(96, 120), []int{98}; !slices.Equal(got, want) {
 		t.Errorf("once it is whole at the hours %v, want %v", got, want)
 	}
-	if st := inData(h, s, data, now.Add(120*time.Hour)).State(); st.Ready == "" || st.Tries != 0 {
+	if st := inData(h, s, data, now.Add(120*time.Hour)).State(); st.Ready == "" {
 		t.Errorf("after it finished: %+v", st)
+	}
+}
+
+// A finished download that something takes away, such as a virus scanner, is
+// fetched again no more often than one that fails, whether Keepin stays open
+// or starts anew. One left alone is never fetched again.
+func TestADownloadTakenAwayIsNotFetchedEveryHour(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		open, take bool
+		want       []int
+	}{
+		{"stays open", true, true, []int{0, 1, 2, 26, 50}},
+		{"starts anew", false, true, []int{0, 1, 2, 26, 50}},
+		{"left alone, stays open", true, false, []int{0}},
+		{"left alone, starts anew", false, false, []int{0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, s, data := newHost(t), newSigner(t), t.TempDir()
+			h.publish(t, s, 7, "0.5.0", bigApp)
+			at := now
+			start := func() *Checker {
+				c := inData(h, s, data, now)
+				c.cfg.Now = func() time.Time { return at }
+				return c
+			}
+			c := start()
+			var got []int
+			for i := range 72 {
+				at = now.Add(time.Duration(i) * time.Hour)
+				if !tc.open {
+					c = start()
+				}
+				before := h.served
+				look(t, c, nil)
+				if h.served != before {
+					got = append(got, i)
+				}
+				st := c.State()
+				if st.Ready == "" {
+					continue
+				}
+				if tc.take {
+					if err := os.Remove(filepath.Join(c.cfg.Dir, st.Ready)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("downloaded at the hours %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

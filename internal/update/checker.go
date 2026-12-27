@@ -20,21 +20,23 @@ import (
 	"keepin.my.id/desktop/internal/owned"
 )
 
-// Every is how often a check runs while Keepin is open (PRD 9.4: at most
-// once a day, never blocking the start).
-const Every = 24 * time.Hour
+// Every is the least time between two checks Keepin makes by itself, whether
+// the last succeeded or not. It checks each time it is opened and hourly while
+// it stays open (PRD 9.4); GitHub hands out the same manifest for five minutes.
+const Every = 5 * time.Minute
 
 // maxManifest bounds a manifest download.
 const maxManifest = 64 << 10
 
-// retryAfter is how soon a failed check or download is tried again: at the
-// host's next hourly look, though it was tried a moment after the last one.
+// retryAfter is how soon a failed download is tried again: at the host's next
+// hourly look, though it was tried a moment after the last one.
 const retryAfter = 55 * time.Minute
 
 // maxRetries is how often a release's failed download is tried again by
-// itself; from then on only the day's check tries it. A slow line, or bytes
-// that never match, would else fetch the whole release every hour for good.
-const maxRetries = 2
+// itself after retryAfter; from then on it waits givenUp each time. A slow
+// line, or bytes that never match, would else fetch the whole release every
+// hour for good.
+const maxRetries, givenUp = 2, 24 * time.Hour
 
 // ErrOff marks a Keepin built without an update channel: no address or
 // no keys. Nothing is fetched.
@@ -133,11 +135,10 @@ type State struct {
 	Available *Artifact `json:"available,omitempty"`
 	// Ready names the verified download of Available, in Dir.
 	Ready string `json:"ready,omitempty"`
-	// TriedAt is when a download of Available began that did not finish:
-	// it failed, or Keepin closed or was ended meanwhile.
+	// TriedAt is when the last download of Available began, finished or not:
+	// a virus scanner may take away one that did.
 	TriedAt time.Time `json:"triedAt,omitempty"`
-	// Tries is how many downloads of Available began since the last that
-	// finished.
+	// Tries is how many downloads of Available began.
 	Tries int `json:"tries,omitempty"`
 }
 
@@ -223,11 +224,8 @@ func New(cfg Config) *Checker {
 			if err := c.verifyOffer(c.st); err != nil {
 				c.st.Available, c.st.Ready = nil, ""
 				c.st.CheckedAt = time.Time{}
-			} else if c.st.Ready != "" {
-				name := c.downloadName(*a)
-				if fi, err := os.Lstat(filepath.Join(cfg.Dir, name)); c.st.Ready != name || err != nil || !fi.Mode().IsRegular() || fi.Size() != a.Size {
-					c.st.Ready = ""
-				}
+			} else if !c.inPlace(c.st) {
+				c.st.Ready = ""
 			}
 		}
 		if switched {
@@ -235,6 +233,16 @@ func New(cfg Config) *Checker {
 		}
 	}
 	return c
+}
+
+// inPlace reports whether st's ready download is still there, by its name and
+// size; its bytes are checked before it is used.
+func (c *Checker) inPlace(st State) bool {
+	if st.Available == nil || st.Ready == "" || st.Ready != c.downloadName(*st.Available) {
+		return false
+	}
+	fi, err := os.Lstat(filepath.Join(c.cfg.Dir, st.Ready))
+	return err == nil && fi.Mode().IsRegular() && fi.Size() == st.Available.Size
 }
 
 // stateChannel is the channel st belongs to.
@@ -394,31 +402,31 @@ func (c *Checker) verifyOffer(st State) error {
 	return nil
 }
 
-// Due reports whether a check is due: none yet, the last a day ago, and
-// no failed one within the hour, nor a failed download, which the host may
-// try again after it.
+// Due reports whether a check is due: none was made, or failed, within Every.
 func (c *Checker) Due() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.cfg.Now()
-	if withinRetry(c.st.TriedAt, now) || c.st.FailedAt.After(c.st.CheckedAt) && withinRetry(c.st.FailedAt, now) {
-		return false
-	}
-	return c.st.CheckedAt.IsZero() || c.st.CheckedAt.After(now) || now.Sub(c.st.CheckedAt) >= Every
+	return !within(Every, c.st.CheckedAt, now) && !within(Every, c.st.FailedAt, now)
 }
 
-// DownloadDue reports whether a download that did not finish is due again,
-// an hour after it began and at most maxRetries times. One never begun is
-// not: the user may have only asked whether there is a newer version.
+// DownloadDue reports whether a download that did not finish, or is no longer
+// there, is due again: an hour after it began, or a day once it was tried
+// again maxRetries times. One never begun is not: the user may have only asked
+// whether there is a newer version.
 func (c *Checker) DownloadDue() bool {
 	st := c.State()
-	return c.On() && st.Available != nil && st.Ready == "" && !st.TriedAt.IsZero() && st.Tries <= maxRetries && !withinRetry(st.TriedAt, c.cfg.Now())
+	wait := retryAfter
+	if st.Tries > maxRetries {
+		wait = givenUp
+	}
+	return c.On() && st.Available != nil && st.Ready == "" && !st.TriedAt.IsZero() && !within(wait, st.TriedAt, c.cfg.Now())
 }
 
-// withinRetry reports whether what failed at t waits before it is tried
-// again. A time still to come was written while the clock was wrong.
-func withinRetry(t, now time.Time) bool {
-	return !t.IsZero() && !t.After(now) && now.Sub(t) < retryAfter
+// within reports whether t was less than d ago. A time still to come was
+// written while the clock was wrong.
+func within(d time.Duration, t, now time.Time) bool {
+	return !t.IsZero() && !t.After(now) && now.Sub(t) < d
 }
 
 // manifestCopy is ch's last valid manifest kept, in Dir: manifest.json
@@ -503,6 +511,8 @@ func (c *Checker) Check(ctx context.Context) (*Artifact, error) {
 	if newer && c.offered(m.App) {
 		if next.Available == nil || *next.Available != m.App {
 			next.Ready, next.TriedAt, next.Tries = "", time.Time{}, 0 // another release: an earlier download is not it
+		} else if !c.inPlace(next) {
+			next.Ready = "" // taken away since: DownloadDue says when to fetch it again
 		}
 		a := m.App
 		next.Available = &a
@@ -693,7 +703,7 @@ func (c *Checker) Download(ctx context.Context, progress func(done, total int64)
 	c.mu.Lock()
 	next = c.st
 	if next.Available != nil && *next.Available == a {
-		next.Ready, next.TriedAt, next.Tries = name, time.Time{}, 0
+		next.Ready = name
 	}
 	err = c.saveLocked(next)
 	c.mu.Unlock()

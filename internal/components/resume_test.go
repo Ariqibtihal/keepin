@@ -2,6 +2,7 @@ package components
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"keepin.my.id/desktop/internal/owned"
 	"net/http"
@@ -452,7 +453,7 @@ func TestExtractedFilesAreProvenAtOnce(t *testing.T) {
 				seal = func(p, sum string, n int64) error { r, _ := l.Rel(p); return l.SealAs(r, sum, n) }
 			}
 			files := []File{{From: "bin/a.exe", To: "a.exe"}, {From: "bin/b.dll", To: "b.dll"}}
-			if err := extract(archive, files, place, 1<<20, reserve, prove, seal); err != nil {
+			if err := extract(context.Background(), archive, "zip", files, place, 1<<20, reserve, prove, seal); err != nil {
 				t.Fatal(err)
 			}
 			// Stopped here: the next run proves them, and they go.

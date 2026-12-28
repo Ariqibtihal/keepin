@@ -1,9 +1,11 @@
 package components
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,12 +14,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/owned"
+	"keepin.my.id/desktop/internal/xz"
 )
 
 // officialHash finds asset's SHA-256 in a release's checksum list. "gnu"
@@ -101,45 +105,40 @@ func hashFile(p string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
-// extract copies the listed files out of a verified zip into dir, and
-// nothing else (PRD 9.2.5). An entry whose name escapes the archive, a
-// link, a name listed twice, or a listed file that is missing or not a
-// regular file fails the whole extraction.
+// extract copies the listed files out of a verified archive, a zip or a
+// tar.xz, into dir, and nothing else (PRD 9.2.5). An entry whose name escapes
+// the archive, a link, a name listed twice, or a listed file that is missing or
+// not a regular file fails the whole extraction. A tar.xz is read only as far
+// as its last listed file.
 // reserve, when set, enters each file in the ledger before it is created,
 // and gives what ends the trust its time gave it once it is closed, told
 // whether the write failed (RC4-01); prove, when set, starts the proof of each file as it is written, so its
 // bytes are confirmed as they are synced; seal, when set, records each
 // one's SHA-256 and size once it is whole. A stop during the extraction
 // leaves every byte written so far proven (independent reviews of RC3-01).
-func extract(archive string, files []File, dir string, limit int64, reserve func(path string) (closed func(failed bool), err error),
+func extract(ctx context.Context, archive, kind string, files []File, dir string, limit int64, reserve func(path string) (closed func(failed bool), err error),
 	prove func(path string, f *os.File) (*owned.Proof, error), seal func(path, sum string, n int64) error) error {
-	zr, err := zip.OpenReader(archive)
-	if err != nil {
-		return apperr.Wrap(apperr.ToolIntegrity, err, "opening the archive")
-	}
-	defer zr.Close()
 	want := map[string]string{}
 	for _, f := range files {
 		want[f.From] = f.To
 	}
 	seen := map[string]bool{}
-	for _, zf := range zr.File {
-		name := zf.Name
+	take := func(name string, regular bool, size int64, open func() (io.ReadCloser, error)) error {
 		if strings.Contains(name, `\`) || path.IsAbs(name) || strings.Contains(name, ":") || !fs.ValidPath(strings.TrimSuffix(name, "/")) {
 			return apperr.New(apperr.ToolIntegrity, "the archive holds an unsafe name")
 		}
 		to, ok := want[name]
 		if !ok {
-			continue
+			return nil
 		}
 		if seen[name] {
 			return apperr.New(apperr.ToolIntegrity, "the archive lists %s twice", name)
 		}
 		seen[name] = true
-		if !zf.Mode().IsRegular() {
+		if !regular {
 			return apperr.New(apperr.ToolIntegrity, "%s is not a regular file", name)
 		}
-		if int64(zf.UncompressedSize64) > limit {
+		if size > limit {
 			return apperr.New(apperr.ToolIntegrity, "%s is larger than expected", name)
 		}
 		dst := filepath.Join(dir, filepath.FromSlash(to))
@@ -154,7 +153,7 @@ func extract(archive string, files []File, dir string, limit int64, reserve func
 				return apperr.Wrap(apperr.FolderDenied, err, "staging %s", to)
 			}
 		}
-		sum, n, err := copyEntry(zf, dst, limit, prove)
+		sum, n, err := copyEntry(name, size, open, dst, limit, prove)
 		closed(err != nil)
 		if err != nil {
 			return err
@@ -164,6 +163,16 @@ func extract(archive string, files []File, dir string, limit int64, reserve func
 				return apperr.Wrap(apperr.StateWriteFailed, err, "recording %s", to)
 			}
 		}
+		return nil
+	}
+	var err error
+	if kind == tarXZ {
+		err = eachInTarXZ(ctx, archive, func() bool { return len(seen) == len(want) }, take)
+	} else {
+		err = eachInZip(ctx, archive, take)
+	}
+	if err != nil {
+		return err
 	}
 	for _, f := range files {
 		if !seen[f.From] {
@@ -173,12 +182,75 @@ func extract(archive string, files []File, dir string, limit int64, reserve func
 	return nil
 }
 
+// entry is told of each entry of an archive: its name, whether it is a
+// regular file, its size, and how to read it.
+type entry func(name string, regular bool, size int64, open func() (io.ReadCloser, error)) error
+
+func eachInZip(ctx context.Context, archive string, take entry) error {
+	zr, err := zip.OpenReader(archive)
+	if err != nil {
+		return apperr.Wrap(apperr.ToolIntegrity, err, "opening the archive")
+	}
+	defer zr.Close()
+	for _, zf := range zr.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := take(zf.Name, zf.Mode().IsRegular(), int64(zf.UncompressedSize64), zf.Open); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func eachInTarXZ(ctx context.Context, archive string, done func() bool, take entry) error {
+	f, err := os.Open(archive)
+	if err != nil {
+		return apperr.Wrap(apperr.ToolIntegrity, err, "opening the archive")
+	}
+	defer f.Close()
+	// Unpacking holds as much in memory as came out so far, up to 256 MB:
+	// it goes back to the system at once.
+	defer debug.FreeOSMemory()
+	xr, err := xz.NewReader(untilDone{ctx, f})
+	if err != nil {
+		return apperr.Wrap(apperr.ToolIntegrity, err, "opening the archive")
+	}
+	tr := tar.NewReader(xr)
+	for !done() {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return apperr.Wrap(apperr.ToolIntegrity, err, "reading the archive")
+		}
+		if err := take(h.Name, h.Typeflag == tar.TypeReg, h.Size, func() (io.ReadCloser, error) { return io.NopCloser(tr), nil }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// untilDone reads r until ctx ends.
+type untilDone struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p)
+}
+
 // copyEntry writes one entry to dst, a new file, synced; it returns the
 // SHA-256 and size of what it wrote.
-func copyEntry(zf *zip.File, dst string, limit int64, prove func(path string, f *os.File) (*owned.Proof, error)) (string, int64, error) {
-	r, err := zf.Open()
+func copyEntry(name string, size int64, open func() (io.ReadCloser, error), dst string, limit int64, prove func(path string, f *os.File) (*owned.Proof, error)) (string, int64, error) {
+	r, err := open()
 	if err != nil {
-		return "", 0, apperr.Wrap(apperr.ToolIntegrity, err, "reading %s", zf.Name)
+		return "", 0, apperr.Wrap(apperr.ToolIntegrity, err, "reading %s", name)
 	}
 	defer r.Close()
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -194,7 +266,7 @@ func copyEntry(zf *zip.File, dst string, limit int64, prove func(path string, f 
 		proof, err := prove(dst, w)
 		if err != nil {
 			w.Close()
-			return "", 0, apperr.Wrap(apperr.StateWriteFailed, err, "recording %s", zf.Name)
+			return "", 0, apperr.Wrap(apperr.StateWriteFailed, err, "recording %s", name)
 		}
 		pw = proof.Writer(w)
 		out = pw
@@ -215,13 +287,13 @@ func copyEntry(zf *zip.File, dst string, limit int64, prove func(path string, f 
 		err = cerr
 	}
 	if errors.Is(err, owned.ErrNotRecorded) {
-		return "", 0, apperr.Wrap(apperr.StateWriteFailed, err, "recording %s", zf.Name)
+		return "", 0, apperr.Wrap(apperr.StateWriteFailed, err, "recording %s", name)
 	}
 	if err != nil {
-		return "", 0, apperr.Wrap(apperr.ToolIntegrity, err, "extracting %s", zf.Name)
+		return "", 0, apperr.Wrap(apperr.ToolIntegrity, err, "extracting %s", name)
 	}
-	if n > limit || n != int64(zf.UncompressedSize64) {
-		return "", 0, apperr.New(apperr.ToolIntegrity, "%s has an unexpected size", zf.Name)
+	if n > limit || n != size {
+		return "", 0, apperr.New(apperr.ToolIntegrity, "%s has an unexpected size", name)
 	}
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }

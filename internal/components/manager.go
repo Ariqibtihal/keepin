@@ -113,7 +113,7 @@ func (s Status) UpdateAvailable() bool {
 
 // Config is what a manager needs.
 type Config struct {
-	// Dir is the data folder (%LOCALAPPDATA%\Keepin); components go to
+	// Dir is the data folder (hostfs.DataDir); components go to
 	// bin\, downloads to staging\, their record to components.json.
 	Dir    string
 	HTTP   *http.Client
@@ -1046,7 +1046,7 @@ func (m *Manager) install(ctx context.Context, rel Release, it *item) (err error
 	// run is what was written: a file changed since is refused.
 	place := filepath.Join(stage, "files")
 	written := map[string]string{}
-	if rel.Archive == "zip" {
+	if rel.Archive != "" {
 		var limit int64 = 1 << 30
 		prove := func(p string, f *os.File) (*owned.Proof, error) { return m.own.Prove(m.rel(p), f, 0) }
 		seal := func(p, sum string, n int64) error {
@@ -1064,7 +1064,7 @@ func (m *Manager) install(ctx context.Context, rel Release, it *item) (err error
 				m.own.Closed(m.rel(p))
 			}, m.reserve(p)
 		}
-		if err := extract(pkg, rel.Files, place, limit, reserve, prove, seal); err != nil {
+		if err := extract(ctx, pkg, rel.Archive, rel.Files, place, limit, reserve, prove, seal); err != nil {
 			return err
 		}
 	} else {
@@ -1098,7 +1098,11 @@ func (m *Manager) install(ctx context.Context, rel Release, it *item) (err error
 	}
 
 	// 4. The executable must state the approved version (and FFmpeg its
-	// MP3 encoder) before it is activated.
+	// MP3 encoder) before it is activated. Linux runs only what is marked as
+	// a program, and a download is not.
+	if err := os.Chmod(filepath.Join(place, filepath.FromSlash(rel.Exe)), 0o755); err != nil {
+		return apperr.Wrap(apperr.FolderDenied, err, "marking the component as a program")
+	}
 	for _, p := range rel.Probes {
 		if err := m.probe(ctx, filepath.Join(place, filepath.FromSlash(rel.Exe)), p); err != nil {
 			return err

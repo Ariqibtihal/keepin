@@ -12,6 +12,12 @@ keeps every version there listed here.
 
 ## [Unreleased]
 
+### Added
+
+- Android: a download moves aside under a finger: to the left to delete its
+  file, which asks first, to the right to share it or to take it off the
+  history.
+
 ### Fixed
 
 - Windows: the banner about a newer Keepin stays once that version is

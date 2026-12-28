@@ -109,6 +109,7 @@ type app struct {
 	fresh     bool                   // a new installation
 	news      []releasenotes.Release // to show once the user has nothing else to look at
 	seen      func()                 // notes that what opened by itself was seen, as it is closed
+	swiped    swiped                 // the download moved aside to show its actions
 	// fontAt is the file fontFile last wrote, of the font fontOf.
 	fontOf, fontAt string
 

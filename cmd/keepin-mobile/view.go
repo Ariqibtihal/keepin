@@ -145,6 +145,7 @@ func (a *app) shell() {
 	ui.Show(func() bool { return a.page.Get() != pageDownload }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.page.Set(pageDownload) })
 	})
+	ui.Watch(a.page.Get, func(_, _ int) { a.swiped.close() })
 	a.sheet.view()
 	ui.Watch(a.sheet.open.Get, func(on, _ bool) {
 		if field := a.field.Peek(); on && field != nil {

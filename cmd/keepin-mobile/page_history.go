@@ -200,10 +200,34 @@ func (a *app) fileRow(r row, dated bool) {
 	// A line breaks between facts, not inside one.
 	keep := func(text string) string { return strings.ReplaceAll(text, " ", "\u00a0") }
 	facts := keep(when) + " · " + strings.ReplaceAll(r.Format, " · ", "\u00a0· ") + " · " + keep(size(r.Size))
+	leading, trailing := a.rowSwipes(r)
+	a.swipeRow(leading, trailing, func() { a.fileFace(r, facts) })
+}
+
+// rowSwipes are what a row uncovers: sharing it and taking it off the history
+// as it goes right, deleting its file, which asks first, as it goes left.
+func (a *app) rowSwipes(r row) (leading, trailing []swipeAction) {
+	if r.Name != "" {
+		leading = append(leading, swipeAction{tr("Bagikan", "Share"), iconShare, s.Palette.Accent, s.Palette.AccentText, func() { a.shareFile(r) }})
+		trailing = append(trailing, swipeAction{tr("Hapus file", "Delete the file"), iconTrash, s.Palette.Danger, s.Palette.Background, func() { a.askDelete(r) }})
+	}
+	if r.Listed {
+		leading = append(leading, swipeAction{tr("Hapus dari riwayat", "Remove from the history"), iconRemove, s.Palette.SurfacePressed, s.Palette.Text, func() { a.unlist(r) }})
+	}
+	return leading, trailing
+}
+
+// fileFace is what a row shows at rest.
+func (a *app) fileFace(r row, facts string) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
-		open := func() { a.playHere(r) }
-		if r.Name == "" {
-			open = func() { a.actions(r) }
+		open := func() {
+			switch {
+			case a.swiped.close(): // a tap puts back the row moved aside
+			case r.Name == "":
+				a.actions(r)
+			default:
+				a.playHere(r)
+			}
 		}
 		says := []string{r.Title, r.origin(), facts, r.length()}
 		if r.Name == "" {
@@ -230,8 +254,28 @@ func (a *app) fileRow(r row, dated bool) {
 				}
 			})
 		})
-		iconButton(iconMore, trf("Tindakan untuk %s", "Actions for %s", r.Title), func() { a.actions(r) })
+		iconButton(iconMore, trf("Tindakan untuk %s", "Actions for %s", r.Title), func() {
+			a.swiped.close()
+			a.actions(r)
+		})
 	})
+}
+
+// unlist takes a row off the history and says that its file stays.
+func (a *app) unlist(r row) {
+	a.forget(r)
+	if r.Name != "" {
+		a.toast(tr("Dihapus dari riwayat. File tetap ada.", "Removed from the history. The file stays."), "", nil)
+	}
+}
+
+// askDelete deletes the file of r once the user confirms.
+func (a *app) askDelete(r row) {
+	stays := tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di galeri tetap ada.", "The file is deleted from Keepin for good. Copies in the gallery stay.")
+	if r.audio() {
+		stays = tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di Musik tetap ada.", "The file is deleted from Keepin for good. Copies in Music stay.")
+	}
+	a.sheet.ask(tr("Hapus file ini?", "Delete this file?"), stays, tr("Ya, hapus", "Yes, delete"), func() { a.deleteFile(r) })
 }
 
 // actions are what can be done with a download. Taking it off the history
@@ -273,22 +317,10 @@ func (a *app) actions(r row) {
 			if r.Name != "" {
 				note = tr("File tetap ada di File tersimpan", "The file stays under Saved files")
 			}
-			a.sheet.action(iconRemove, tr("Hapus dari riwayat", "Remove from the history"), note, false, func() {
-				a.forget(r)
-				if r.Name != "" {
-					a.toast(tr("Dihapus dari riwayat. File tetap ada.", "Removed from the history. The file stays."), "", nil)
-				}
-			})
+			a.sheet.action(iconRemove, tr("Hapus dari riwayat", "Remove from the history"), note, false, func() { a.unlist(r) })
 		}
 		if r.Name != "" {
-			a.sheet.action(iconTrash, tr("Hapus file", "Delete the file"), tr("Menghapus media dari Keepin", "Deletes the media from Keepin"), true, func() {
-				stays := tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di galeri tetap ada.", "The file is deleted from Keepin for good. Copies in the gallery stay.")
-				if r.audio() {
-					stays = tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di Musik tetap ada.", "The file is deleted from Keepin for good. Copies in Music stay.")
-				}
-				a.sheet.ask(tr("Hapus file ini?", "Delete this file?"), stays,
-					tr("Ya, hapus", "Yes, delete"), func() { a.deleteFile(r) })
-			})
+			a.sheet.action(iconTrash, tr("Hapus file", "Delete the file"), tr("Menghapus media dari Keepin", "Deletes the media from Keepin"), true, func() { a.askDelete(r) })
 		}
 	})
 }

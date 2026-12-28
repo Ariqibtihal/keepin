@@ -312,4 +312,9 @@ var portuguese = map[string]string{
 	"This file cannot be played in Keepin. It is still saved. Try another app.":                                                                                           "Este arquivo não pode ser reproduzido no Keepin. Ele continua salvo. Tente outro app.",
 	"This phone cannot play this file. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.":                                 "Este celular não consegue reproduzir este arquivo. Geralmente falta o decodificador H.265 ou AV1. O arquivo continua salvo. Tente outro app, como o VLC.",
 	"This phone can play only the sound of this file, not its picture. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.": "Este celular só consegue reproduzir o som deste arquivo, não a imagem. Geralmente falta o decodificador H.265 ou AV1. O arquivo continua salvo. Tente outro app, como o VLC.",
+	"%d links found": "%d links encontrados",
+	"All go to the queue in the default format: %s.":       "Todos vão para a fila no formato padrão: %s.",
+	"Other links that are not supported are left out: %d.": "Outros links não compatíveis ficam de fora: %d.",
+	"Download all":                 "Baixar tudo",
+	"%d links added to the queue.": "%d links adicionados à fila.",
 }

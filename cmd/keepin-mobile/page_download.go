@@ -100,31 +100,31 @@ func (a *app) searchButtons() {
 	})
 }
 
-// platformOf is the platform of the link in text, "" without one Keepin
-// reads on this phone.
-func (a *app) platformOf(text string) link.Platform {
-	if l, err := link.ParseText(text); err == nil && a.reads(l.Platform) {
-		return l.Platform
-	}
-	return ""
-}
-
-// chips name the platforms; the one of the link in the field lights up.
+// chips name the platforms; those of the links in the field light up.
 func (a *app) chips() {
+	in := ui.NewMemo(func() string {
+		found := ","
+		links, _ := a.linksOf(a.input.Get())
+		for _, l := range links {
+			found += string(l.Platform) + ","
+		}
+		return found
+	})
+	has := func(p link.Platform) bool { return strings.Contains(in.Get(), ","+string(p)+",") }
 	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).
 		Group().Label(tr("Platform yang didukung", "Supported platforms")).Children(func() {
 		for _, p := range platforms {
 			if !a.reads(p) {
 				continue
 			}
-			on := func() bool { return a.platformOf(a.input.Get()) == p }
+			on := func() bool { return has(p) }
 			ui.Text(p.Name()).Style(tight(12), s.FontWeight(s.Medium), s.Padding(4, 10), s.Radius(round), s.BorderWidth(1), s.TextColor(s.Palette.TextMuted),
 				s.BorderColor(s.Palette.Border), s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
 				ui.Animate(&ui.Transition{Colors: true}))
 		}
 	})
 	// Another party sees the link: said where it is about to be sent.
-	ui.Show(func() bool { return a.platformOf(a.input.Get()) == link.TikTok }, func() {
+	ui.Show(func() bool { return has(link.TikTok) }, func() {
 		ui.Text(tr("Tautan TikTok dikirim ke tikwm.com untuk mencari videonya.", "TikTok links are sent to tikwm.com to find the video.")).Style(mutedText())
 	})
 }

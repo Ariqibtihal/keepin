@@ -312,4 +312,9 @@ var hindi = map[string]string{
 	"This file cannot be played in Keepin. It is still saved. Try another app.":                                                                                           "यह फ़ाइल Keepin में नहीं चल सकती. यह अब भी सेव है. कोई दूसरा ऐप आज़माएं.",
 	"This phone cannot play this file. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.":                                 "यह फ़ोन इस फ़ाइल को नहीं चला सकता. आमतौर पर इसमें H.265 या AV1 डिकोडर नहीं होता. फ़ाइल अब भी सेव है. कोई दूसरा ऐप आज़माएं, जैसे VLC.",
 	"This phone can play only the sound of this file, not its picture. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.": "यह फ़ोन इस फ़ाइल की सिर्फ़ आवाज़ चला सकता है, तस्वीर नहीं. आमतौर पर इसमें H.265 या AV1 डिकोडर नहीं होता. फ़ाइल अब भी सेव है. कोई दूसरा ऐप आज़माएं, जैसे VLC.",
+	"%d links found": "%d लिंक मिले",
+	"All go to the queue in the default format: %s.":       "सभी डिफ़ॉल्ट फ़ॉर्मैट में कतार में जाएंगे: %s.",
+	"Other links that are not supported are left out: %d.": "जो अन्य लिंक समर्थित नहीं हैं, वे छोड़ दिए गए: %d.",
+	"Download all":                 "सभी डाउनलोड करें",
+	"%d links added to the queue.": "%d लिंक कतार में जोड़े गए.",
 }

@@ -591,7 +591,7 @@ func (a *app) paste(text string) {
 	if text == a.input.Peek() {
 		return
 	}
-	if l, err := link.ParseText(text); err == nil && a.reads(l.Platform) {
+	if links, _ := a.linksOf(text); len(links) > 0 {
 		a.share(text)
 		return
 	}
@@ -608,7 +608,10 @@ func (a *app) share(text string) {
 	if a.toTop != nil {
 		a.toTop()
 	}
-	if l, err := link.ParseText(text); err == nil {
+	if links, _ := a.linksOf(text); len(links) > 1 {
+		// Android's field shows them beside each other.
+		text = strings.Join(strings.Fields(text), " ")
+	} else if l, err := a.oneLink(text); err == nil {
 		if keyOf(l) == a.pending {
 			return
 		}
@@ -781,7 +784,14 @@ func (a *app) check() {
 	a.checkedInput = a.input.Peek()
 	a.diagnostic.Set("")
 	a.refused.Set("")
-	l, err := link.ParseText(a.checkedInput)
+	if links, others := a.linksOf(a.checkedInput); len(links) > 1 {
+		a.lookup.Set(nil)
+		a.dropPicture()
+		a.say("")
+		a.askSeveral(links, others)
+		return
+	}
+	l, err := a.oneLink(a.checkedInput)
 	if err == nil && a.recent.holds(keyOf(l)) {
 		if a.lookup.Peek() == nil {
 			a.show(a.recent.result)

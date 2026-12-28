@@ -14,12 +14,16 @@ keeps every version there listed here.
 
 ### Added
 
+- Android: several links pasted or shared at once go to the queue together, in
+  the default format, once you confirm.
 - Android: a download moves aside under a finger: to the left to delete its
   file, which asks first, to the right to share it or to take it off the
   history.
 
 ### Fixed
 
+- Android: a post shared by TikTok Lite is found; the link to the app that comes
+  with it had the whole text refused.
 - Windows: the banner about a newer Keepin stays once that version is
   downloaded, says that it is ready and offers to restart; it went away without
   a word.

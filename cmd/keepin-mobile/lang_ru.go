@@ -312,4 +312,9 @@ var russian = map[string]string{
 	"This file cannot be played in Keepin. It is still saved. Try another app.":                                                                                           "Этот файл нельзя воспроизвести в Keepin. Он по-прежнему сохранён. Попробуйте другое приложение.",
 	"This phone cannot play this file. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.":                                 "Этот телефон не может воспроизвести файл. Обычно не хватает декодера H.265 или AV1. Файл по-прежнему сохранён. Попробуйте другое приложение, например VLC.",
 	"This phone can play only the sound of this file, not its picture. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.": "Этот телефон может воспроизвести только звук файла, без изображения. Обычно не хватает декодера H.265 или AV1. Файл по-прежнему сохранён. Попробуйте другое приложение, например VLC.",
+	"%d links found": "Найдено ссылок: %d",
+	"All go to the queue in the default format: %s.":       "Все попадут в очередь в формате по умолчанию: %s.",
+	"Other links that are not supported are left out: %d.": "Другие ссылки не поддерживаются и пропущены: %d.",
+	"Download all":                 "Скачать все",
+	"%d links added to the queue.": "Добавлено ссылок в очередь: %d.",
 }

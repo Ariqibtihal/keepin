@@ -312,4 +312,9 @@ var chinese = map[string]string{
 	"This file cannot be played in Keepin. It is still saved. Try another app.":                                                                                           "此文件无法在 Keepin 中播放，但仍已保存。请试试其他应用。",
 	"This phone cannot play this file. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.":                                 "这部手机无法播放此文件，通常是因为缺少 H.265 或 AV1 解码器。文件仍已保存。请试试其他应用，例如 VLC。",
 	"This phone can play only the sound of this file, not its picture. It usually lacks the H.265 or AV1 decoder. The file is still saved. Try another app, such as VLC.": "这部手机只能播放此文件的声音，无法显示画面，通常是因为缺少 H.265 或 AV1 解码器。文件仍已保存。请试试其他应用，例如 VLC。",
+	"%d links found": "找到 %d 个链接",
+	"All go to the queue in the default format: %s.":       "全部以默认格式加入队列：%s。",
+	"Other links that are not supported are left out: %d.": "其他不支持的链接已跳过：%d 个。",
+	"Download all":                 "全部下载",
+	"%d links added to the queue.": "已将 %d 个链接加入队列。",
 }

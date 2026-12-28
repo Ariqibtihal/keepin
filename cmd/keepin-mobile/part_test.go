@@ -127,3 +127,39 @@ func TestPartInQueueAndHistory(t *testing.T) {
 	a.page.Set(pageHistory)
 	until(t, tt, "the part", func() bool { return tt.HasText("1:20–2:05") && tt.HasText("00:45") })
 }
+
+// A finger that rests on the slider and then scrolls the page leaves the part
+// as it was.
+func TestScrollingFromThePartsSlider(t *testing.T) {
+	a, tt := start(t, t.TempDir(), longVideo(), &fakePhone{})
+	a.share(watch)
+	until(t, tt, "choices", func() bool { return tt.HasText("Potong bagian") })
+	click(t, tt, "Potong bagian")
+	r, _ := tt.Find("Bagian yang disimpan")
+	tt.Resize(360, 640)
+	tt.Scroll(ui.Point{X: 180, Y: 320}, 0, r.Y-400)
+	tt.Advance(time.Second)
+	bar, ok := tt.AccessByRole(ui.RoleGroup, "Bagian yang disimpan")
+	if !ok || bar.Bounds.Y < 200 || bar.Bounds.Y > 500 {
+		t.Fatalf("slider %v at %v", ok, bar.Bounds)
+	}
+	r = bar.Bounds
+	at := ui.Point{X: r.X + r.W*0.4, Y: r.Y + r.H/2}
+	tt.FingerDown(at)
+	tt.Advance(300 * time.Millisecond)
+	if value(t, tt, "Mulai") == "0:00" {
+		t.Fatal("a finger resting on the slider moves nothing")
+	}
+	for dy := float32(10); dy <= 120; dy += 10 {
+		tt.FingerMove(ui.Point{X: at.X, Y: at.Y - dy})
+	}
+	tt.FingerUp(ui.Point{X: at.X, Y: at.Y - 120})
+	tt.Frame()
+	now, _ := tt.AccessByRole(ui.RoleGroup, "Bagian yang disimpan")
+	if now.Bounds.Y == r.Y {
+		t.Fatal("the page did not scroll")
+	}
+	if from, to := value(t, tt, "Mulai"), value(t, tt, "Selesai"); from != "0:00" || to != "10:00" {
+		t.Errorf("scrolling left the part from %s to %s", from, to)
+	}
+}

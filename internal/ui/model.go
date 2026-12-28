@@ -249,6 +249,8 @@ type Model struct {
 	loadErr   *ui.Signal[string]
 	// unread is settings.json not read yet: the view shows the defaults.
 	unread bool
+	// network is Settings > Network as last shown, nil before.
+	network *NetworkForm
 	// saved are the settings the view last showed as saved.
 	saved settings.Settings
 
@@ -1151,6 +1153,9 @@ func (m *Model) readLate() {
 	m.d.Jobs.SetMaxActive(st.MaxActive)
 	if m.d.Network != nil {
 		m.d.Network.Use(st.Network)
+		if m.network != nil {
+			m.network.Refresh()
+		}
 		m.networkChanged()
 	}
 }

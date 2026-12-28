@@ -13,6 +13,7 @@ func TestParse(t *testing.T) {
 		"80.5": 80*s + 500*time.Millisecond, "80,5": 80*s + 500*time.Millisecond, "1:20.25": 80*s + 250*time.Millisecond,
 		"1.20": 80 * s, "1,20": 80 * s, "1.02.03": 3723 * s, "2.125": 2125 * time.Millisecond,
 		"80s": 80 * s, "1m20s": 80 * s, "1h2m3s": 3723 * s, "2M": 120 * s, "1:2:3": 3723 * s,
+		"1：20": 80 * s, "１：２０": 80 * s, "1。20": 80 * s, "१:२०": 80 * s,
 	} {
 		if got, ok := Parse(text); !ok || got != want {
 			t.Errorf("Parse(%q) = %v, %v, want %v", text, got, ok, want)

@@ -53,16 +53,21 @@ func (e *Engine) fetchPlaylist(ctx context.Context, src transfer.Source, s platf
 	if t.Stored > 0 {
 		at = *t.Parts
 	}
-	if at.Parts > len(parts) {
+	// The segments of a part count from its first.
+	first, end, size := 0, len(parts), s.Playlist.Size
+	if t.Cut != nil {
+		first, end, size = t.Cut.First, t.Cut.End, t.Cut.Size
+	}
+	if end > len(parts) || first+at.Parts > end {
 		return apperr.New(apperr.RestartNeeded, "the playlist is shorter than what was saved")
 	}
 	var left, past time.Duration
-	for _, p := range parts[at.Parts:] {
+	for _, p := range parts[first+at.Parts : end] {
 		left += p.Length
 	}
-	share, told := max(s.Playlist.Size-t.Stored, 0), int64(0)
+	share, told := max(size-t.Stored, 0), int64(0)
 	want := mpegts.Lengths{Video: s.Playlist.Video, Audio: s.Playlist.Audio}
-	return e.Downloader.FetchParts(ctx, src, parts, at.Parts, len(parts), func(i int, data []byte) error {
+	return e.Downloader.FetchParts(ctx, src, parts, first+at.Parts, end, func(i int, data []byte) error {
 		b, next, err := at.Append(data, want)
 		if errors.Is(err, mpegts.ErrUnsupported) {
 			return apperr.Wrap(apperr.NoFormat, err, "reading a segment")
@@ -80,7 +85,7 @@ func (e *Engine) fetchPlaylist(ctx context.Context, src transfer.Source, s platf
 		t.Stored += int64(len(b))
 		state := at
 		t.Parts = &state
-		if at.Parts == len(parts) {
+		if first+at.Parts == end {
 			t.Total = t.Stored
 		}
 		saved(t)

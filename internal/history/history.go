@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/fsutil"
 )
 
@@ -40,6 +41,9 @@ type Entry struct {
 	// members of schema 1: an older Keepin ignores them.
 	Author  string `json:"author,omitempty"`
 	Seconds int    `json:"seconds,omitempty"`
+	// Part is the part of the media the file holds, where only one was
+	// saved; Seconds is its length then.
+	Part clip.Range `json:"part,omitzero"`
 }
 
 type file struct {

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/fsutil"
 )
 
@@ -178,5 +180,29 @@ func TestChange(t *testing.T) {
 	got := again.Entries()
 	if len(got) != 2 || got[1].Key != "a" || got[1].Seconds != 75 || !got[1].Match("dapur", "") || got[0].Match("dapur", "") {
 		t.Fatalf("entries %+v", got)
+	}
+}
+
+// The part a file holds is kept; an entry of the whole media, and one of an
+// older Keepin, has none.
+func TestPartIsKept(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "history.json")
+	s := New(p, nil)
+	e := entry(1)
+	e.Part = clip.Range{From: 80 * time.Second, To: 125 * time.Second}
+	s.Add(entry(2))
+	if err := s.Add(e); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil || strings.Count(string(raw), `"part"`) != 1 {
+		t.Fatalf("%v: %s", err, raw)
+	}
+	again := New(p, nil)
+	if err := again.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Entries(); got[0].Part != e.Part || got[1].Part.Set() {
+		t.Fatalf("entries = %+v", got)
 	}
 }

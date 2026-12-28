@@ -2,8 +2,10 @@ package link
 
 import (
 	"testing"
+	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 )
 
 func TestParseYouTube(t *testing.T) {
@@ -275,6 +277,36 @@ func TestLinkInChineseShareText(t *testing.T) {
 	} {
 		if l, err := ParseText(text); err != nil || l.Platform != want {
 			t.Errorf("%s: %+v %v", text, l, err)
+		}
+	}
+}
+
+// The moments a link names come with it; its address stays the plain one, so
+// the same video is still known as the same.
+func TestYouTubeMoments(t *testing.T) {
+	sec := func(from, to int) clip.Range {
+		return clip.Range{From: time.Duration(from) * time.Second, To: time.Duration(to) * time.Second}
+	}
+	for in, want := range map[string]clip.Range{
+		"https://youtu.be/aqz-KE-bpKQ":                                    {},
+		"https://youtu.be/aqz-KE-bpKQ?si=abc&t=80":                        sec(80, 0),
+		"https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=80s":               sec(80, 0),
+		"https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1h2m3s":            sec(3723, 0),
+		"https://www.youtube.com/watch?v=aqz-KE-bpKQ#t=1m20s":             sec(80, 0),
+		"https://www.youtube.com/embed/aqz-KE-bpKQ?start=80&end=125":      sec(80, 125),
+		"https://www.youtube.com/embed/aqz-KE-bpKQ?end=125":               sec(0, 125),
+		"https://www.youtube.com/embed/aqz-KE-bpKQ?start=80&end=20":       sec(80, 0),
+		"https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=soon":              {},
+		"https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=-5":                {},
+		"https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=99999999999999999": {},
+	} {
+		l, err := Parse(in)
+		if err != nil {
+			t.Errorf("Parse(%q): %v", in, err)
+			continue
+		}
+		if l.Part != want || l.URL != "https://www.youtube.com/watch?v=aqz-KE-bpKQ" {
+			t.Errorf("Parse(%q) = %+v, want the part %+v", in, l, want)
 		}
 	}
 }

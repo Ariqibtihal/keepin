@@ -54,6 +54,7 @@ var spanish = map[string]string{
 	"error.invalid_link":       "El enlace está incompleto o no es válido.",
 	"error.media_invalid":      "La duración o las pistas del resultado no son correctas. El archivo no se guardó.",
 	"error.no_format":          "La calidad elegida no está disponible.",
+	"error.part_outside":       "La parte elegida está más allá del final del video.",
 	"error.not_given":          "La plataforma no entrega este video a Keepin. No se pueden guardar los videos eliminados, los dramas cortos, las publicaciones privadas ni las limitadas por región.",
 	"error.no_video":           "Esta publicación no contiene ningún video.",
 	"error.offline":            "Se perdió la conexión.",

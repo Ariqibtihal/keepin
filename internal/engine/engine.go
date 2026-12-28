@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/components"
 	"keepin.my.id/desktop/internal/fsutil"
 	"keepin.my.id/desktop/internal/link"
@@ -59,6 +60,9 @@ type Progress struct {
 	Stage Stage
 	Done  int64
 	Total int64
+	// Whole tells of a job for a part that a source cannot give its part
+	// alone: it is downloaded whole, and cut here.
+	Whole bool
 }
 
 // Storage is the OS-specific side of saving a result. The desktop's is
@@ -438,6 +442,8 @@ type Job struct {
 	Key string
 	// Resume is where an earlier run of the job stopped; nil starts anew.
 	Resume *Checkpoint
+	// Part is the part of the media to save; the zero Range is all of it.
+	Part clip.Range
 	// Saved receives each new resume point as it becomes true on disk.
 	Saved func(Checkpoint)
 	// Renewed receives the media as looked up again after its URLs were
@@ -477,6 +483,16 @@ type Track struct {
 	Stored       int64  `json:"stored"`
 	// Parts is set for a playlist: which segments the stored bytes hold.
 	Parts *mpegts.State `json:"parts,omitempty"`
+	// Cut is set for a source of which only a part is had.
+	Cut *Cut `json:"cut,omitempty"`
+}
+
+// full is how many bytes the file holds once complete, 0 while unknown.
+func (t Track) full() int64 {
+	if t.Cut != nil && t.Cut.Spans != nil {
+		return clip.Sum(t.Cut.Spans)
+	}
+	return max(t.Size, t.Total)
 }
 
 // ErrStopped is the cause of a run stopped to go on later, because the
@@ -608,8 +624,10 @@ func (e *Engine) Run(ctx context.Context, job Job, progress func(Progress)) (res
 			os.RemoveAll(work)
 		}
 	}()
-	if err := e.checkSpace(job.Dir, opt, resume); err != nil {
-		return nil, err
+	if !job.Part.Set() { // of a part it is asked once its size is known
+		if err := e.checkSpace(job.Dir, opt, resume); err != nil {
+			return nil, err
+		}
 	}
 
 	rep := newReporter(progress, e.ProgressEvery)
@@ -621,7 +639,15 @@ func (e *Engine) Run(ctx context.Context, job Job, progress func(Progress)) (res
 
 	var out string
 	res = &Result{Downloaded: downloaded, Refreshes: refreshes}
-	switch opt.Container {
+	container := opt.Container
+	if job.Part.Set() {
+		if out, err = e.savePart(ctx, lease, job, paths, cp.tracks(), work, rep, res); err != nil {
+			return nil, err
+		}
+		container = partSaved
+	}
+	switch container {
+	case partSaved:
 	case planner.MP4, planner.M4A:
 		out = filepath.Join(work, "out"+opt.Container.Ext())
 		if err := fresh(ctx, out); err != nil { // a join an earlier run left unfinished starts over
@@ -702,7 +728,7 @@ func (e *Engine) name(ctx context.Context, job Job, out, claimed string, cp *che
 	}
 	rel, size, final := filepath.Base(out), st.Size(), claimed
 	if !emptyFile(final) {
-		base := fsutil.SafeName(job.Media.Title, job.Media.Platform+"-"+job.Media.ID)
+		base := fsutil.SafeNameWith(job.Media.Title, job.Media.Platform+"-"+job.Media.ID, job.Part.Suffix())
 		if final, err = e.Storage.Claim(job.Dir, base, job.Option.Container.Ext()); err != nil {
 			cp.finalize(rel, claimed, size)
 			return "", 0, apperr.Wrap(apperr.FolderDenied, err, "naming the result")
@@ -794,6 +820,10 @@ func (e *Engine) place(ctx context.Context, job Job, rep *reporter) (*Result, er
 	rep.stage(StageFinalizing, 0, 0)
 	res := &Result{}
 	for _, t := range r.Tracks {
+		if t.Cut != nil {
+			res.Downloaded += t.Stored
+			continue
+		}
 		res.Downloaded += max(t.Stored, t.Size) // whole; yt-dlp's tell no Stored
 	}
 	if out == "" {
@@ -931,6 +961,12 @@ func (c *checkpoints) stored() (n int64) {
 	return n
 }
 
+func (c *checkpoints) tracks() []Track {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Track(nil), c.cp.Tracks...)
+}
+
 func (c *checkpoints) finalize(out, final string, size int64) {
 	c.set(func(cp *Checkpoint) { cp.Out, cp.Final, cp.Size = out, final, size })
 }
@@ -971,10 +1007,16 @@ func (e *Engine) checkSpace(dir string, opt planner.Option, resume *Checkpoint) 
 		}
 		need = max(need, 0)
 	}
+	return e.room(dir, need, opt.Container != planner.WebM)
+}
+
+// room makes sure need bytes fit, twice when a joined copy is made of them,
+// and a margin.
+func (e *Engine) room(dir string, need int64, joined bool) error {
 	if need == 0 {
 		return nil
 	}
-	if opt.Container != planner.WebM {
+	if joined {
 		need *= 2 // the sources and the joined copy exist together
 	}
 	need += e.Margin
@@ -1007,18 +1049,11 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	streams := job.Option.Streams
-	var total int64
-	for _, s := range streams {
-		if bytesOf(s) <= 0 {
-			total = 0
-			break
-		}
-		total += bytesOf(s)
-	}
 	tracks, err := resumeTracks(job, work, resume)
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	total := expected(job, tracks, !job.Part.Set())
 	cp.set(func(c *Checkpoint) { c.OptionID, c.Tracks = job.Option.ID, tracks })
 	var done int64
 	for _, t := range tracks {
@@ -1040,7 +1075,7 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 		if s.Fetcher == ytdlp.Route {
 			continue // yt-dlp transfers it and checks it itself
 		}
-		if full := max(s.Size, tracks[i].Total); full > 0 && tracks[i].Stored == full {
+		if full := tracks[i].full(); full > 0 && tracks[i].Stored == full {
 			validators[i] = transfer.Validators{ETag: tracks[i].ETag, LastModified: tracks[i].LastModified}
 			continue // complete already
 		}
@@ -1085,6 +1120,23 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 		}
 		validators[i] = v
 	}
+	if job.Part.Set() {
+		n, err := e.narrow(ctx, job, work, streams, parts, validators, tracks, renew)
+		refreshes += n
+		if err != nil {
+			return nil, 0, refreshes, err
+		}
+		cp.set(func(c *Checkpoint) { c.Tracks = tracks })
+		done, total = 0, expected(job, tracks, true)
+		for _, t := range tracks {
+			done += t.Stored
+			rep.whole = rep.whole || t.Cut == nil
+		}
+		rep.stage(StageDownloading, done, total)
+		if err := e.room(job.Dir, max(total-done, 0), true); err != nil {
+			return nil, 0, refreshes, err
+		}
+	}
 	var mu sync.Mutex
 	paths := make([]string, len(streams))
 	errs := make([]error, len(streams))
@@ -1112,7 +1164,7 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 		go func() {
 			defer wg.Done()
 			start := tracks[i].Stored
-			full := max(s.Size, tracks[i].Total) // 0 while unknown
+			full, cut := tracks[i].full(), tracks[i].Cut // full is 0 while unknown
 			if full > 0 && start == full {
 				return // complete already
 			}
@@ -1127,7 +1179,7 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 			if e.MaxChunk > 0 {
 				chunk = min(chunk, e.MaxChunk)
 			}
-			src := transfer.Source{URL: s.URL, Header: s.Header, Size: full, Identity: s.Identity, Chunk: chunk, DialNetwork: s.DialNetwork, Validators: validators[i],
+			src := transfer.Source{URL: s.URL, Header: s.Header, Size: max(s.Size, tracks[i].Total), Identity: s.Identity, Chunk: chunk, DialNetwork: s.DialNetwork, Validators: validators[i],
 				Saved: func(stored, total int64, v transfer.Validators) {
 					cp.set(func(c *Checkpoint) {
 						c.Tracks[i].Stored, c.Tracks[i].ETag, c.Tracks[i].LastModified = stored, v.ETag, v.LastModified
@@ -1156,6 +1208,12 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 				if errs[i] = e.fetchPlaylist(ctx, src, s, parts[i], tracks[i], f, func(t Track) {
 					cp.set(func(c *Checkpoint) { c.Tracks[i] = t })
 				}, moved, counted); errs[i] != nil {
+					cancel()
+				}
+				return
+			}
+			if cut != nil {
+				if errs[i] = e.Downloader.FetchSpans(ctx, src, cut.Spans, f, start, moved, counted); errs[i] != nil {
 					cancel()
 				}
 				return
@@ -1428,6 +1486,7 @@ func muxError(ctx context.Context, err error) error {
 type reporter struct {
 	fn    func(Progress)
 	every time.Duration
+	whole bool // set before the transfers begin
 	mu    sync.Mutex
 	last  time.Time
 	cur   Stage
@@ -1444,7 +1503,7 @@ func (r *reporter) stage(s Stage, done, total int64) {
 	r.mu.Lock()
 	r.cur, r.last = s, time.Now()
 	r.mu.Unlock()
-	r.fn(Progress{Stage: s, Done: done, Total: total})
+	r.fn(Progress{Stage: s, Done: done, Total: total, Whole: r.whole})
 }
 
 func (r *reporter) update(s Stage, done, total int64) {
@@ -1458,11 +1517,11 @@ func (r *reporter) update(s Stage, done, total int64) {
 	}
 	r.cur, r.last = s, time.Now()
 	r.mu.Unlock()
-	r.fn(Progress{Stage: s, Done: done, Total: total})
+	r.fn(Progress{Stage: s, Done: done, Total: total, Whole: r.whole})
 }
 
 func (r *reporter) flush(s Stage, done, total int64) {
 	if r.fn != nil {
-		r.fn(Progress{Stage: s, Done: done, Total: total})
+		r.fn(Progress{Stage: s, Done: done, Total: total, Whole: r.whole})
 	}
 }

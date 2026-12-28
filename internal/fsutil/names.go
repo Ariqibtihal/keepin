@@ -39,7 +39,12 @@ var reserved = map[string]bool{
 // extension). Characters Windows forbids become spaces or look-alikes,
 // trailing dots and spaces go, device names get a suffix, and long titles
 // are cut on a character boundary. An empty result becomes fallback.
-func SafeName(title, fallback string) string {
+func SafeName(title, fallback string) string { return SafeNameWith(title, fallback, "") }
+
+// SafeNameWith is SafeName with suffix at the end, which a long title gives
+// way to. suffix holds nothing a name cannot.
+func SafeNameWith(title, fallback, suffix string) string {
+	maxNameRunes, maxNameBytes := maxNameRunes-utf8.RuneCountInString(suffix), maxNameBytes-len(suffix)
 	var b strings.Builder
 	for _, r := range title {
 		switch {
@@ -78,6 +83,7 @@ func SafeName(title, fallback string) string {
 	if name == "" {
 		name = fallback
 	}
+	name += suffix
 	stem, _, _ := strings.Cut(name, ".")
 	if reserved[strings.ToUpper(strings.TrimRight(stem, " "))] {
 		name += "_"

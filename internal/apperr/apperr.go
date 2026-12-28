@@ -41,14 +41,16 @@ const (
 	// NoVideo: the post holds pictures only, such as a slideshow.
 	NoVideo Code = "no_video"
 	// ServiceDown: the server that finds the media does not work now.
-	ServiceDown      Code = "service_down"
-	ToolRequired     Code = "tool_required"
-	ToolIntegrity    Code = "tool_integrity"
-	Offline          Code = "offline"
-	RestartNeeded    Code = "restart_needed"
-	DiskFull         Code = "disk_full"
-	FolderDenied     Code = "folder_denied"
-	MediaInvalid     Code = "media_invalid"
+	ServiceDown   Code = "service_down"
+	ToolRequired  Code = "tool_required"
+	ToolIntegrity Code = "tool_integrity"
+	Offline       Code = "offline"
+	RestartNeeded Code = "restart_needed"
+	DiskFull      Code = "disk_full"
+	FolderDenied  Code = "folder_denied"
+	MediaInvalid  Code = "media_invalid"
+	// PartOutside: the part asked for begins after the media ends.
+	PartOutside      Code = "part_outside"
 	StateWriteFailed Code = "state_write_failed"
 	UpdateFailed     Code = "update_failed"
 	// Canceled is not shown as a failure: the user stopped the job.
@@ -77,6 +79,7 @@ var messages = map[Code][2]string{
 	DiskFull:         {"Ruang kosong tidak cukup untuk menyimpan hasil.", "Not enough free space to save the result."},
 	FolderDenied:     {"Keepin tidak bisa menulis ke folder ini.", "Keepin cannot write to this folder."},
 	MediaInvalid:     {"Durasi atau trek hasil belum sesuai. Berkas belum disimpan.", "The result's duration or tracks are not right. The file was not saved."},
+	PartOutside:      {"Bagian yang dipilih ada di luar durasi video.", "The selected part lies beyond the end of the video."},
 	StateWriteFailed: {"Perubahan belum tersimpan.", "The change was not saved."},
 	UpdateFailed:     {"Pembaruan gagal. Versi sebelumnya tetap aktif.", "The update failed. The previous version stays active."},
 	Canceled:         {"Dibatalkan.", "Canceled."},

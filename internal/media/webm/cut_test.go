@@ -5,63 +5,14 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"keepin.my.id/desktop/internal/clip"
+	"keepin.my.id/desktop/internal/media/webm/webmtest"
 )
-
-// opus builds a WebM as YouTube's are: headers, the index, then clusters of
-// ten seconds of 20 ms packets. Packet i holds its number. groups writes the
-// packets as block groups, live clusters without a size.
-func opus(seconds int, index, groups, live bool) []byte {
-	const perCluster = 500
-	n := seconds * 50
-	dur := binary.BigEndian.AppendUint64(nil, math.Float64bits(float64(n*20)))
-	ebml := elem(idEBML, elem(idDocType, []byte("webm")))
-	info := elem(idInfo, cat(elem(idTimescale, []byte{0x0F, 0x42, 0x40}), elem(idDuration, dur), elem(idMuxingApp, []byte("test"))))
-	head := append([]byte("OpusHead\x01\x02"), 0x38, 0x01, 0x80, 0xBB, 0, 0, 0, 0, 0)
-	tracks := elem(idTracks, elem(idTrackEntry, cat(elem(idTrackNumber, []byte{1}), elem(idCodecID, []byte("A_OPUS")),
-		elem(idCodecDelay, number(6_500_000)), elem(idCodecPrivate, head))))
-	var clusters [][]byte
-	for c := 0; c*perCluster < n; c++ {
-		body := elem(idTimestamp, number(int64(c*perCluster*20)))
-		for i := c * perCluster; i < min((c+1)*perCluster, n); i++ {
-			b := cat([]byte{0x81}, binary.BigEndian.AppendUint16(nil, uint16((i-c*perCluster)*20)), []byte{0x80}, sound(i))
-			if groups {
-				body = append(body, elem(idBlockGroup, elem(idBlock, b))...)
-			} else {
-				body = append(body, elem(idSimpleBlock, b)...)
-			}
-		}
-		e := elem(idCluster, body)
-		if live {
-			copy(e[4:], []byte{0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF})
-		}
-		clusters = append(clusters, e)
-	}
-	cues := func(at int) []byte {
-		var out []byte
-		for c, e := range clusters {
-			out = append(out, elem(idCuePoint, cat(elem(idCueTime, number(int64(c*perCluster*20))),
-				elem(idCuePositions, cat(elem(idCueTrack, []byte{1}), elem(idCueCluster, number(int64(at)))))))...)
-			at += len(e)
-		}
-		return elem(idCues, out)
-	}
-	front := cat(info, tracks)
-	if index {
-		front = append(front, cues(len(front)+len(cues(0)))...)
-	}
-	return cat(ebml, elem(idSegment, cat(front, bytes.Join(clusters, nil))))
-}
-
-func sound(i int) []byte {
-	return append(binary.BigEndian.AppendUint32(nil, uint32(i)), bytes.Repeat([]byte{byte(i)}, 40)...)
-}
 
 func reads(b []byte, sent *int64) func(context.Context, int64, int64) ([]byte, int64, error) {
 	return func(_ context.Context, off, n int64) ([]byte, int64, error) {
@@ -120,7 +71,7 @@ func checkCut(t *testing.T, path string, part clip.Range, length time.Duration) 
 			t.Fatal(err)
 		}
 		i := int(binary.BigEndian.Uint32(data))
-		if !bytes.Equal(data, sound(i)) {
+		if !bytes.Equal(data, webmtest.Sound(i)) {
 			t.Fatalf("%v: packet %d differs", part, k)
 		}
 		const was = 6500 * time.Microsecond
@@ -139,7 +90,7 @@ func checkCut(t *testing.T, path string, part clip.Range, length time.Duration) 
 func TestCutAPart(t *testing.T) {
 	ms := func(n int) time.Duration { return time.Duration(n) * time.Millisecond }
 	for _, kind := range []struct{ groups, live bool }{{}, {groups: true}, {live: true}} {
-		data := opus(60, true, kind.groups, kind.live)
+		data := webmtest.Opus(60, true, kind.groups, kind.live)
 		for _, part := range []clip.Range{{From: 0, To: ms(1000)}, {From: ms(12_345), To: ms(17_001)}, {From: ms(9_950), To: ms(30_000)}, {From: ms(20_000), To: ms(20_100)}, {From: ms(55_500), To: ms(99_000)}} {
 			length := min(part.To, ms(60_000)) - part.From
 			whole := filepath.Join(t.TempDir(), "whole.webm")
@@ -179,13 +130,13 @@ func TestCutAPart(t *testing.T) {
 func TestCutRefuses(t *testing.T) {
 	part := clip.Range{From: 5 * time.Second, To: 6 * time.Second}
 	var sent int64
-	if _, err := Plan(context.Background(), reads(opus(20, false, false, false), &sent), part); !errors.Is(err, ErrNoIndex) {
+	if _, err := Plan(context.Background(), reads(webmtest.Opus(20, false, false, false), &sent), part); !errors.Is(err, ErrNoIndex) {
 		t.Errorf("no index: %v", err)
 	}
 	if _, err := Plan(context.Background(), reads([]byte("<html>"), &sent), part); !errors.Is(err, ErrNoIndex) {
 		t.Errorf("no WebM: %v", err)
 	}
-	good := opus(20, true, false, false)
+	good := webmtest.Opus(20, true, false, false)
 	late := clip.Range{From: 20 * time.Second, To: 30 * time.Second}
 	if _, err := Plan(context.Background(), reads(good, &sent), late); !errors.Is(err, ErrOutside) {
 		t.Errorf("late: %v", err)

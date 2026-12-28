@@ -169,7 +169,7 @@ func TestPartOfIndexedStreams(t *testing.T) {
 				}
 				checkPart(t, out, []mp4test.Track{v, a}, part)
 				// The sound alone, with nothing but a frame before it.
-				ai, _ = as.fetch(t, Want{Range: part, Audio: true})
+				ai, _ = as.fetch(t, Want{Range: part, Lead: part.From, Audio: true})
 				out = filepath.Join(t.TempDir(), "out.m4a")
 				if _, err := Part(context.Background(), []Input{ai}, out, part, Options{Audio: true, AudioOnly: true}); err != nil {
 					t.Fatal(err)
@@ -193,7 +193,7 @@ func TestPartOfAProgressiveSource(t *testing.T) {
 	for _, last := range []bool{false, true} {
 		s := remote(t, write(t, "p.mp4", func(p string) error { return mp4test.WriteProgressive(p, last, v, a) }))
 		for _, part := range []clip.Range{{From: sec(12.3), To: sec(15.1)}, {From: 0, To: sec(2)}, {From: sec(38.8), To: sec(99)}} {
-			in, p := s.fetch(t, Want{Range: part, Video: true, Audio: true})
+			in, p := s.fetch(t, Want{Range: part, Lead: part.From, Video: true, Audio: true})
 			if n := clip.Sum(p.Spans); n > int64(len(s.data))/4 {
 				t.Errorf("%d bytes of %d for %v", n, len(s.data), part)
 			}

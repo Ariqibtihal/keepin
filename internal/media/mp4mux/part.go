@@ -231,8 +231,8 @@ func (in *inputFile) localize(t *track) {
 // Want is the part Plan looks for.
 type Want struct {
 	clip.Range
-	// Lead is where the sound's data must begin, when another source has the
-	// picture: its key frame. Zero with no lead means the start.
+	// Lead is where the sound's data must begin: with the key frame of the
+	// picture, when another source has that, else with the part.
 	Lead         time.Duration
 	Video, Audio bool
 }
@@ -369,7 +369,7 @@ func planSegments(moov *mp4.MoovBox, idx *mp4.SidxBox, head []byte, size int64, 
 	at := float64(idx.EarliestPresentationTime)/float64(idx.Timescale) - float64(e.start)/float64(ref.timescale) + e.delay
 	from := want.From
 	if want.Audio && !want.Video {
-		from = min(from, want.lead()) - margin
+		from = min(from, want.Lead) - margin
 	}
 	saps := slices.ContainsFunc(idx.SidxRefs, func(r mp4.SidxRef) bool { return r.StartsWithSAP == 1 })
 	var (
@@ -412,13 +412,6 @@ func planSegments(moov *mp4.MoovBox, idx *mp4.SidxBox, head []byte, size int64, 
 	return p, nil
 }
 
-func (w Want) lead() time.Duration {
-	if w.Lead > 0 {
-		return min(w.Lead, w.From)
-	}
-	return w.From
-}
-
 // reference is the track an index counts in, without samples.
 func (in *inputFile) reference(id uint32) (*track, error) {
 	for _, trak := range in.mp4.Moov.Traks {
@@ -453,7 +446,7 @@ func planSamples(moov *mp4.MoovBox, at clip.Span, raw []byte, size int64, want W
 	if err != nil {
 		return clip.Piece{}, err
 	}
-	laid, start, err := cutAll(tracks, want.Range, want.lead())
+	laid, start, err := cutAll(tracks, want.Range, want.Lead)
 	if err != nil {
 		return clip.Piece{}, err
 	}

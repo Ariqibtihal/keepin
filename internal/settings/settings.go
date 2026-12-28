@@ -20,6 +20,7 @@ import (
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/fsutil"
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/planner"
 )
 
@@ -118,6 +119,10 @@ type Settings struct {
 	Gallery    bool   `json:"gallery,omitempty"`
 	CopyTo     string `json:"copyTo,omitempty"`
 	CopyToName string `json:"copyToName,omitempty"`
+	// Network is the way out of Keepin's requests, without the password of
+	// its proxy, which only the system's password store keeps. A newer member
+	// of schema 1.
+	Network netroute.Config `json:"network,omitzero"`
 	// SeenVersion is the Keepin version whose start was last recorded: a
 	// newer one shows What's New once. Missing in a profile of Keepin
 	// 0.5.0-beta.1 and before.
@@ -197,6 +202,8 @@ func (s Settings) Normalize() Settings {
 	if !strings.HasPrefix(s.CopyTo, "content://") {
 		s.CopyTo, s.CopyToName = "", ""
 	}
+	s.Network = s.Network.Normalize()
+	s.Network.Proxy.Password = ""
 	var versions []VersionChange
 	for _, v := range s.Versions {
 		if v.To != "" {
@@ -388,6 +395,7 @@ func clone(s Settings) Settings {
 		a := *s.AutoUpdate
 		s.AutoUpdate = &a
 	}
+	s.Network.Bypass = slices.Clone(s.Network.Bypass)
 	if s.Versions != nil {
 		s.Versions = append([]VersionChange(nil), s.Versions...)
 	}

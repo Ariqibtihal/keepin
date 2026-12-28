@@ -101,7 +101,7 @@ func NoteStep(ctx context.Context, step Step, err error) {
 		how = "ditolak"
 	case apperr.Is(err, apperr.RateLimited):
 		how = "diminta menunggu"
-	case apperr.Is(err, apperr.Offline):
+	case apperr.CodeOf(err).Network():
 		how = "tidak tersambung"
 	}
 	d.mu.Lock()

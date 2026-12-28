@@ -401,7 +401,7 @@ func TestErrorsMapToCodes(t *testing.T) {
 		"ERROR: [youtube] x: This video is private":                                                                                    apperr.Restricted,
 		"ERROR: [youtube] x: something new":                                                                                            apperr.Internal,
 	} {
-		err := classify([]byte("WARNING: noise\n" + line + "\n"))
+		err := classify([]byte("WARNING: noise\n"+line+"\n"), false)
 		if apperr.CodeOf(err) != want {
 			t.Errorf("%q → %v, want %s", line, err, want)
 		}
@@ -862,7 +862,7 @@ func TestJSRuntimesPOTCookiesAndIPFamilies(t *testing.T) {
 	}
 
 	// VerifyHuman refusal is preserved by classify().
-	botErr := classify([]byte("ERROR: [youtube] x: Sign in to confirm you're not a bot\n"))
+	botErr := classify([]byte("ERROR: [youtube] x: Sign in to confirm you're not a bot\n"), false)
 	if apperr.RefusalOf(botErr) != apperr.VerifyHuman {
 		t.Fatalf("classify bot error Refusal = %v, want VerifyHuman", apperr.RefusalOf(botErr))
 	}

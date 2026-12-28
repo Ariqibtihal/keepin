@@ -1164,7 +1164,7 @@ func (m *Manager) failLocked(e *entry, err error, ran bool) {
 		return
 	}
 	switch code {
-	case apperr.Offline:
+	case apperr.Offline, apperr.ProxyFailed, apperr.NameFailed:
 		// Cut off: wait for the connection and try again by itself, from
 		// what was saved (PRD 4.4, 8.2).
 		e.job.State, e.job.Err, e.job.ErrDetail = WaitingNetwork, code, err.Error()

@@ -33,6 +33,7 @@ var core = []string{
 	"media/mpegts",
 	"media/webm",
 	"pictures",
+	"netroute",
 	"planner",
 	"platform",
 	"platform/bilibili",

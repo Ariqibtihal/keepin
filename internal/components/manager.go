@@ -1351,7 +1351,7 @@ func netErr(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return apperr.Wrap(apperr.Offline, err, "downloading the component")
+	return apperr.Lost(err, "downloading the component")
 }
 
 // partial is a package download kept across transactions, so that a cut
@@ -1426,7 +1426,7 @@ func closing(ctx context.Context) bool {
 // keepsPartial reports a download failure worth going on from later: the
 // connection, not the package or the user.
 func keepsPartial(err error) bool {
-	return apperr.CodeOf(err) == apperr.Offline || apperr.CodeOf(err) == apperr.DiskFull
+	return apperr.CodeOf(err).Network() || apperr.CodeOf(err) == apperr.DiskFull
 }
 
 // download writes rel's package to its partial file, at most its approved

@@ -480,3 +480,18 @@ func TestDamagedFileIsKeptOnce(t *testing.T) {
 		t.Errorf("saved: %+v, %v", s, err)
 	}
 }
+
+// A new profile speaks the device's language; one that was there keeps its own.
+func TestLanguageOfANewProfile(t *testing.T) {
+	st := &Store{Path: filepath.Join(t.TempDir(), "settings.json"), Language: func() string { return "es" }}
+	if s, err := st.Load(); err != nil || s.Language != "es" {
+		t.Fatalf("new: %q, %v", s.Language, err)
+	}
+	if _, err := st.Update(func(s *Settings) { s.MaxActive = 3 }); err != nil {
+		t.Fatal(err)
+	}
+	st.Language = func() string { return "ru" }
+	if s, err := st.Load(); err != nil || s.Language != "es" || s.MaxActive != 3 {
+		t.Fatalf("kept: %q, %v", s.Language, err)
+	}
+}

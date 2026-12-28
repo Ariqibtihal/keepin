@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -62,6 +63,35 @@ func Parse(s string) Lang {
 		}
 	}
 	return languages[0].Lang
+}
+
+// Best returns the language for someone who reads those of tags, BCP 47 tags
+// of the system's with the preferred one first: English when Keepin speaks
+// none of them, and Indonesian, its own, when there are no tags.
+func Best(tags []string) Lang {
+	for _, tag := range tags {
+		parts := strings.Split(strings.ToLower(strings.ReplaceAll(tag, "_", "-")), "-")
+		switch parts[0] {
+		case "in": // what Java calls Indonesian
+			return ID
+		case "tl":
+			parts[0] = "fil"
+		case "zh":
+			// Written in the traditional characters, which are not these.
+			if slices.ContainsFunc(parts, func(p string) bool { return p == "hant" || p == "tw" || p == "hk" || p == "mo" }) {
+				continue
+			}
+		}
+		for _, l := range languages {
+			if base, _, _ := strings.Cut(string(l.Lang), "-"); base == parts[0] {
+				return l.Lang
+			}
+		}
+	}
+	if len(tags) == 0 {
+		return languages[0].Lang
+	}
+	return EN
 }
 
 // of returns lang's entry, Indonesian's for a language there is none of.

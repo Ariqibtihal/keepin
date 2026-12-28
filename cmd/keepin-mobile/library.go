@@ -18,6 +18,7 @@ import (
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/history"
 	"keepin.my.id/desktop/internal/hostfs"
+	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/settings"
@@ -50,7 +51,7 @@ func (a *app) media(r row) string {
 
 func (a *app) loadSettings() {
 	path := filepath.Join(a.root, "settings.json")
-	a.settings = &settings.Store{Path: path, Replace: hostfs.Replace}
+	a.settings = &settings.Store{Path: path, Replace: hostfs.Replace, Language: func() string { return string(i18n.Best(a.phone.Languages())) }}
 	_, missing := os.Stat(path)
 	if _, err := a.settings.Load(); err != nil {
 		log.Printf("keepin: settings: %v", err)

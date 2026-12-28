@@ -201,6 +201,21 @@ func TestTextsInFurtherLanguages(t *testing.T) {
 	}
 }
 
+// A new profile speaks the phone's language, and keeps it once the phone has
+// another.
+func TestLanguageOfThePhone(t *testing.T) {
+	t.Cleanup(func() { setLang("id") })
+	root := t.TempDir()
+	a, tt := start(t, root, &fakeEngine{}, &fakePhone{languages: []string{"es-MX", "en-US"}})
+	if a.prefs.Peek().Language != "es" || !tt.HasText(translations[i18n.ES]["Settings"]) {
+		t.Fatalf("speaks %q: %q", a.prefs.Peek().Language, tt.Texts())
+	}
+	b, _ := start(t, root, &fakeEngine{}, &fakePhone{languages: []string{"ru-RU"}})
+	if got := b.prefs.Peek().Language; got != "es" {
+		t.Fatalf("after a restart: %q", got)
+	}
+}
+
 // Settings lists every language in its own name; one chosen shows at once, in
 // Android's own part too, and is kept.
 func TestLanguageChoice(t *testing.T) {

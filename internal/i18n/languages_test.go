@@ -35,6 +35,19 @@ func TestLanguages(t *testing.T) {
 	}
 }
 
+// A new profile speaks the device's language.
+func TestBest(t *testing.T) {
+	for _, c := range []struct {
+		tags string
+		want Lang
+	}{{"", ID}, {"id-ID", ID}, {"in_ID", ID}, {"en-GB", EN}, {"es-419 en", ES}, {"pt-PT", PT}, {"zh-Hans-CN", ZH}, {"zh", ZH},
+		{"zh-Hant-TW en-US", EN}, {"zh-TW id", ID}, {"RU-ru", RU}, {"sw-KE", EN}, {"sw-KE hi-IN", HI}} {
+		if got := Best(strings.Fields(c.tags)); got != c.want {
+			t.Errorf("%q: %s, want %s", c.tags, got, c.want)
+		}
+	}
+}
+
 // Every translation is of a text there is and can stand in for it.
 // TranslationsComplete makes a missing one a failure.
 func TestTranslations(t *testing.T) {

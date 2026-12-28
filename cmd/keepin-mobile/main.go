@@ -170,6 +170,8 @@ func (d *decoders) get() phone.Decoders {
 type device interface {
 	// Dress gives Android's own part the theme and its texts.
 	Dress(theme string, t phone.Texts)
+	// Languages are those the user reads, the preferred one first.
+	Languages() []string
 	Draw(ctx context.Context, from, to string, side int) (phone.Picture, error)
 	PickFolder(context.Context) (phone.Folder, error)
 	// PickPicture writes a picture the user chooses to the file at to, and
@@ -202,6 +204,7 @@ func (realPhone) Dress(theme string, t phone.Texts) {
 	mygo.Theme.SetSource(mygo.ThemeSource(theme))
 	go func() { _ = phone.SetTexts(t) }()
 }
+func (realPhone) Languages() []string { return mygo.App.PreferredLanguages() }
 func (realPhone) Draw(ctx context.Context, from, to string, side int) (phone.Picture, error) {
 	return phone.Draw(ctx, from, to, side)
 }

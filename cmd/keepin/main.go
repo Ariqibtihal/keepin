@@ -30,6 +30,7 @@ import (
 	"keepin.my.id/desktop/internal/history"
 	"keepin.my.id/desktop/internal/hostexec"
 	"keepin.my.id/desktop/internal/hostfs"
+	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/owned"
 	"keepin.my.id/desktop/internal/pictures"
@@ -85,7 +86,7 @@ func main() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	store := &settings.Store{Replace: hostfs.Replace}
+	store := &settings.Store{Replace: hostfs.Replace, Language: func() string { return string(i18n.Best(mygo.App.PreferredLanguages())) }}
 	// KEEPIN_DATA_DIR gives a test or benchmark its own profile (PRD 12.2),
 	// so it never reads or writes the user's.
 	dataDir := os.Getenv("KEEPIN_DATA_DIR")

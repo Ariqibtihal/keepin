@@ -14,6 +14,8 @@ keeps every version there listed here.
 
 ### Added
 
+- A new Keepin speaks the language of the device, English where it has none of
+  its languages. One that ran before keeps its own.
 - Seventeen color themes in place of five, colors of your own from a hue and a
   strength, and other colors for the dark than for the light.
 - A background behind the pages: a glow, a gradient, waves, or a picture of your

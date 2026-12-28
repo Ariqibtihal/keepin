@@ -44,6 +44,7 @@ type fakePhone struct {
 	themes     []string
 	texts      phone.Texts
 	folder     phone.Folder
+	languages  []string
 	copied     []string // "folder name"
 	draw       func(from, to string) (phone.Picture, error)
 	picture    func(to string) (bool, error)
@@ -58,6 +59,7 @@ type fakePhone struct {
 func (p *fakePhone) Dress(theme string, t phone.Texts) {
 	p.themes, p.texts = append(p.themes, theme), t
 }
+func (p *fakePhone) Languages() []string { return p.languages }
 func (p *fakePhone) Draw(_ context.Context, from, to string, _ int) (phone.Picture, error) {
 	if p.draw == nil {
 		return phone.Picture{}, errors.New("no decoder")

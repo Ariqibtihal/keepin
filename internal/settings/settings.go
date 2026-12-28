@@ -227,6 +227,9 @@ type Store struct {
 	// Replace moves src over dst in one step; os.Rename when nil. The
 	// Windows host passes MoveFileEx with write-through.
 	Replace func(src, dst string) error
+	// Language is asked for the language of a new profile, that of the
+	// device; nil leaves the default.
+	Language func() string
 	// readOnly is set when the file was written by a newer Keepin.
 	readOnly bool
 	// unread is why the file could not be read; nil once it was.
@@ -272,7 +275,11 @@ func (st *Store) load(tries int) (Settings, error) {
 		raw, err = os.ReadFile(st.Path)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return Defaults(), nil
+		s := Defaults()
+		if st.Language != nil {
+			s.Language = st.Language()
+		}
+		return s.Normalize(), nil
 	}
 	st.existed = true
 	if err != nil {

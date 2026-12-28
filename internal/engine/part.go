@@ -98,6 +98,11 @@ func (e *Engine) narrow(ctx context.Context, job Job, work string, streams []pla
 				})
 			}
 			p, err := plan(ctx, read, s.Container, mp4mux.Want{Range: job.Part, Lead: from, Video: i == video, Audio: i == audio})
+			if errors.Is(err, mp4mux.ErrOutside) && i == audio && i != video && video >= 0 {
+				// Sound over before the part begins: the file itself tells
+				// that to savePart, which leaves the picture without it.
+				p, err = clip.Piece{}, nil
+			}
 			if err != nil {
 				return renewals, err
 			}

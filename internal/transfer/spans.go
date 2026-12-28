@@ -10,9 +10,9 @@ import (
 	"keepin.my.id/desktop/internal/clip"
 )
 
-// ErrNoRanges tells that the server sends the whole file whatever is asked
-// for: a part of it cannot be got alone.
-var ErrNoRanges = apperr.New(apperr.RestartNeeded, "the media server sends whole files only")
+// ErrNoRanges tells that the server sends the whole file, or all of it from
+// where it is asked for on: a part of it cannot be got alone.
+var ErrNoRanges = apperr.New(apperr.RestartNeeded, "the media server sends more than the bytes asked for")
 
 // Read returns the n bytes of src at off, fewer at its end, and the size of
 // the whole. src learns the size and the validators, which later answers are

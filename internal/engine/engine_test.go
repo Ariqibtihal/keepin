@@ -54,6 +54,8 @@ type fakeYouTube struct {
 	players   atomic.Int32
 	// cut, when set, drops the connection after so many bytes of a range.
 	cut atomic.Int64
+	// toEnd sends all from the start of a range on, whatever its end.
+	toEnd atomic.Bool
 	// noFormats answers with streams the native route cannot use.
 	noFormats bool
 	// durations overrides the approxDurationMs of an itag.
@@ -137,6 +139,9 @@ func (f *fakeYouTube) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		data := f.files[itag]
 		last = min(last, int64(len(data))-1)
+		if f.toEnd.Load() && last > first {
+			last = int64(len(data)) - 1
+		}
 		if tag, _ := f.etag.Load().(string); tag != "" {
 			w.Header().Set("ETag", tag)
 		}

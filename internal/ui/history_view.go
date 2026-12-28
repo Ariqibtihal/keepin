@@ -130,7 +130,7 @@ func historyItem(m *Model, key string) {
 					s.TextColor(s.Palette.Text), s.MaxLines(1), s.Ellipsis("…")).Tooltip(func() string { return get().Title })
 				ui.Text(func() string {
 					e, l := get(), m.lang.Get()
-					parts := []string{link.Platform(e.Platform).Name(), e.Format, i18n.Size(l, e.Size), clockOf(l, e.At)}
+					parts := []string{link.Platform(e.Platform).Name(), e.Format, e.Part.String(), i18n.Size(l, e.Size), clockOf(l, e.At)}
 					return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
 				}).Style(numText, s.MaxLines(1))
 				ui.Show(missing, func() {
@@ -192,7 +192,7 @@ func historyCard(m *Model, key string) {
 			})
 			ui.Text(func() string {
 				e, l := get(), m.lang.Get()
-				return joined([]string{link.Platform(e.Platform).Name(), e.Format, i18n.Size(l, e.Size)})
+				return joined([]string{link.Platform(e.Platform).Name(), e.Format, e.Part.String(), i18n.Size(l, e.Size)})
 			}).Style(numText, s.MaxLines(1), s.Ellipsis("…"))
 			ui.Text(func() string {
 				if missing() {

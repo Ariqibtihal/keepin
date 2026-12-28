@@ -246,6 +246,7 @@ var catalog = map[string][2]string{
 	"state.interrupted":                  {"Tertunda sejak Keepin ditutup", "Waiting since Keepin closed"},
 	"state.network":                      {"Menunggu jaringan", "Waiting for the network"},
 	"state.network.retry":                {"coba lagi dalam %s", "trying again in %s"},
+	"state.whole":                        {"diunduh utuh, lalu dipotong", "downloaded whole, then cut"},
 	"state.saved":                        {"%s tersimpan", "%s saved"},
 	"job.pause":                          {"Jeda", "Pause"},
 	"job.pause.of":                       {"Jeda %s", "Pause %s"},
@@ -261,6 +262,7 @@ var catalog = map[string][2]string{
 	"detail.name":                        {"Nama", "Name"},
 	"detail.platform":                    {"Platform", "Platform"},
 	"detail.format":                      {"Format", "Format"},
+	"detail.part":                        {"Bagian", "Part"},
 	"detail.folder":                      {"Folder", "Folder"},
 	"detail.size":                        {"Ukuran", "Size"},
 	"detail.attempt":                     {"Percobaan", "Attempt"},
@@ -361,6 +363,19 @@ var catalog = map[string][2]string{
 	"error.code":                         {"Kode: %s", "Code: %s"},
 	"error.restart":                      {"Unduh dari awal", "Download from the start"},
 	"error.retryin":                      {"Coba lagi setelah %d detik.", "Try again after %d seconds."},
+
+	// A part of the video
+	"part.title":  {"Potong bagian", "Part of the video"},
+	"part.hint":   {"Unduh dari satu waktu sampai waktu lain saja.", "Download only from one time to another."},
+	"part.from":   {"Mulai", "From"},
+	"part.to":     {"Selesai", "To"},
+	"part.slider": {"Bagian yang disimpan", "The part to save"},
+	"part.length": {"Panjang %s", "%s long"},
+	"part.only":   {"Bila sumbernya mendukung, hanya bagian ini yang diunduh. Kalau tidak, video diunduh utuh lalu dipotong di perangkat ini.", "Where the source allows it, only this part is downloaded. Otherwise the whole video is downloaded, then cut on this device."},
+	"part.whole":  {"Sumber ini mengirim video utuh. Bagiannya dipotong di perangkat ini setelah diunduh.", "This source sends the whole video. The part is cut on this device after the download."},
+	"part.format": {"Tulis waktu seperti 80, 1:20, atau 01:02:03.", "Write a time as 80, 1:20 or 01:02:03."},
+	"part.past":   {"Video ini berakhir di %s.", "This video ends at %s."},
+	"part.order":  {"Waktu selesai harus minimal 1 detik setelah waktu mulai.", "The end must be at least 1 second after the start."},
 
 	// Pictures, the preview and the layouts of the queue and the history
 	"preview.of":                   {"Pratinjau %s", "Preview of %s"},

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/components"
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/engine"
@@ -38,6 +39,8 @@ type Jobs interface {
 	OnChange(fn func([]jobs.Job))
 	Snapshot() []jobs.Job
 	AddChosen(m *platform.Media, opt planner.Option, dir string) (jobs.Job, error)
+	// AddPart is AddChosen for a part of the media, the zero Range all of it.
+	AddPart(m *platform.Media, opt planner.Option, part clip.Range, dir string) (jobs.Job, error)
 	AddLines(lines []link.Line, pref planner.Preference, dir string) jobs.Summary
 	Cancel(id int)
 	CancelGroup(group int)
@@ -262,6 +265,8 @@ type Model struct {
 	// lastPick keeps the last choice of each tab for the video on
 	// screen, "" for none, so going back to a tab restores it.
 	lastPick map[planner.Kind]string
+	// part is the part of the video on screen to keep, off by default.
+	part     *Part
 	bulk     *ui.Signal[*jobs.Summary]
 	jobs     *ui.Signal[[]jobs.Job]
 	filter   *ui.Signal[int]
@@ -394,6 +399,7 @@ func newModel(d Deps) *Model {
 		thumb:       ui.NewSignal[*ui.Bitmap](nil),
 		thumbErr:    ui.NewSignal(false),
 		pick:        ui.NewSignal(""),
+		part:        NewPart(),
 		tab:         ui.NewSignal(0),
 		bulk:        ui.NewSignal[*jobs.Summary](nil),
 		jobs:        ui.NewSignalFunc([]jobs.Job(nil), nil),
@@ -796,6 +802,7 @@ func (m *Model) search() {
 			// (none fits), and is kept for its tab, never replaced silently.
 			m.lastPick = map[planner.Kind]string{kind: picked.ID}
 			m.pick.Set(picked.ID)
+			m.part.Reset(lk.Media.Duration, lk.Link.Part)
 			m.tab.Set(tabOf(kind))
 			m.state.Set(lkResult)
 			m.ctx.Announce(m.now("announce.found", lk.Media.Title))
@@ -986,13 +993,18 @@ func (m *Model) clear() {
 	}
 }
 
-// download queues the chosen option: one press, one job (PRD 4.1).
+// download queues the chosen option, or the part of it asked for: one
+// press, one job (PRD 4.1).
 func (m *Model) download(opt planner.Option) {
 	lk := m.result.Peek()
 	if lk == nil {
 		return
 	}
-	j, err := m.d.Jobs.AddChosen(lk.Media, opt, m.dirNow())
+	part, problem := m.part.Range()
+	if problem != "" {
+		return // Download is off, and says why
+	}
+	j, err := m.d.Jobs.AddPart(lk.Media, opt, part, m.dirNow())
 	if err == nil {
 		m.ctx.Announce(m.now("announce.start", j.Title))
 	}
@@ -1001,16 +1013,17 @@ func (m *Model) download(opt planner.Option) {
 	}
 }
 
-// inQueue reports whether an unfinished job saves option opt of the media
-// on screen: its button then says so, and says "Download" again once the
+// inQueue reports whether an unfinished job saves option opt, and the same
+// part, of the media on screen: its button then says so, and says "Download" again once the
 // job ends.
 func (m *Model) inQueue(opt planner.Option) bool {
 	lk := m.result.Get()
 	if lk == nil {
 		return false
 	}
+	part, _ := m.part.Range()
 	for _, j := range m.jobs.Get() {
-		if j.MediaID == lk.Media.ID && j.OptionID == opt.ID && !j.State.Finished() {
+		if j.MediaID == lk.Media.ID && j.OptionID == opt.ID && j.Part == part && !j.State.Finished() {
 			return true
 		}
 	}
@@ -1246,6 +1259,12 @@ func (m *Model) jobLine(j jobs.Job) string {
 	// nothing before it is known (PRD 6.2, v1.3).
 	if j.HasOption {
 		parts = append(parts, optionName(l, j.Option))
+	}
+	if j.Part.Set() {
+		parts = append(parts, j.Part.String())
+		if j.Whole && j.State == jobs.Downloading {
+			parts = append(parts, i18n.T(l, "state.whole"))
+		}
 	}
 	if j.State == jobs.Downloading {
 		if j.Total > 0 {

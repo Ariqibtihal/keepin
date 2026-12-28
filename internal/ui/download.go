@@ -405,6 +405,8 @@ func resultState(m *Model, compact func() bool) {
 		}, func(string) {
 			formatRows(m, compact)
 		})
+		ui.Show(m.part.Offered, func() { ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(hairline)) })
+		m.part.View(PartLook{Body: bodyText, Meta: metaText, Height: 40}, m.lang.Get, m.picked)
 	})
 }
 
@@ -446,7 +448,12 @@ func pickRow(m *Model) {
 				if !ok {
 					return ""
 				}
-				return join(append(optionDetails(m.lang.Get(), o), m.fmtSize(o)))
+				l := m.lang.Get()
+				parts := append(optionDetails(l, o), m.fmtSize(o))
+				if r, _ := m.part.Range(); r.Set() {
+					parts = append(parts, i18n.T(l, "detail.part")+" "+r.String())
+				}
+				return join(parts)
 			}).Style(metaText, s.FontFeatures("tnum"), s.Grow(1), s.MinWidth(160))
 			button("primary", iconDownload, func() string {
 				if o, ok := m.picked(); ok && m.inQueue(o) {
@@ -457,7 +464,10 @@ func pickRow(m *Model) {
 				if o, ok := m.picked(); ok {
 					m.download(o)
 				}
-			}).Style(smallPill).Disabled(func() bool { _, ok := m.picked(); return !ok }).Label(func() string {
+			}).Style(smallPill).Disabled(func() bool {
+				_, ok := m.picked()
+				return !ok || m.part.Problem(m.lang.Get()) != ""
+			}).Label(func() string {
 				l := m.lang.Get()
 				if o, ok := m.picked(); ok {
 					return i18n.F(l, "format.download.name", optionSpoken(l, o))
@@ -505,7 +515,7 @@ func pickNote(m *Model) string {
 		if o.NoAudio {
 			return i18n.T(l, "pick.silent")
 		}
-		return ""
+		return m.part.Problem(l) // told here too, beside the button it turns off
 	}
 	kind := kindOfTab(m.tab.Get())
 	if !hasKind(lk.Options, kind) {

@@ -93,6 +93,9 @@ func main() {
 		dataDir, _ = hostfs.DataDir()
 	}
 	if dataDir != "" {
+		// Made here, for the user alone: what is saved is nobody else's. One
+		// that is there stays as it is, and a failure shows as it is written to.
+		_ = os.MkdirAll(dataDir, 0o700)
 		store.Path = filepath.Join(dataDir, "settings.json")
 	}
 

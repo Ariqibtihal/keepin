@@ -54,6 +54,8 @@ timeout 30 "$app" >>"$work/log" 2>&1 || fail "a second launch did not hand over 
 sleep 5
 kill -0 "$pid" 2>/dev/null || fail "it ended by itself"
 [ -f "$XDG_DATA_HOME/keepin/settings.json" ] || fail "no settings in the XDG data folder"
+mode=$(stat -c %a "$XDG_DATA_HOME/keepin")
+[ "$mode" = 700 ] || fail "its data folder has mode $mode, open to others"
 
 kill -TERM "$pid"
 for _ in $(seq 40); do

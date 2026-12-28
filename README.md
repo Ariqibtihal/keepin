@@ -192,7 +192,8 @@ MyGo. It needs Android 8 or later on an ARM64 phone.
 - A queue with pause and resume that goes on in the background, and after the
   app was closed or the connection was lost.
 - Links from other apps through the Share sheet, a history with search, and
-  copies to the gallery (Android 10 and later) or a folder you choose.
+  copies to the gallery or Music (Android 10 and later) or a folder you
+  choose.
 - Seven languages (Indonesia, English, Español, Русский, हिन्दी,
   Português (Brasil) and 简体中文), light and dark.
 

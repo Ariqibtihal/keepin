@@ -272,7 +272,11 @@ func (a *app) finished(j jobs.Job) {
 			// Android 8 and 9 have none, and the settings do not offer it.
 			if _, err := a.phone.Gallery(ctx, j.Path, name, mimeOf(name)); err != nil && !errors.Is(err, errors.ErrUnsupported) {
 				log.Printf("keepin: gallery: %v", err)
-				wrong(tr("Gagal menyimpan ke galeri. File tetap ada di Keepin.", "Could not save to the gallery. The file is still in Keepin."))
+				said := tr("Gagal menyimpan ke galeri. File tetap ada di Keepin.", "Could not save to the gallery. The file is still in Keepin.")
+				if strings.HasPrefix(mimeOf(name), "audio/") {
+					said = tr("Gagal menyimpan ke Musik. File tetap ada di Keepin.", "Could not save to Music. The file is still in Keepin.")
+				}
+				wrong(said)
 			}
 		}
 		if prefs.CopyTo != "" {
@@ -371,7 +375,13 @@ func (a *app) askGallery() {
 }
 
 func (a *app) toGallery(r row) {
-	a.toast(tr("Menyimpan ke galeri…", "Saving to the gallery…"), "", nil)
+	saving, failed := tr("Menyimpan ke galeri…", "Saving to the gallery…"),
+		tr("Gagal menyimpan ke galeri. Periksa ruang kosong di HP.", "Could not save to the gallery. Check the phone's free space.")
+	if r.audio() {
+		saving, failed = tr("Menyimpan ke Musik…", "Saving to Music…"),
+			tr("Gagal menyimpan ke Musik. Periksa ruang kosong di HP.", "Could not save to Music. Check the phone's free space.")
+	}
+	a.toast(saving, "", nil)
 	a.away(func() string {
 		folder, err := a.phone.Gallery(context.Background(), a.path(r), r.Name, mimeOf(r.Name))
 		switch {
@@ -379,7 +389,7 @@ func (a *app) toGallery(r row) {
 			// Android 8 and 9: the user picks the folder.
 			return a.saveCopy(r)
 		case err != nil:
-			return tr("Gagal menyimpan ke galeri. Periksa ruang kosong di HP.", "Could not save to the gallery. Check the phone's free space.")
+			return failed
 		}
 		return trf("Tersimpan di %s.", "Saved in %s.", folder)
 	})

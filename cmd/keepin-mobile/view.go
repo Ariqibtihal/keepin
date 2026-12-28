@@ -159,15 +159,35 @@ func (a *app) shell() {
 	a.wholePlayer()
 }
 
+// followThumb is a column around what scrolls, which has it follow a finger that
+// sets off a little sideways, as a thumb does in its arc. MyGo chooses the way
+// of a finger as it passes the slop and keeps to it until it lifts: nothing
+// scrolls sideways here, so such a swipe moved nothing at all. An element around
+// it that says it follows fingers sideways has MyGo wait for the way to be
+// clear, and choose again with each move. It takes no tap, and a screen reader
+// does not stop at it. What follows a finger sideways inside it has to say so
+// itself (DragAxis), or it loses the finger, as the slider of a video.
+func followThumb() ui.Element {
+	return ui.Column().DragAxis(s.Horizontal).OnPointer(func(ui.PointerEvent) {}).PassThrough(true).Role(ui.RoleNone)
+}
+
 // scroll is a page that scrolls as a whole, its last item clear of the
 // navigation below it.
 func scroll(content func()) ui.Element {
-	return ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.Padding(12, gutter, 24, gutter), s.Gap(16)).Children(content)
+	var page ui.Element
+	followThumb().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		page = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.Padding(12, gutter, 24, gutter), s.Gap(16)).Children(content)
+			})
 		})
 	})
+	return page
 }
+
+// disabled is el while when is true: it takes no press, and lets a finger
+// through to the page, which would not follow one that set off sideways on it.
+func disabled(el ui.Element, when func() bool) ui.Element { return el.Disabled(when).IgnoreInput(when) }
 
 func title(text string) ui.Element {
 	return ui.Text(text).Style(font(sizeTitle), s.FontWeight(s.Semibold), s.LineHeight(1.2)).Role(ui.RoleHeading).Level(1)
@@ -398,26 +418,31 @@ func (h sheet) view() {
 		}
 	})
 	h.pace.start()
-	mobile.Sheet(h.open, mobile.SheetOptions{DetentsFunc: func() []float32 {
+	mobile.Sheet(h.open, mobile.SheetOptions{NoGrabber: true, DetentsFunc: func() []float32 {
 		// MyGo asks for the heights again with each move of the finger.
 		h.pace.move(c.Now())
 		// As high as what it holds, which scrolls past most of the window.
 		window := max(c.Size().Get().Height, 1)
 		return []float32{min((tall.Get()+28+c.SafeArea().Get().Bottom)/window, 0.9)}
 	}}, func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1)).Children(func() {
-			box := ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.AlignSelf(s.Center), s.Padding(4, gutter, 16, gutter), s.Gap(4))
-			box.Children(func() {
-				ui.Dynamic(func() {
-					if b := h.body.Get(); b != nil {
-						b.content()
+		followThumb().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+			// MyGo's own grabber, here so that it follows a thumb, too.
+			ui.Box().Style(s.Width(36), s.Height(5), s.Radius(2.5), s.Background(s.Palette.TextMuted.Alpha(0.35)), s.AlignSelf(s.Center), s.NoShrink(true), s.Top(8))
+			ui.Box().Style(s.Height(12), s.NoShrink(true))
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1)).Children(func() {
+				box := ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.AlignSelf(s.Center), s.Padding(4, gutter, 16, gutter), s.Gap(4))
+				box.Children(func() {
+					ui.Dynamic(func() {
+						if b := h.body.Get(); b != nil {
+							b.content()
+						}
+					})
+				})
+				ui.Effect(func() {
+					if height := box.Size().Get().Height; height > 0 {
+						tall.Set(height)
 					}
 				})
-			})
-			ui.Effect(func() {
-				if height := box.Size().Get().Height; height > 0 {
-					tall.Set(height)
-				}
 			})
 		})
 	})

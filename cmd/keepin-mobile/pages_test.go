@@ -526,7 +526,7 @@ func TestSettings(t *testing.T) {
 	click(t, tt, "2")
 	until(t, tt, "two downloads", func() bool { return running.Load() == 2 })
 	click(t, tt, "720p")
-	click(t, tt, "Simpan otomatis ke galeri")
+	click(t, tt, "Simpan otomatis ke galeri atau Musik")
 	click(t, tt, "Simpan riwayat")
 	click(t, tt, "Lokasi simpan")
 	settled(t, tt, "Pilih folder…")

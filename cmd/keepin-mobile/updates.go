@@ -484,12 +484,12 @@ func (a *app) showUpdate() {
 					case updDownloading:
 						button("secondary", nil, tr("Batal", "Cancel"), func() { u.cancel() }).Style(s.Grow(1))
 					case updIdle, updChecking: // Keepin may be checking by itself
-						button("primary", nil, func() string {
+						disabled(button("primary", nil, func() string {
 							if u.state.Get().Ready != "" {
 								return tr("Pasang", "Install")
 							}
 							return tr("Unduh dan pasang", "Download and install")
-						}, a.installUpdate).Style(s.Width(s.Fill)).Disabled(func() bool { return doing != updIdle })
+						}, a.installUpdate).Style(s.Width(s.Fill)), func() bool { return doing != updIdle })
 						button("secondary", nil, i18n.T(lang(), "tool.later"), a.sheet.close).Style(s.Grow(1))
 						if v.Notes != "" {
 							button("secondary", nil, tr("Catatan rilis", "Release notes"), a.open(v.Notes)).Style(s.Grow(1))

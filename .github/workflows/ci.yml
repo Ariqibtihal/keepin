@@ -48,6 +48,10 @@ jobs:
       - name: go test
         run: go test -count=1 ./...
 
+      # The Android app is built with changes to MyGo (docs/DEVELOPMENT.md).
+      - name: go test, Android app with Keepin's MyGo
+        run: go run ./cmd/keepin-mobile/patched go test -count=1 ./cmd/keepin-mobile
+
       - name: Build Windows amd64
         shell: bash
         env:

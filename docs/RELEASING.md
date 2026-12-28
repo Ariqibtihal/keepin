@@ -87,7 +87,7 @@ holds the two together.
 ```powershell
 go run ./cmd/keepin-mobile/fetch
 $env:MYGO_LDFLAGS = "-X main.updateKeys=$pub -X main.updateThreshold=1"
-mygo build -platform android/arm64
+go run ./cmd/keepin-mobile/patched mygo build -platform android/arm64
 .\dist\keepin-release.exe sign -channel android-beta -key 'E:\keepin-keys\keepin-update-<id>.pem' -app dist\keepin-$version.apk -version $version -url "$repo/releases/download/v$version/keepin-$version.apk" -out dist\android-beta.json
 ```
 

@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"keepin.my.id/desktop/cmd/keepin-mobile/phone"
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/history"
@@ -142,6 +143,7 @@ type app struct {
 	refused       *ui.Signal[string]
 	lookup        *ui.Signal[*engine.Lookup]
 	selected      *ui.Signal[int]
+	part          *kui.Part // the part of the video shown to keep
 	thumb         *ui.Signal[*ui.Bitmap]
 	thumbErr      *ui.Signal[bool]
 	thumbTint     *ui.Signal[string] // the colors it asks for, "" without it
@@ -161,6 +163,7 @@ type app struct {
 	pending      string // the key of the link being looked up
 	checkedInput string
 	recent       lookupCache
+	named        moment
 	shot         *shot // the picture of the result shown
 	// Only an explicit check can retry the last verification. Android can
 	// deliver the same shared link again when returning from YouTube.
@@ -182,7 +185,7 @@ func newApp(root string, eng jobs.Engine, ph device) *app {
 		looking:    ui.NewSignal(false),
 		diagnostic: ui.NewSignal(""), details: ui.NewSignal(false),
 		connection: ui.NewSignal(phone.Connection{}), refused: ui.NewSignal(""), noGallery: ui.NewSignal(false),
-		lookup: ui.NewSignal[*engine.Lookup](nil), selected: ui.NewSignal(0),
+		lookup: ui.NewSignal[*engine.Lookup](nil), selected: ui.NewSignal(0), part: kui.NewPart(),
 		thumb: ui.NewSignal[*ui.Bitmap](nil), thumbErr: ui.NewSignal(false), thumbTint: ui.NewSignal(""),
 		jobs:   ui.NewSignalFunc[[]jobs.Job](nil, nil),
 		listed: ui.NewSignalFunc[[]row](nil, nil), files: ui.NewSignalFunc[[]row](nil, nil),
@@ -598,6 +601,13 @@ func (a *app) paste(text string) {
 	a.say("")
 }
 
+// moment is the part of a video its link named. A shared link is shown
+// without it.
+type moment struct {
+	key  string
+	part clip.Range
+}
+
 // share checks a shared link once. A previous verification needs a manual retry.
 func (a *app) share(text string) {
 	// The link shows where it is looked up, whatever was open or missed.
@@ -607,7 +617,10 @@ func (a *app) share(text string) {
 	if a.toTop != nil {
 		a.toTop()
 	}
+	var again bool // the video shown, from another moment
 	if l, err := link.ParseText(text); err == nil {
+		a.named = moment{keyOf(l), l.Part}
+		again = l.Part != clip.Range{} && a.lookup.Peek() != nil && a.recent.key == keyOf(l)
 		if keyOf(l) == a.pending {
 			return
 		}
@@ -630,6 +643,9 @@ func (a *app) share(text string) {
 	a.stopLookup()
 	a.replaceInput(strings.TrimSpace(text))
 	a.check()
+	if r := a.lookup.Peek(); again && r != nil {
+		a.part.Reset(r.Media.Duration, a.named.part)
+	}
 }
 
 // pauseAll pauses what transfers or waits its turn, saved bytes kept.
@@ -781,6 +797,9 @@ func (a *app) check() {
 	a.diagnostic.Set("")
 	a.refused.Set("")
 	l, err := link.ParseText(a.checkedInput)
+	if err == nil && (l.Part != clip.Range{} || a.named.key != keyOf(l)) {
+		a.named = moment{keyOf(l), l.Part}
+	}
 	if err == nil && a.recent.holds(keyOf(l)) {
 		if a.lookup.Peek() == nil {
 			a.show(a.recent.result)
@@ -848,6 +867,7 @@ func (a *app) check() {
 
 func (a *app) show(r *engine.Lookup) {
 	a.selected.Set(firstChoice(r.Options, planner.Preference(a.prefs.Peek().Quality)))
+	a.part.Reset(r.Media.Duration, a.named.part)
 	a.loadThumb(r.Media)
 	a.lookup.Set(r)
 }
@@ -942,7 +962,11 @@ func (a *app) download() {
 		return
 	}
 	opt := r.Options[i]
-	j, err := a.queue.AddChosen(r.Media, opt, a.dir)
+	part, problem := a.part.Range()
+	if problem != "" {
+		return // the button is off, and the times say why
+	}
+	j, err := a.queue.AddPart(r.Media, opt, part, a.dir)
 	switch {
 	case errors.Is(err, jobs.ErrDuplicate):
 		a.fail(tr("Unduhan ini sudah ada di antrean.", "This download is already in the queue."))

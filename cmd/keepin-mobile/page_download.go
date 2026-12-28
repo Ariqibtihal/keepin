@@ -245,6 +245,9 @@ func (a *app) preview(r *engine.Lookup) {
 		}
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		a.formats(r)
+		ui.Show(a.part.Offered, func() { ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border)) })
+		a.part.View(kui.PartLook{Body: s.Of(font(sizeBody), s.TextColor(s.Palette.Text)), Meta: mutedText(), Height: touch, Touch: true},
+			lang, func() (planner.Option, bool) { return r.Options[a.selected.Get()], true })
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.TextColor(s.Palette.TextMuted)).Children(func() {
 			glyph(kui.IconFolder, 18)
 			ui.Text(func() string {
@@ -256,7 +259,7 @@ func (a *app) preview(r *engine.Lookup) {
 				ui.Text(tr("Ubah", "Change")).Style(font(sizeMeta), s.FontWeight(s.Semibold))
 			})
 		})
-		button("primary", kui.IconDownload, func() string {
+		disabled(button("primary", kui.IconDownload, func() string {
 			opt := r.Options[a.selected.Get()]
 			if opt.NoAudio {
 				return tr("Unduh tanpa suara", "Download without sound")
@@ -265,7 +268,7 @@ func (a *app) preview(r *engine.Lookup) {
 				return tr("Unduh audio", "Download audio")
 			}
 			return tr("Unduh video", "Download video")
-		}, a.download).Style(s.Width(s.Fill))
+		}, a.download).Style(s.Width(s.Fill)), func() bool { return a.part.Problem(lang()) != "" })
 	})
 }
 

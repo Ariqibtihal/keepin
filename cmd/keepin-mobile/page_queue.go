@@ -93,7 +93,8 @@ func stateBadge(j jobs.Job) (text, kind string) {
 	return tr("Perlu tindakan", "Needs you"), "warning"
 }
 
-// about names the platform and the format chosen: "TikTok · 1080p · MP4".
+// about names the platform, the format chosen and the part asked for:
+// "TikTok · 1080p · MP4 · 1:20–2:05".
 func about(j jobs.Job) string {
 	parts := []string{link.Platform(j.Platform).Name()}
 	if j.HasOption {
@@ -101,6 +102,12 @@ func about(j jobs.Job) string {
 			parts = append(parts, planner.ClassLabel(j.Option.Class))
 		}
 		parts = append(parts, strings.ToUpper(string(j.Option.Container)))
+	}
+	if j.Part.Set() {
+		parts = append(parts, j.Part.String())
+		if j.Whole && j.State == jobs.Downloading {
+			parts = append(parts, i18n.T(lang(), "state.whole"))
+		}
 	}
 	return strings.Join(parts, " · ")
 }

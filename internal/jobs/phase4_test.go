@@ -691,3 +691,25 @@ func TestPausedShowsOnlyWhatIsKept(t *testing.T) {
 		t.Errorf("shows %d bytes kept; 500 are on disk", js[0].Done)
 	}
 }
+
+// A proxy or a resolver that fails is the connection's failure: what was
+// saved stays, and the job goes on once it works again.
+func TestFailedProxyWaitsLikeAConnection(t *testing.T) {
+	for _, code := range []apperr.Code{apperr.ProxyFailed, apperr.NameFailed} {
+		c := newCP()
+		c.failN["netnetnet01"], c.failErr["netnetnet01"] = 1, apperr.New(code, "refused")
+		m := New(c, 2)
+		m.NetWaits = []time.Duration{40 * time.Millisecond}
+		m.AddChosen(media("netnetnet01"), optWithURL(), t.TempDir())
+		js := waitFor(t, m, "waiting for the network", func(js []Job) bool { return js[0].State == WaitingNetwork })
+		if js[0].Err != code {
+			t.Errorf("%s: shown as %s", code, js[0].Err)
+		}
+		c.inRun(t, 1)
+		if c.lastResume() == nil {
+			t.Errorf("%s: the new try did not go on from the saved point", code)
+		}
+		c.release <- struct{}{}
+		waitFor(t, m, "done", func(js []Job) bool { return js[0].State == Done })
+	}
+}

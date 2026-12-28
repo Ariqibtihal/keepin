@@ -375,7 +375,7 @@ func jobProgress(m *Model, get func() jobs.Job) {
 
 // stoppedPart reports a job that stopped with a known part of its file.
 func stoppedPart(j jobs.Job) bool {
-	return (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && j.Done > 0 && j.Total > 0
+	return (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && (j.Done > 0 && j.Total > 0 || j.Part > 0 && j.Parts > 1)
 }
 
 // jobActions are the buttons a job's state allows. Jeda shows only where
@@ -411,7 +411,7 @@ func jobActions(m *Model, id int, get func() jobs.Job) {
 			Label(m.tf("job.retry.of", name))
 	})
 	ui.Show(func() bool { st := get().State; return st == jobs.Done && get().Path != "" }, func() {
-		button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(get().Path) }).Style(smallPill).
+		button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(m.firstThere(filesOf(get()))) }).Style(smallPill).
 			Label(m.tf("job.open.of", name))
 	})
 	ui.Show(func() bool { return get().Duplicate && get().State == jobs.NeedsAction }, func() {

@@ -42,11 +42,11 @@ func TestFillDrawsWhatIsMissing(t *testing.T) {
 		d := &drawer{on: map[string]func(context.Context) error{"gone.mp4": fail}}
 		start := time.Now()
 		s.Fill(t.Context(), []Saved{{"a1", "has one.mp4"}, {"b2", "gone.mp4"}, {"c3", "song.m4a"}, {"d4", "song.MP3"},
-			{"e5", "old.MP4"}, {"f6", "old.webm"}, {"a7", ""}}, always, d.draw)
-		if want := []string{"gone.mp4", "old.MP4", "old.webm"}; !slices.Equal(d.asked, want) {
+			{"e5", "old.MP4"}, {"f6", "old.webm"}, {"a7", ""}, {"b8", "post (1).jpg"}}, always, d.draw)
+		if want := []string{"gone.mp4", "old.MP4", "old.webm", "post (1).jpg"}; !slices.Equal(d.asked, want) {
 			t.Fatalf("asked for %q, want %q, each once", d.asked, want)
 		}
-		if !slices.Equal(told, []string{"e5", "f6"}) {
+		if !slices.Equal(told, []string{"e5", "f6", "b8"}) {
 			t.Fatalf("told %q", told)
 		}
 		if string(s.Get("a1")) != string(had) || s.Has("b2") || s.Has("c3") || s.Has("d4") || !s.Has("a1") || !s.Has("e5") {
@@ -56,7 +56,7 @@ func TestFillDrawsWhatIsMissing(t *testing.T) {
 		if err != nil || img.Bounds().Dx() != Side*9/16 || img.Bounds().Dy() != Side {
 			t.Fatalf("a portrait video's picture: %v, %v", img.Bounds(), err)
 		}
-		if took := time.Since(start); took != 3*drawRest {
+		if took := time.Since(start); took != 4*drawRest {
 			t.Errorf("rested %v", took)
 		}
 	})

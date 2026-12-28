@@ -170,7 +170,7 @@ func main() {
 			return
 		}
 		if err := hist.Add(history.Entry{Key: j.Key, Title: j.Title, Platform: j.Platform, Format: formatName(j),
-			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, At: time.Now().UTC()}); err != nil {
+			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, Files: history.Names(j.Paths), At: time.Now().UTC()}); err != nil {
 			log.Printf("keepin: history: %v", err)
 		}
 	}
@@ -288,8 +288,9 @@ func main() {
 			}
 			return paths[0], nil
 		},
-		Reveal: hostfs.Reveal,
-		Play:   hostfs.Play,
+		Reveal:      hostfs.Reveal,
+		Play:        hostfs.Play,
+		ReadPicture: hostfs.ReadPicture,
 		Playback: func(path string) (kui.Playback, error) {
 			// The player would call a file that is gone one it cannot decode.
 			if err := hostfs.MediaFile(path); err != nil {
@@ -615,6 +616,9 @@ func queueDone(js []jobs.Job) bool {
 // formatName describes a result for the history, the same in every
 // language: "MP4 · 1080p", "MP3".
 func formatName(j jobs.Job) string {
+	if j.Option.Kind == planner.Photo {
+		return history.Types(j.Paths)
+	}
 	name := strings.ToUpper(strings.TrimPrefix(filepath.Ext(j.Path), "."))
 	if j.Option.Kind == planner.Video && j.Option.Class > 0 {
 		name += fmt.Sprintf(" · %dp", j.Option.Class)

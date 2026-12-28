@@ -15,6 +15,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/media/piccheck"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/settings"
 )
@@ -237,7 +238,12 @@ func cover(m *Model, key func() string, audio func() bool, fit ui.Fit) {
 			ui.Show(audio, func() {
 				ui.Icon(iconMusic).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted))
 			}, func() {
-				ui.Icon(iconPlay).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted))
+				ui.Icon(func() *ui.SVG {
+					if m.photosOf(k()) {
+						return iconPhoto
+					}
+					return iconPlay
+				}).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted))
 			})
 		})
 	})
@@ -254,9 +260,10 @@ func audioEntry(e history.Entry) bool {
 
 // shown is what the preview says of a job or a history entry.
 type shown struct {
-	title, line, path string
-	audio             bool
-	job               int // 0 for a history entry
+	title, line string
+	paths       []string // none until it is saved
+	audio       bool
+	job         int // 0 for a history entry
 }
 
 func (m *Model) shownOf(key string) (shown, bool) {
@@ -267,16 +274,24 @@ func (m *Model) shownOf(key string) (shown, bool) {
 			if j.State == jobs.Done && j.Size > 0 {
 				parts = append(parts, i18n.Size(l, j.Size))
 			}
-			return shown{title: jobName(j), line: joined(parts), path: j.Path, audio: audioFile(j), job: j.ID}, true
+			return shown{title: jobName(j), line: joined(parts), paths: filesOf(j), audio: audioFile(j), job: j.ID}, true
 		}
 	}
 	for _, e := range m.hist.Get() {
 		if e.Key == key {
 			parts := []string{link.Platform(e.Platform).Name(), e.Author, e.Format, i18n.Size(l, e.Size)}
-			return shown{title: e.Title, line: joined(parts), path: e.Path, audio: audioEntry(e)}, true
+			return shown{title: e.Title, line: joined(parts), paths: e.Paths(), audio: audioEntry(e)}, true
 		}
 	}
 	return shown{}, false
+}
+
+// file is the one of its files the preview shows, "" until it is saved.
+func (v shown) file(page int) string {
+	if len(v.paths) == 0 {
+		return ""
+	}
+	return v.paths[min(page, len(v.paths)-1)]
 }
 
 func joined(parts []string) string {
@@ -295,20 +310,39 @@ func joined(parts []string) string {
 func previewDialog(m *Model) {
 	ui.DialogFor(m.preview, func(key string, panel ui.Element) {
 		get := func() shown { v, _ := m.shownOf(key); return v }
-		saved := func() bool { p := get().path; return p != "" && m.exists(p) }
+		file := ui.NewMemo(func() string { return get().file(m.page.Get()) }).Get
+		saved := func() bool { p := file(); return p != "" && m.exists(p) }
+		// The clip of a live photo plays, its picture shows.
+		photo := func() bool { return piccheck.Named(file()) }
+		ui.Effect(func() {
+			p := file()
+			ui.Untrack(func() bool {
+				m.stopPlayback()
+				m.playErr.Set(false)
+				if !piccheck.Named(p) {
+					p = ""
+				}
+				m.showStill(p)
+				return true
+			})
+		})
 		panel.Style(s.Width(s.Fill), s.MaxWidth(620), s.Gap(14), s.Padding(20)).
 			Label(m.tf("preview.of", func() []any { return []any{get().title} }))
 		// Taken away, by any way out, the player stops.
 		ui.OnCleanup(m.stopPlayback)
-		playable := func() bool { return saved() && m.d.Playback != nil }
+		playable := func() bool { return saved() && m.d.Playback != nil && !photo() }
 		ui.ZStack().Style(s.Width(s.Fill), s.Height(320), s.Radius(imageRadius), s.Background(neutralBg()), s.Overflow(s.Clip)).
 			Children(func() {
-				ui.Show(func() bool { return m.playing.Get() == nil || get().audio }, func() {
+				ui.Show(func() bool { return m.still.Get().bm != nil }, func() {
+					ui.Image(func() ui.ImageSource { return m.still.Get().bm }).Fit(ui.Contain).Style(fill).
+						Label(func() string { return get().title })
+				})
+				ui.Show(func() bool { return m.still.Get().bm == nil && (m.playing.Get() == nil || get().audio) }, func() {
 					cover(m, func() string { return key }, func() bool { return get().audio }, ui.Contain)
 				})
 				ui.Show(func() bool { return playable() && m.playing.Get() == nil }, func() {
 					// The row below holds the same button by name.
-					PlayButton(nil, func() { m.startPlayback(get().path) }).AccessHidden(true)
+					PlayButton(nil, func() { m.startPlayback(file()) }).AccessHidden(true)
 				})
 				ui.Dynamic(func() {
 					if p := m.playing.Get(); p != nil && !m.whole.Get() {
@@ -318,37 +352,41 @@ func previewDialog(m *Model) {
 					}
 				})
 			})
+		filePager(m, func() int { return len(get().paths) })
 		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 			ui.Text(func() string { return get().title }).Style(subText, s.MaxLines(2), s.Ellipsis("…")).
 				Role(ui.RoleHeading).Level(2)
 			ui.Text(func() string { return get().line }).Style(numText, s.MaxLines(2))
-			ui.Show(func() bool { return get().path != "" && !saved() }, func() {
+			ui.Show(func() bool { return file() != "" && !saved() }, func() {
 				ui.Text(m.t("history.missing")).Style(metaText)
 			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Justify(s.End), s.Wrap(true)).Children(func() {
 			button("ghost", nil, m.t("preview.close"), func() { m.preview.Set("") }).Style(smallPill)
 			ui.Show(saved, func() {
-				button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(get().path) }).Style(smallPill)
+				button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(file()) }).Style(smallPill)
 			})
 			ui.Show(func() bool { return saved() && m.d.Play != nil }, func() {
-				if m.d.Playback == nil {
-					button("primary", iconPlay, m.t("preview.play"), func() { m.play(get().path) }).Style(smallPill)
+				if m.d.Playback == nil && !photo() {
+					button("primary", iconPlay, m.t("preview.play"), func() { m.play(file()) }).Style(smallPill)
 					return
 				}
 				button("secondary", nil, m.t("preview.play.other"), func() {
 					if p := m.playing.Peek(); p != nil {
 						p.Pause()
 					}
-					m.play(get().path)
+					m.play(file())
 				}).Style(smallPill)
 			})
 			ui.Show(func() bool { return playable() && m.playing.Get() == nil }, func() {
-				button("primary", iconPlay, m.t("preview.play"), func() { m.startPlayback(get().path) }).Style(smallPill)
+				button("primary", iconPlay, m.t("preview.play"), func() { m.startPlayback(file()) }).Style(smallPill)
 			})
 		})
 		ui.Show(func() bool { return m.playErr.Get() }, func() {
 			ui.Text(m.t("preview.play.failed")).Style(metaText)
+		})
+		ui.Show(m.stillErr.Get, func() {
+			ui.Text(m.t("preview.picture.failed")).Style(metaText)
 		})
 		// What Windows has no decoder for, such as H.265, plays elsewhere.
 		ui.Show(func() bool { p := m.playing.Get(); return p != nil && p.Err() != nil }, func() {
@@ -516,6 +554,7 @@ func (m *Model) followPlayback() {
 // it shows left the queue and the history.
 func (m *Model) openPreview(key string) {
 	m.playErr.Set(false)
+	m.page.Set(0)
 	m.preview.Set(key)
 }
 

@@ -113,6 +113,7 @@ var catalog = map[string][2]string{
 	"state.failed":    {"Gagal", "Failed"},
 	"state.canceled":  {"Dibatalkan", "Canceled"},
 	"state.received":  {"%s diterima", "%s received"},
+	"state.files":     {"%d dari %d file", "%d of %d files"},
 	"state.of":        {"%s dari %s", "%s of %s"},
 	"state.remaining": {"sisa %s", "%s left"},
 
@@ -362,6 +363,20 @@ var catalog = map[string][2]string{
 	"error.restart":                      {"Unduh dari awal", "Download from the start"},
 	"error.retryin":                      {"Coba lagi setelah %d detik.", "Try again after %d seconds."},
 
+	// A post of pictures, whose files are the pictures
+	"photos.all":       {"Pilih semua", "Select all"},
+	"photos.choose":    {"Pilih foto", "Choose photos"},
+	"photos.chosen":    {"%d dari %d foto dipilih", "%d of %d photos chosen"},
+	"photos.clips":     {"Klip × %d", "Clips × %d"},
+	"photos.count":     {"Foto × %d", "Photos × %d"},
+	"photos.live":      {"Foto live %d", "Live photo %d"},
+	"photos.live.mark": {"Live · %d", "Live · %d"},
+	"photos.mark":      {"%d", "%d"},
+	"photos.none":      {"Kosongkan pilihan", "Clear selection"},
+	"photos.note":      {"Setiap foto disimpan sebagai gambar dengan mutu terbaik yang tersedia. Foto live disimpan bersama klipnya.", "Each photo is saved as a picture, in the best quality offered. A live photo is saved with its clip."},
+	"photos.one":       {"Foto %d", "Photo %d"},
+	"photos.pick":      {"Pilih minimal satu foto untuk mengaktifkan Unduh.", "Choose at least one photo to enable Download."},
+
 	// Pictures, the preview and the layouts of the queue and the history
 	"preview.of":                   {"Pratinjau %s", "Preview of %s"},
 	"preview.open":                 {"Lihat pratinjau", "Show preview"},
@@ -372,6 +387,10 @@ var catalog = map[string][2]string{
 	"preview.play.nodecoder":       {"Windows tidak bisa memutar file ini di sini, biasanya karena belum punya dekoder H.265 atau AV1. File tetap utuh. Coba Buka di aplikasi lain, misalnya VLC.", "Windows cannot play this file here, usually because it lacks the H.265 or AV1 decoder. The file is fine. Try Open in another app, such as VLC."},
 	"preview.watch.loading":        {"Menyiapkan video", "Preparing the video"},
 	"preview.watch.failed":         {"Video ini tidak bisa diputar langsung. Unduh dulu untuk menontonnya.", "This video cannot be played directly. Download it to watch it."},
+	"preview.file":                 {"File %d dari %d", "File %d of %d"},
+	"preview.next":                 {"Berikutnya", "Next"},
+	"preview.picture.failed":       {"Gambar ini tidak bisa ditampilkan di sini, tetapi filenya utuh. Coba Buka di aplikasi lain.", "This picture cannot be shown here, but the file is fine. Try Open in another app."},
+	"preview.prev":                 {"Sebelumnya", "Previous"},
 	"preview.whole":                {"Pemutar video", "Video player"},
 	"player.pause":                 {"Jeda", "Pause"},
 	"player.position":              {"Posisi pemutaran", "Playback position"},

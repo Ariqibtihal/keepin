@@ -209,6 +209,13 @@ func cmdInfo(ctx context.Context, args []string) error {
 }
 
 func printOptions(opts []planner.Option) {
+	for _, o := range opts {
+		if o.Kind == planner.Photo {
+			// Some of them: --option photos-1.3
+			fmt.Printf("Foto\n  %-14s %-34s %s\n", o.ID, o.Label(), sizeText(o))
+			return // a post of pictures offers nothing else
+		}
+	}
 	fmt.Println("Video")
 	for _, o := range opts {
 		if o.Kind != planner.Video {
@@ -316,6 +323,9 @@ func cmdDownload(ctx context.Context, args []string) error {
 		return printJSON(resultJSON(lk, opt, res, elapsed))
 	}
 	fmt.Printf("\nSelesai  %s\n", res.Path)
+	for _, p := range res.Paths[min(1, len(res.Paths)):] {
+		fmt.Printf("         %s\n", p)
+	}
 	fmt.Printf("Ukuran   %s (%d byte) · diunduh %s · %s · URL diperbarui %d kali\n", mb(res.Size), res.Size, mb(res.Downloaded), elapsed.Round(10*time.Millisecond), res.Refreshes)
 	printVerification(res)
 	return nil
@@ -535,7 +545,7 @@ func lookupJSON(lk *engine.Lookup, elapsed time.Duration) map[string]any {
 
 func resultJSON(lk *engine.Lookup, opt planner.Option, res *engine.Result, elapsed time.Duration) map[string]any {
 	return map[string]any{
-		"id": lk.Media.ID, "option": opt.ID, "path": res.Path, "size": res.Size, "downloaded": res.Downloaded,
+		"id": lk.Media.ID, "option": opt.ID, "path": res.Path, "paths": res.Paths, "size": res.Size, "downloaded": res.Downloaded,
 		"durationMs": res.Duration.Milliseconds(), "elapsedMs": elapsed.Milliseconds(), "refreshes": res.Refreshes, "mp4": res.MP4, "webm": res.WebM,
 	}
 }

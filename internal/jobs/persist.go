@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/fsutil"
 	"keepin.my.id/desktop/internal/planner"
@@ -43,13 +44,15 @@ type Record struct {
 	// offered.
 	Ask bool `json:"ask,omitempty"`
 	// Option is the chosen format, its streams without URLs or headers.
-	Option    *planner.Option `json:"option,omitempty"`
-	Dir       string          `json:"dir"`
-	State     State           `json:"state"`
-	Attempt   int             `json:"attempt"`
-	Err       apperr.Code     `json:"err,omitempty"`
-	Refusal   apperr.Refusal  `json:"refusal,omitempty"`
-	Duplicate bool            `json:"duplicate,omitempty"`
+	Option *planner.Option `json:"option,omitempty"`
+	// Part is the part of the media asked for; an older Keepin has none.
+	Part      clip.Range     `json:"part,omitzero"`
+	Dir       string         `json:"dir"`
+	State     State          `json:"state"`
+	Attempt   int            `json:"attempt"`
+	Err       apperr.Code    `json:"err,omitempty"`
+	Refusal   apperr.Refusal `json:"refusal,omitempty"`
+	Duplicate bool           `json:"duplicate,omitempty"`
 	// Interrupted marks a job that stopped because Keepin closed, not
 	// because the user paused it.
 	Interrupted bool               `json:"interrupted,omitempty"`
@@ -104,7 +107,7 @@ func (m *Manager) recordLocked(e *entry) (Record, bool) {
 	}
 	r := Record{ID: j.ID, Key: j.Key, Group: j.Group, Line: j.Line, Title: j.Title, Author: j.Author,
 		Seconds: int(j.Duration.Seconds()), Platform: j.Platform,
-		PageURL: j.PageURL, MediaID: j.MediaID, Pref: string(e.pref), Ask: e.ask, Dir: j.Dir, State: j.State,
+		PageURL: j.PageURL, MediaID: j.MediaID, Pref: string(e.pref), Ask: e.ask, Part: j.Part, Dir: j.Dir, State: j.State,
 		Attempt: j.Attempt, Err: j.Err, Refusal: j.Refusal, Duplicate: j.Duplicate, QuietOK: e.quietOK, Done: j.Done, Total: j.Total,
 		Interrupted: j.State != Paused || j.Interrupted}
 	if j.HasOption {
@@ -161,7 +164,7 @@ func (m *Manager) Restore(q Saved) {
 		e.ask = r.Ask || r.Option == nil && r.Pref == ""
 		e.job = Job{ID: r.ID, Key: r.Key, Group: r.Group, Line: r.Line, Title: r.Title, Author: r.Author,
 			Duration: time.Duration(r.Seconds) * time.Second, Platform: r.Platform,
-			PageURL: r.PageURL, MediaID: r.MediaID, Dir: r.Dir, Attempt: max(r.Attempt, 1), ETA: -1,
+			PageURL: r.PageURL, MediaID: r.MediaID, Part: r.Part.Clean(), Dir: r.Dir, Attempt: max(r.Attempt, 1), ETA: -1,
 			Done: r.Done, Total: r.Total, Duplicate: r.Duplicate}
 		if r.Option != nil {
 			e.job.Option, e.job.HasOption, e.job.OptionID = *r.Option, true, r.Option.ID

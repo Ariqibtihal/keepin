@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
@@ -161,15 +162,18 @@ func (f *fakeJobs) set(js []jobs.Job) {
 	}
 }
 func (f *fakeJobs) AddChosen(m *platform.Media, opt planner.Option, dir string) (jobs.Job, error) {
+	return f.AddPart(m, opt, clip.Range{}, dir)
+}
+func (f *fakeJobs) AddPart(m *platform.Media, opt planner.Option, part clip.Range, dir string) (jobs.Job, error) {
 	f.mu.Lock()
 	for _, j := range f.list {
-		if j.MediaID == m.ID && j.OptionID == opt.ID {
+		if j.MediaID == m.ID && j.OptionID == opt.ID && j.Part == part {
 			f.mu.Unlock()
 			return j, jobs.ErrDuplicate
 		}
 	}
 	j := jobs.Job{ID: len(f.list) + 1, Title: m.Title, MediaID: m.ID, OptionID: opt.ID, Option: opt, HasOption: true,
-		Dir: dir, State: jobs.Waiting, ETA: -1, Attempt: 1}
+		Dir: dir, Part: part, State: jobs.Waiting, ETA: -1, Attempt: 1}
 	f.list = append(f.list, j)
 	f.added = append(f.added, opt.ID)
 	f.mu.Unlock()

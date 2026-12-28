@@ -85,7 +85,26 @@ type Result struct {
 
 // Mux writes the kept tracks of inputs to out. On failure, out is removed.
 // The context is checked between chunks: a canceled mux stops promptly.
-func Mux(ctx context.Context, inputs []string, out string, opt Options) (res *Result, err error) {
+func Mux(ctx context.Context, inputs []string, out string, opt Options) (*Result, error) {
+	ins := make([]Input, len(inputs))
+	for i, p := range inputs {
+		ins[i].Path = p
+	}
+	return produce(ctx, ins, out, opt, func(tracks []*track) ([]*planTrack, error) {
+		var out []*planTrack
+		for _, t := range tracks {
+			pt, err := timeline(t)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, pt)
+		}
+		return out, nil
+	})
+}
+
+// produce is Mux with the tracks' timelines made by lay.
+func produce(ctx context.Context, inputs []Input, out string, opt Options, lay func([]*track) ([]*planTrack, error)) (res *Result, err error) {
 	if !opt.Video && !opt.Audio {
 		return nil, fmt.Errorf("%w: no track kind requested", ErrTracks)
 	}
@@ -100,7 +119,7 @@ func Mux(ctx context.Context, inputs []string, out string, opt Options) (res *Re
 		ins = append(ins, in)
 		ts, err := in.tracks(i)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
+			return nil, fmt.Errorf("%s: %w", p.Path, err)
 		}
 		all = append(all, ts...)
 	}
@@ -108,10 +127,11 @@ func Mux(ctx context.Context, inputs []string, out string, opt Options) (res *Re
 	if err != nil {
 		return nil, err
 	}
-	plan, err := makePlan(tracks)
+	laid, err := lay(tracks)
 	if err != nil {
 		return nil, err
 	}
+	plan := makePlan(laid)
 	now := time.Now
 	if opt.Now != nil {
 		now = opt.Now
@@ -229,16 +249,9 @@ func (p *plan) movieDuration() time.Duration {
 	return ticks(d, MovieTimescale)
 }
 
-// makePlan computes each track's timeline and the interleaved chunk order.
-func makePlan(tracks []*track) (*plan, error) {
-	p := &plan{}
-	for _, t := range tracks {
-		pt, err := timeline(t)
-		if err != nil {
-			return nil, err
-		}
-		p.tracks = append(p.tracks, pt)
-	}
+// makePlan computes the interleaved chunk order of tracks.
+func makePlan(tracks []*planTrack) *plan {
+	p := &plan{tracks: tracks}
 	for _, pt := range p.tracks {
 		t := pt.t
 		var c *chunk
@@ -268,7 +281,40 @@ func makePlan(tracks []*track) (*plan, error) {
 		}
 		return 0
 	})
-	return p, nil
+	return p
+}
+
+// edit is what a track's edit list tells: the media time presented first,
+// the empty time before it in seconds, and how many seconds are presented, 0
+// for all.
+type edit struct {
+	start        int64
+	delay, lasts float64
+}
+
+func (t *track) edit() (edit, error) {
+	var e edit
+	media, empty := 0, uint64(0)
+	movie := float64(max(t.movieTimescale, 1))
+	for _, x := range t.edits {
+		if x.MediaTime == -1 {
+			if media > 0 {
+				return e, fmt.Errorf("%w: edit list with a gap after media", ErrUnsupported)
+			}
+			empty += x.SegmentDuration
+			continue
+		}
+		if x.MediaRateInteger != 1 || x.MediaRateFraction != 0 {
+			return e, fmt.Errorf("%w: edit list with a rate other than 1", ErrUnsupported)
+		}
+		media++
+		if media > 1 {
+			return e, fmt.Errorf("%w: edit list with several media edits", ErrUnsupported)
+		}
+		e.start, e.lasts = x.MediaTime, float64(x.SegmentDuration)/movie
+	}
+	e.delay = float64(empty) / movie
+	return e, nil
 }
 
 // timeline maps a track's input timeline to the output. In the input, a
@@ -278,32 +324,13 @@ func makePlan(tracks []*track) (*plan, error) {
 // media time becomes mediaStart - origin; when that is negative, the track
 // starts later than the movie and the difference becomes an empty edit.
 func timeline(t *track) (*planTrack, error) {
-	pt := &planTrack{t: t}
-	var emptyTicks uint64 // in the input movie timescale
-	mediaStart := int64(0)
-	var srcSegDur uint64
-	media := 0
-	for _, e := range t.edits {
-		if e.MediaTime == -1 {
-			if media > 0 {
-				return nil, fmt.Errorf("%w: edit list with a gap after media", ErrUnsupported)
-			}
-			emptyTicks += e.SegmentDuration
-			continue
-		}
-		if e.MediaRateInteger != 1 || e.MediaRateFraction != 0 {
-			return nil, fmt.Errorf("%w: edit list with a rate other than 1", ErrUnsupported)
-		}
-		media++
-		if media > 1 {
-			return nil, fmt.Errorf("%w: edit list with several media edits", ErrUnsupported)
-		}
-		mediaStart = e.MediaTime
-		srcSegDur = e.SegmentDuration
+	e, err := t.edit()
+	if err != nil {
+		return nil, err
 	}
-	pt.edited = len(t.edits) > 0
-	delaySec := float64(emptyTicks) / float64(max(t.movieTimescale, 1))
-	mt := mediaStart - int64(t.origin)
+	pt := &planTrack{t: t, edited: len(t.edits) > 0}
+	delaySec := e.delay
+	mt := e.start - int64(t.origin)
 	if mt < 0 {
 		delaySec += float64(-mt) / float64(t.timescale)
 		mt = 0
@@ -332,11 +359,8 @@ func timeline(t *track) (*planTrack, error) {
 		return nil, fmt.Errorf("%w: edit list starts after the media ends", ErrInput)
 	}
 	segDur := uint64(math.Round(float64(avail) / float64(t.timescale) * MovieTimescale))
-	if srcSegDur > 0 && t.movieTimescale > 0 {
-		src := uint64(math.Round(float64(srcSegDur) / float64(t.movieTimescale) * MovieTimescale))
-		if src < segDur {
-			segDur = src
-		}
+	if e.lasts > 0 {
+		segDur = min(segDur, uint64(math.Round(e.lasts*MovieTimescale)))
 	}
 	if segDur == 0 {
 		return nil, fmt.Errorf("%w: track %d has zero duration", ErrInput, t.trak.Tkhd.TrackID)

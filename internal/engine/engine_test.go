@@ -184,6 +184,10 @@ func (f *fakeYouTube) answer(id string) map[string]any {
 			format("140", `audio/mp4; codecs="mp4a.40.2"`, 0, 0),
 		},
 	}
+	if f.files["251"] != nil {
+		sd := ans["streamingData"].(map[string]any)
+		sd["adaptiveFormats"] = append(sd["adaptiveFormats"].([]any), format("251", `audio/webm; codecs="opus"`, 0, 0))
+	}
 	if f.noFormats {
 		ans["streamingData"] = map[string]any{"expiresInSeconds": "21540", "adaptiveFormats": []any{
 			format("248", `video/webm; codecs="vp9"`, 1920, 1080)}}

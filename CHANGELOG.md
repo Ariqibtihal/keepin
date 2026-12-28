@@ -37,6 +37,15 @@ keeps every version there listed here.
   the system's DNS. yt-dlp cannot use it and stays with the system's DNS.
 - *Test connection* tells how long a page takes by the way chosen, or in plain
   words why it does not come.
+- Download only a part of a video, or of its audio: *Part of the video* below
+  the formats takes a start and an end, as text (80, 1:20, 01:02:03) or with a
+  slider, and tells how long the part is and about how large. A YouTube link's
+  `t=`, `start=` and `end=` fill it in. Nothing is re-encoded, and the file's
+  name, the queue and the history carry the times.
+- Where the source allows it, only that part is downloaded. Where it does not,
+  as with what yt-dlp transfers, the whole video is downloaded and then cut on
+  the device; the queue says so.
+- `keepin-engine download` takes `--from` and `--to`.
 
 ### Changed
 

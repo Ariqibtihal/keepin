@@ -522,6 +522,7 @@ func jobDetail(m *Model, id int) {
 				}
 				return ""
 			})
+			row("detail.part", func() string { return get().Part.String() })
 			row("detail.folder", func() string { return get().Dir })
 			row("detail.size", func() string {
 				j, l := get(), m.lang.Get()

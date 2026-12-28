@@ -52,14 +52,14 @@ func plain(err error) error {
 	return finalError(err)
 }
 
-// FetchParts gets the segments of src from number start on, and gives each
-// to store, in their order. parts is the playlist as Parts returned it. A
+// FetchParts gets the segments of src from number start up to end, and gives
+// each to store, in their order. parts is the playlist as Parts returned it. A
 // refused URL is renewed as Fetch does; the new playlist must be cut the
 // same way.
-func (d *Downloader) FetchParts(ctx context.Context, src Source, parts []Part, start int, store func(part int, data []byte) error, refresh Refresh) error {
+func (d *Downloader) FetchParts(ctx context.Context, src Source, parts []Part, start, end int, store func(part int, data []byte) error, refresh Refresh) error {
 	next := start
 	for refreshes := 0; ; refreshes++ {
-		err := d.fetchParts(ctx, src, parts, &next, store)
+		err := d.fetchParts(ctx, src, parts[:end], &next, store)
 		if err == nil {
 			return nil
 		}

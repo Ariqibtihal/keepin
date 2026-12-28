@@ -200,6 +200,9 @@ func (a *app) fileRow(r row, dated bool) {
 	// A line breaks between facts, not inside one.
 	keep := func(text string) string { return strings.ReplaceAll(text, " ", "\u00a0") }
 	facts := keep(when) + " · " + strings.ReplaceAll(r.Format, " · ", "\u00a0· ") + " · " + keep(size(r.Size))
+	if r.Part.Set() {
+		facts += " · " + r.Part.String()
+	}
 	leading, trailing := a.rowSwipes(r)
 	a.swipeRow(leading, trailing, func() { a.fileFace(r, facts) })
 }
@@ -284,7 +287,7 @@ func (a *app) actions(r row) {
 	a.sheet.show(r.Title, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 8, 10), s.Gap(4)).Children(func() {
 			ui.Text(r.Title).Style(font(16), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(3), s.Ellipsis("…"))
-			facts := []string{r.Format, r.length(), size(r.Size), dayName(r.At, a.now()) + " " + clock(r.At)}
+			facts := []string{r.Format, r.Part.String(), r.length(), size(r.Size), dayName(r.At, a.now()) + " " + clock(r.At)}
 			if o := r.origin(); o != "" {
 				facts = append([]string{o}, facts...)
 			}

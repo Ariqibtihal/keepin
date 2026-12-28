@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/link"
 	"keepin.my.id/desktop/internal/planner"
@@ -103,8 +104,13 @@ type Job struct {
 	// Option describes the chosen format; Container is its extension's.
 	Option    planner.Option
 	HasOption bool
-	Dir       string
-	State     State
+	// Part is the part of the media asked for, the zero Range for all of
+	// it. Whole tells that the source is downloaded whole all the same, and
+	// cut here; it is known once the download began.
+	Part  clip.Range
+	Whole bool
+	Dir   string
+	State State
 	// Done and Total are bytes; Total is 0 while unknown.
 	Done, Total int64
 	// Converted is the share done of an MP3 conversion while Converting,
@@ -167,6 +173,19 @@ type Summary struct {
 // ErrDuplicate is returned when the same choice is already queued and
 // unfinished: one action makes one job (PRD 4.1).
 var ErrDuplicate = errors.New("jobs: already queued")
+
+// Lasts is how long the result is: the part's length where one was asked
+// for. 0 when not known.
+func (j Job) Lasts() time.Duration {
+	if !j.Part.Set() {
+		return j.Duration
+	}
+	part := j.Part
+	if j.Duration > part.From {
+		part.To = min(part.To, j.Duration)
+	}
+	return part.Length()
+}
 
 func (j *Job) describe(m *platform.Media) {
 	j.Title, j.Author, j.Duration = m.Title, m.Author, m.Duration
@@ -322,13 +341,20 @@ func (m *Manager) Running() bool {
 // AddChosen queues one download the user chose. The same choice already
 // queued and unfinished returns that job with ErrDuplicate.
 func (m *Manager) AddChosen(media *platform.Media, opt planner.Option, dir string) (Job, error) {
+	return m.AddPart(media, opt, clip.Range{}, dir)
+}
+
+// AddPart is AddChosen for a part of the media, the zero Range for all of
+// it. Two parts of one video are two downloads.
+func (m *Manager) AddPart(media *platform.Media, opt planner.Option, part clip.Range, dir string) (Job, error) {
+	part = part.Clean()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return Job{}, errors.New("jobs: closed")
 	}
 	for _, e := range m.entries {
-		if !e.job.State.Finished() && e.job.MediaID == media.ID && e.job.OptionID == opt.ID && e.job.Dir == dir {
+		if !e.job.State.Finished() && e.job.MediaID == media.ID && e.job.OptionID == opt.ID && e.job.Part == part && e.job.Dir == dir {
 			j := e.job
 			m.mu.Unlock()
 			return j, ErrDuplicate
@@ -344,6 +370,7 @@ func (m *Manager) AddChosen(media *platform.Media, opt planner.Option, dir strin
 	e.job.OptionID = opt.ID
 	e.job.Option = opt
 	e.job.HasOption = true
+	e.job.Part = part
 	e.job.Dir = dir
 	m.holdSilentLocked(e)
 	if e.job.State == Waiting {
@@ -379,7 +406,8 @@ func (m *Manager) AddLines(lines []link.Line, pref planner.Preference, dir strin
 		}
 		dup := false
 		for _, e := range m.entries {
-			if !e.job.State.Finished() && e.job.PageURL == l.Link.URL {
+			// A part of the video is not the whole of it.
+			if !e.job.State.Finished() && e.job.PageURL == l.Link.URL && !e.job.Part.Set() {
 				dup = true
 				break
 			}
@@ -782,6 +810,9 @@ func (m *Manager) duplicateLocked(e *entry) bool {
 		if o == e || o.job.State.Finished() || (o.job.Duplicate && o.job.State == NeedsAction) {
 			continue
 		}
+		if o.job.Part != e.job.Part {
+			continue
+		}
 		if e.job.Group == 0 {
 			if o.job.MediaID == e.job.MediaID && o.job.OptionID == e.job.OptionID && o.job.Dir == e.job.Dir {
 				return true
@@ -1039,7 +1070,7 @@ func (m *Manager) offeredLocked(e *entry, media *platform.Media, options []plann
 
 func (m *Manager) run(ctx context.Context, e *entry, gen int) {
 	m.mu.Lock()
-	job := engine.Job{Media: e.media, Option: e.job.Option, Dir: e.job.Dir, Key: e.job.Key, Resume: e.cp,
+	job := engine.Job{Media: e.media, Option: e.job.Option, Part: e.job.Part, Dir: e.job.Dir, Key: e.job.Key, Resume: e.cp,
 		AllowNoAudio: e.job.Option.NoAudio && e.quietOK == e.job.OptionID,
 		Saved:        func(cp engine.Checkpoint) { m.checkpoint(e, gen, cp) },
 		Renewed:      func(media *platform.Media) { m.renewed(e, gen, media) }}
@@ -1226,7 +1257,7 @@ func (m *Manager) progress(e *entry, gen int, p engine.Progress) {
 	}
 	st := stageStates[p.Stage]
 	changed := st != e.job.State
-	e.job.State = st
+	e.job.State, e.job.Whole = st, p.Whole
 	e.job.Pausable = st == Downloading && pausable(e.job.Option)
 	now := m.Now()
 	if st == Downloading {

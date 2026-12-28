@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 )
 
 // Platform identifies a supported platform.
@@ -73,6 +74,9 @@ type Link struct {
 	ID string
 	// Short tells that the link is a YouTube Shorts link.
 	Short bool
+	// Part is where the link says the video starts, and ends when it says
+	// so too (YouTube's t, start and end); To is 0 when it does not.
+	Part clip.Range
 }
 
 // urlPattern finds http(s) URLs in free text, such as share text. Chinese
@@ -387,5 +391,24 @@ func parseYouTube(host string, u *url.URL) (Link, error) {
 	if short {
 		canonical = "https://www.youtube.com/shorts/" + id
 	}
-	return Link{Platform: YouTube, URL: canonical, ID: id, Short: short}, nil
+	return Link{Platform: YouTube, URL: canonical, ID: id, Short: short, Part: partOf(u)}, nil
+}
+
+// partOf reads the moments of a YouTube link: "?t=80", "&t=1m20s",
+// "?start=80&end=125", and "#t=80" of old. What it cannot read is left out:
+// the link stands without.
+func partOf(u *url.URL) (part clip.Range) {
+	q := u.Query()
+	if old, err := url.ParseQuery(u.Fragment); err == nil && q.Get("t") == "" {
+		q.Set("t", old.Get("t"))
+	}
+	for _, k := range []string{"start", "t"} {
+		if at, ok := clip.Parse(q.Get(k)); ok {
+			part.From = at
+		}
+	}
+	if end, ok := clip.Parse(q.Get("end")); ok && end > part.From {
+		part.To = end
+	}
+	return part
 }

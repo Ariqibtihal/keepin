@@ -76,7 +76,7 @@ func TestMuxAudioEsdsAndAlternateGroup(t *testing.T) {
 	ap := write(t, "a.m4a", func(p string) error { return mp4test.WriteFragmented(p, a) })
 
 	// Force the exact #13 source defect on the audio input: ES_ID=1, bitrates=0.
-	in, err := openInput(ap)
+	in, err := openInput(Input{Path: ap})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestMuxExtractAudioFromMuxedMP4(t *testing.T) {
 func TestCollectFragmentMissingOffsetInsideMoof(t *testing.T) {
 	v := videoTrack()
 	vp := write(t, "v.mp4", func(p string) error { return mp4test.WriteFragmented(p, v) })
-	in, err := openInput(vp)
+	in, err := openInput(Input{Path: vp})
 	if err != nil {
 		t.Fatal(err)
 	}

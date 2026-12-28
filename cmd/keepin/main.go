@@ -173,7 +173,7 @@ func main() {
 			return
 		}
 		if err := hist.Add(history.Entry{Key: j.Key, Title: j.Title, Platform: j.Platform, Format: formatName(j),
-			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, At: time.Now().UTC()}); err != nil {
+			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, Part: j.Part, At: time.Now().UTC()}); err != nil {
 			log.Printf("keepin: history: %v", err)
 		}
 	}

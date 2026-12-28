@@ -482,3 +482,60 @@ func PresentationTimes(t Track, movieTS uint32) []float64 {
 	}
 	return out
 }
+
+// WriteIndexed writes one track as a DASH file: fragmented, with an index of
+// its fragments (sidx) after the moov, as YouTube's streams are. sap marks
+// each fragment as starting with a key frame.
+func WriteIndexed(path string, t Track, sap bool) error {
+	if err := WriteFragmented(path, t); err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var sizes []uint32 // of each moof with its mdat
+	init := 0
+	for pos := 0; pos < len(raw); {
+		n := int(binary.BigEndian.Uint32(raw[pos:]))
+		switch string(raw[pos+4 : pos+8]) {
+		case "moof":
+			sizes = append(sizes, uint32(n))
+		case "mdat":
+			sizes[len(sizes)-1] += uint32(n)
+		default:
+			init = pos + n
+		}
+		pos += n
+	}
+	// first is when the earliest frame of a run of samples is shown.
+	first := func(ss []Sample) uint64 {
+		at := int64(ss[0].DTS) + int64(ss[0].Cto)
+		for _, s := range ss {
+			at = min(at, int64(s.DTS)+int64(s.Cto))
+		}
+		return uint64(at)
+	}
+	samples, per := t.SamplesOf(), max(t.PerFragment, 1)
+	idx := &mp4.SidxBox{Version: 1, ReferenceID: 1, Timescale: t.Timescale, EarliestPresentationTime: first(samples)}
+	for i, size := range sizes {
+		run := samples[i*per : min((i+1)*per, len(samples))]
+		last := run[len(run)-1]
+		end := last.DTS + uint64(last.Dur) + idx.EarliestPresentationTime - samples[0].DTS
+		if (i+1)*per < len(samples) {
+			end = first(samples[(i+1)*per : min((i+2)*per, len(samples))])
+		}
+		ref := mp4.SidxRef{ReferencedSize: size, SubSegmentDuration: uint32(end - first(run))}
+		if sap {
+			ref.StartsWithSAP, ref.SAPType = 1, 1
+		}
+		idx.SidxRefs = append(idx.SidxRefs, ref)
+	}
+	var out bytes.Buffer
+	out.Write(raw[:init])
+	if err := idx.Encode(&out); err != nil {
+		return err
+	}
+	out.Write(raw[init:])
+	return os.WriteFile(path, out.Bytes(), 0o644)
+}

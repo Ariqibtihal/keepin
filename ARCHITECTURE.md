@@ -29,7 +29,7 @@ run time. The comparison that preceded the decision is kept in
 │   engine · platform/youtube · platform/ytdlp · planner        │
 │   transfer · media/mp4mux · media/mp4check · media/mp4probe   │
 │   media/mp3check · media/webm · components · tool             │
-│   link · fsutil · apperr · platform                           │
+│   link · clip (a part of a media) · fsutil · apperr · platform│
 │   jobs (queue, queue.json) · history · settings · i18n        │
 │   update (signed manifest, checks) · diag (local logs)        │
 │   owned (ledger of Keepin's own files) · pictures (JPEG       │
@@ -47,6 +47,20 @@ ProtonMail's go-crypto. It never starts a process: it runs a component
 through `tool.Runner`, which the host supplies. Progress reaches the host through a
 callback, cancellation through `context.Context`, and storage through the
 `engine.Storage` interface. It knows no UI framework and no OS API.
+
+**A part of a video.** `internal/clip` is a range on a media's timeline and
+the byte spans of a source that hold it. For a job with a part
+(`engine.Job.Part`) the engine first reads each source's index: `sidx` or
+`moov` in `mp4mux.Plan`, `Cues` in `webm.Plan`, the segment lengths of an HLS
+playlist. It downloads those spans one after another into a smaller file and
+records them with the resume point (`Track.Cut`), so a run that goes on asks
+for the same bytes. A source without an index before its media, or one that
+takes no ranges, and what yt-dlp transfers, is downloaded whole
+(`Progress.Whole`). `mp4mux.Part` and `webm.Cut` then cut without re-encoding:
+the picture starts at the key frame before the part, and an edit list hides
+what comes before its start. A player that ignores edit lists shows those
+frames, in step with their sound. Opus is cut at packets of up to 20 ms, the
+start made exact with the codec delay.
 
 **OS adapters.** Code that only one system has, selected by build
 constraints (`_windows.go`, `//go:build !windows`). Today that is

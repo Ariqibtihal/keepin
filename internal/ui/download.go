@@ -145,6 +145,10 @@ func updateBanner(m *Model, screen ui.Element, compact func() bool) {
 		}
 		return h == 0 || h >= bannerRoom
 	})
+	if m.d.Linux {
+		toldBanner(m, fits.Get, compact)
+		return
+	}
 	ui.Show(func() bool { return m.updOffer() != nil && fits.Get() }, func() {
 		downloading := func() bool { return m.updBusy.Get() == "settings.update.downloading" }
 		m.updBanner = notice(func() string { return updTitle(m.lang.Get(), m.updOffer()) }, func() string {

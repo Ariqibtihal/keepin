@@ -137,7 +137,7 @@ func toolPanel(m *Model, name components.Name, why func() string, kind panelKind
 			detail("tool.version", func() string { return get().Release.Version })
 			detail("tool.download", func() string {
 				l := m.lang.Get()
-				return i18n.Size(l, get().Release.Size) + " · " + i18n.T(l, "tool.platform")
+				return i18n.Size(l, get().Release.Size) + " · " + get().Release.System()
 			})
 			detail("tool.installed.size", func() string { return i18n.Size(m.lang.Get(), get().Release.InstalledSize) })
 		})

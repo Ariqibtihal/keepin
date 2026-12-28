@@ -350,9 +350,13 @@ func previewDialog(m *Model) {
 		ui.Show(func() bool { return m.playErr.Get() }, func() {
 			ui.Text(m.t("preview.play.failed")).Style(metaText)
 		})
-		// What Windows has no decoder for, such as H.265, plays elsewhere.
+		// What the system has no decoder for, such as H.265, plays elsewhere.
 		ui.Show(func() bool { p := m.playing.Get(); return p != nil && p.Err() != nil }, func() {
-			ui.Text(m.t("preview.play.nodecoder")).Style(metaText).Role(ui.RoleAlert)
+			why := "preview.play.nodecoder"
+			if m.d.Linux {
+				why = "preview.play.gstreamer"
+			}
+			ui.Text(m.t(why)).Style(metaText).Role(ui.RoleAlert)
 		})
 	})
 	wholePlayer(m)

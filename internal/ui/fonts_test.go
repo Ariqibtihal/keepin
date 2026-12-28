@@ -203,7 +203,7 @@ func TestFontRefused(t *testing.T) {
 // Chinese has its own font after each, for Windows' own choice would mix two.
 func TestFontForChinese(t *testing.T) {
 	for _, f := range settings.Fonts() {
-		if got := fontFor(f, i18n.ZH); got != FontFamily(f)+", Microsoft YaHei UI" {
+		if got := fontFor(f, i18n.ZH); got != FontFamily(f)+", Microsoft YaHei UI, Noto Sans CJK SC" {
 			t.Errorf("%q: %s", f, got)
 		}
 		if got := fontFor(f, i18n.RU); got != FontFamily(f) {

@@ -1,0 +1,100 @@
+package settings
+
+import (
+	"fmt"
+	"slices"
+)
+
+// Tints are the ready-made tints in the order they are offered.
+func Tints() []string {
+	return []string{TintKeepin, TintSea, TintForest, TintDusk, TintOrchid, "ink", "slate", "indigo", "reef", "mint", "matcha",
+		"turmeric", "coffee", "chili", "rose", "candy", "neon"}
+}
+
+// keepinDark names Keepin's own colors where "" stands for none chosen.
+const keepinDark = "keepin"
+
+// OwnTint names the colors a user mixes: a hue in degrees and how strong it
+// is, 0 to 100. Both go in steps, so that near ones are the same.
+func OwnTint(hue, strength int) string {
+	const h, c = 5, 10
+	hue = ((hue%360+360)%360 + h/2) / h * h % 360
+	strength = min(max((strength+c/2)/c*c, 0), 100)
+	return fmt.Sprintf("own:%d:%d", hue, strength)
+}
+
+// ReadOwnTint reads a name of OwnTint.
+func ReadOwnTint(tint string) (hue, strength int, ok bool) {
+	if n, err := fmt.Sscanf(tint, "own:%d:%d", &hue, &strength); n != 2 || err != nil || OwnTint(hue, strength) != tint {
+		return 0, 0, false
+	}
+	return hue, strength, true
+}
+
+func knownTint(tint string) bool {
+	_, _, own := ReadOwnTint(tint)
+	return own || slices.Contains(Tints(), tint)
+}
+
+// DarkTint is the tint shown in the dark: Tint, unless the user chose another
+// one for it.
+func (s Settings) DarkTint() string {
+	switch s.TintDark {
+	case "":
+		return s.Tint
+	case keepinDark:
+		return TintKeepin
+	}
+	return s.TintDark
+}
+
+// SetDarkTint chooses tint for the dark, apart from Tint.
+func (s *Settings) SetDarkTint(tint string) {
+	if s.TintDark = tint; tint == TintKeepin {
+		s.TintDark = keepinDark
+	}
+}
+
+// Backdrops: what shows behind the pages. BackdropPicture is a picture of the
+// user's own, kept in Keepin's data folder.
+const (
+	BackdropNone    = ""
+	BackdropGlow    = "glow"
+	BackdropFade    = "fade"
+	BackdropWaves   = "waves"
+	BackdropPicture = "picture"
+)
+
+// Backdrops are the backdrops in the order they are offered.
+func Backdrops() []string {
+	return []string{BackdropNone, BackdropGlow, BackdropFade, BackdropWaves, BackdropPicture}
+}
+
+// Backdrop is what shows behind the pages: how clearly, and how blurred for a
+// picture, both 0 to 100.
+type Backdrop struct {
+	Kind  string `json:"kind"`
+	Clear int    `json:"clear"`
+	Blur  int    `json:"blur,omitempty"`
+}
+
+// ClearDefault is how clearly a backdrop shows at first.
+const ClearDefault = 60
+
+func (b Backdrop) normal() Backdrop {
+	if b.Kind == BackdropNone || !slices.Contains(Backdrops(), b.Kind) {
+		return Backdrop{}
+	}
+	b.Clear, b.Blur = min(max(b.Clear, 0), 100), min(max(b.Blur, 0), 100)
+	return b
+}
+
+func normalLook(s *Settings) {
+	if !knownTint(s.Tint) {
+		s.Tint = TintKeepin
+	}
+	if s.TintDark != "" && s.TintDark != keepinDark && !knownTint(s.TintDark) {
+		s.TintDark = ""
+	}
+	s.Backdrop = s.Backdrop.normal()
+}

@@ -200,16 +200,30 @@ func keyOf(t *ui.Theme) lookKey { return lookKey{t.Background, t.SurfacePressed}
 // moreOf holds them by the theme, for every tint and every hue.
 var moreOf = func() map[lookKey]more {
 	all := map[lookKey]more{}
+	add := func(c colors) {
+		for i := range 2 {
+			key, m := c.more(i)
+			all[key] = m
+		}
+	}
 	for _, group := range []map[string]colors{tints, hues} {
 		for _, c := range group {
-			for i := range 2 {
-				all[lookKey{s.Hex(c.background[i]), s.Hex(c.pressed[i])}] =
-					more{s.Hex(c.nav[i]), s.Hex(c.track[i]), s.Hex(c.chosenRow[i]), s.Hex(c.neutralBg[i])}
-			}
+			add(c)
 		}
+	}
+	for _, r := range recipes {
+		add(r.colors())
 	}
 	return all
 }()
+
+func (c colors) more(i int) (lookKey, more) {
+	return lookKey{s.Hex(c.background[i]), s.Hex(c.pressed[i])},
+		more{s.Hex(c.nav[i]), s.Hex(c.track[i]), s.Hex(c.chosenRow[i]), s.Hex(c.neutralBg[i])}
+}
+
+// moreOfOwn holds those of the colors users mixed, as they come up.
+var moreOfOwn sync.Map // lookKey to more
 
 // themed gives one of them as the window's theme has it now. Call it as the
 // view is made; the function it returns, given to a style, runs again when
@@ -219,6 +233,12 @@ func themed(role func(more) s.Color) func() s.Color {
 	return func() s.Color {
 		t := c.Theme()
 		m, ok := moreOf[keyOf(t)]
+		if !ok {
+			var own any
+			if own, ok = moreOfOwn.Load(keyOf(t)); ok {
+				m = own.(more)
+			}
+		}
 		if !ok { // before the first theme is set
 			m = moreOf[keyOf(Theme(settings.TintKeepin, t.Dark))]
 		}
@@ -241,6 +261,9 @@ func Theme(tint string, dark bool) *ui.Theme {
 		i = 1
 	} else {
 		t = *ui.LightTheme()
+	}
+	if key, m := col.more(i); moreOf[key] != m {
+		moreOfOwn.Store(key, m)
 	}
 	h := func(c [2]string) s.Color { return s.Hex(c[i]) }
 	t.Background = h(col.background)

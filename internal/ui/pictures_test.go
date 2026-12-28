@@ -314,8 +314,8 @@ func TestTintPickerSaves(t *testing.T) {
 
 func TestThemesAreToldApart(t *testing.T) {
 	// The colors ui.Theme has no place for are found by lookKey.
-	if want := 2 * (len(settings.Tints()) + len(hues)); len(moreOf) != want || len(tints) != len(settings.Tints()) {
-		t.Fatalf("%d looks and %d tints, want %d and %d", len(moreOf), len(tints), want, len(settings.Tints()))
+	if want := 2 * (len(settings.Tints()) + len(hues)); len(moreOf) != want || len(tints)+len(recipes) != len(settings.Tints()) {
+		t.Fatalf("%d looks and %d tints, want %d and %d", len(moreOf), len(tints)+len(recipes), want, len(settings.Tints()))
 	}
 	if Theme("a later one", true).Background != Theme("", true).Background {
 		t.Error("an unknown tint is not Keepin's own")

@@ -49,9 +49,6 @@ const (
 	TintOrchid = "orchid"
 )
 
-// Tints are the tints in the order they are offered.
-func Tints() []string { return []string{TintKeepin, TintSea, TintForest, TintDusk, TintOrchid} }
-
 // Font choices: the typeface of the interface.
 const (
 	FontFigtree   = ""
@@ -75,9 +72,14 @@ type Settings struct {
 	Language string `json:"language"`
 	// Theme is system, light or dark.
 	Theme string `json:"theme"`
-	// Tint is one of Tints, "" for Keepin's own colors. A newer member of
-	// schema 1.
+	// Tint is one of Tints or of OwnTint, "" for Keepin's own colors. A newer
+	// member of schema 1.
 	Tint string `json:"tint,omitempty"`
+	// TintDark is another one for the dark (DarkTint), "" for the same. A
+	// newer member of schema 1.
+	TintDark string `json:"tintDark,omitempty"`
+	// Backdrop is what shows behind the pages. A newer member of schema 1.
+	Backdrop Backdrop `json:"backdrop,omitzero"`
 	// FollowPicture is whether the colors follow the picture of the video
 	// opened or downloading, and Tint shows without one. A newer member of
 	// schema 1.
@@ -176,9 +178,7 @@ func (s Settings) Normalize() Settings {
 	default:
 		s.Theme = d.Theme
 	}
-	if !slices.Contains(Tints(), s.Tint) {
-		s.Tint = TintKeepin
-	}
+	normalLook(&s)
 	if !slices.Contains(Fonts(), s.Font) {
 		s.Font = FontFigtree
 	}

@@ -40,13 +40,26 @@ func colorsOf(tint string) colors {
 	if c, ok := hues[tint]; ok {
 		return c
 	}
+	if c, ok := recipes[tint]; ok {
+		return c.colors()
+	}
+	if hue, strength, ok := settings.ReadOwnTint(tint); ok {
+		return ownColors(hue, strength)
+	}
 	return tints[settings.TintKeepin]
 }
 
-// hueColors gives Keepin's own colors another hue: each role keeps its
-// lightness, and with it its contrast, and takes a little chroma.
+// hueColors gives Keepin's own colors another hue.
 func hueColors(h float64) colors {
-	k := tints[settings.TintKeepin]
+	return recipe{quiet: h, tinge: 1, main: h, strong: [2]float64{0.11, 0.09}}.colors()
+}
+
+// colors makes a tint of Keepin's own colors: each role keeps its lightness,
+// and with it its contrast, and takes a little chroma.
+func (r recipe) colors() colors {
+	k, h := tints[settings.TintKeepin], r.quiet
+	main := func(l, c float64) string { return oklch(l, c, r.main) }
+	oklch := func(l, c, h float64) string { return oklch(l, c*r.tinge, h) }
 	quiet := func(own [2]string, light, dark float64) [2]string {
 		return [2]string{oklch(lightness(own[0]), light, h), oklch(lightness(own[1]), dark, h)}
 	}
@@ -55,7 +68,7 @@ func hueColors(h float64) colors {
 	tinted := func(own [2]string, l, light, dark float64) [2]string {
 		return [2]string{oklch(l, light, h), oklch(lightness(own[1]), dark, h)}
 	}
-	return colors{
+	c := colors{
 		background:  tinted(k.background, 0.988, 0.006, 0.012),
 		nav:         tinted(k.nav, 0.962, 0.014, 0.016),
 		surface:     [2]string{k.surface[0], oklch(lightness(k.surface[1]), 0.018, h)},
@@ -68,9 +81,20 @@ func hueColors(h float64) colors {
 		track:       quiet(k.track, 0.022, 0.028),
 		chosenRow:   tinted(k.chosenRow, 0.972, 0.012, 0.016),
 		neutralBg:   quiet(k.neutralBg, 0.016, 0.022),
-		primary:     [2]string{oklch(0.45, 0.11, h), oklch(0.80, 0.09, h)},
-		onPrimary:   [2]string{"#FFFFFF", oklch(0.19, 0.02, h)},
+		primary:     [2]string{main(0.45, r.strong[0]), main(0.80, r.strong[1])},
+		onPrimary:   [2]string{"#FFFFFF", main(0.19, 0.02)},
 	}
+	if r.black {
+		// For screens whose black pixels are off: each layer a step above.
+		for _, v := range []struct {
+			role *[2]string
+			l, c float64
+		}{{&c.background, 0, 0}, {&c.nav, 0.14, 0.006}, {&c.surface, 0.19, 0.010}, {&c.hover, 0.24, 0.014}, {&c.pressed, 0.28, 0.018},
+			{&c.track, 0.31, 0.020}, {&c.chosenRow, 0.17, 0.008}, {&c.neutralBg, 0.24, 0.014}, {&c.hairline, 0.27, 0.012}} {
+			v.role[1] = oklch(v.l, v.c, h)
+		}
+	}
+	return c
 }
 
 // lightness is the OKLCH lightness of a #rrggbb color.

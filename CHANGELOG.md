@@ -10,6 +10,16 @@ notes the app shows for each version live in
 [`internal/releasenotes/notes.json`](internal/releasenotes/notes.json); a test
 keeps every version there listed here.
 
+## [Unreleased]
+
+### Fixed
+
+- Windows: the banner about a newer Keepin stays once that version is
+  downloaded, says that it is ready and offers to restart; it went away without
+  a word.
+- Android: a newer version is looked for, and offered, as soon as *What's New*
+  is closed, and not only at the next start.
+
 ## [0.5.6] - 2026-12-29
 
 ### Changed

@@ -155,6 +155,9 @@ func (a *app) shell() {
 			a.seen = nil
 			seen()
 		}
+		if !on {
+			a.onUI(a.sheetClosed)
+		}
 	})
 	a.wholePlayer()
 }

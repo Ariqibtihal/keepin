@@ -361,6 +361,44 @@ func TestWhatsNew(t *testing.T) {
 	}
 }
 
+// What's New holds back the first check of a start only while it is open: the
+// newer version is looked for, and offered, as soon as it closes. So is one an
+// earlier run found.
+func TestUpdateAfterTheNews(t *testing.T) {
+	for name, f := range map[string]*fakeUpdater{
+		"found by the check held back": {offer: offer()},
+		"found by an earlier run":      {offer: offer(), st: update.State{CheckedAt: time.Now(), Available: offer()}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, tt := startUpdates(t, f, &fakePhone{})
+			a.sheet.close()
+			tt.Advance(time.Second)
+			a.updates.told = ""
+			a.set(func(p *settings.Settings) { p.UpdateDismissed = "" })
+			a.news = releasenotes.All()[:1]
+			a.welcome()
+			settled(t, tt, "Apa yang baru di Keepin "+releasenotes.All()[0].Version)
+			before, _ := f.count()
+			a.autoCheck() // three seconds after the start
+			tt.Advance(time.Second)
+			if n, _ := f.count(); n != before || tt.HasText("Unduh dan pasang") {
+				t.Fatal("a check over the news")
+			}
+			click(t, tt, "Tutup")
+			settled(t, tt, "Unduh dan pasang")
+			if a.news != nil || a.prefs.Peek().SeenVersion != a.version {
+				t.Error("news read count as unread")
+			}
+			click(t, tt, "Nanti")
+			until(t, tt, "closed", func() bool { return !a.sheet.open.Peek() })
+			tt.Advance(time.Second)
+			if a.sheet.open.Peek() || a.updates.waiting {
+				t.Error("the update opens twice")
+			}
+		})
+	}
+}
+
 // The notification leads to the update, once Go checked it, though that is not
 // due; or to what the check came to.
 func TestUpdateNoticeTapped(t *testing.T) {

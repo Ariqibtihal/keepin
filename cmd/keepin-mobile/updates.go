@@ -80,6 +80,8 @@ type updates struct {
 	said    string // the version a message told of
 	// tapped tells that the user waits for the update a notification told of.
 	tapped bool
+	// waiting is a check that an open sheet held back.
+	waiting bool
 
 	// notice is what the phone is to know; sending keeps the last one last.
 	notice  atomic.Pointer[phone.Updates]
@@ -113,10 +115,21 @@ func (a *app) watchUpdates(stop <-chan struct{}) {
 }
 
 // autoCheck leaves an open sheet alone, which may offer what the last check
-// found.
+// found; the check is made once it closes.
 func (a *app) autoCheck() {
-	if a.updates.On() && !a.sheet.open.Peek() && a.prefs.Peek().AutoUpdates() && a.connection.Peek().Transport != "offline" && a.updates.Due() {
+	u := a.updates
+	if u.waiting = u.On() && a.sheet.open.Peek(); u.waiting {
+		return
+	}
+	if u.On() && a.prefs.Peek().AutoUpdates() && a.connection.Peek().Transport != "offline" && u.Due() {
 		a.checkUpdate(false)
+	}
+}
+
+// sheetClosed makes the check that the sheet held back.
+func (a *app) sheetClosed() {
+	if a.updates.waiting && !a.sheet.open.Peek() {
+		a.autoCheck()
 	}
 }
 
@@ -173,6 +186,9 @@ func (a *app) welcome() {
 		a.seen = func() {
 			a.news = nil
 			a.set(func(p *settings.Settings) { p.SeenVersion = a.version })
+			// Someone who skipped a version hears of the newest one now, not
+			// at the next start.
+			a.onUI(a.offerUpdate)
 		}
 		return
 	}

@@ -13,6 +13,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -107,6 +108,9 @@ type Job struct {
 	State     State
 	// Done and Total are bytes; Total is 0 while unknown.
 	Done, Total int64
+	// Part of Parts files are saved so far, for a post of pictures while it
+	// is downloaded; Parts is 0 otherwise.
+	Part, Parts int
 	// Converted is the share done of an MP3 conversion while Converting,
 	// from 0 to 1.
 	Converted float64
@@ -120,9 +124,11 @@ type Job struct {
 	Refusal    apperr.Refusal
 	ErrDetail  string
 	RetryAfter int
-	// Path and Size describe the finished file.
-	Path string
-	Size int64
+	// Path and Size describe the finished file. Paths are those of a post of
+	// pictures, Path the first and Size all of them; nil for one file.
+	Path  string
+	Paths []string
+	Size  int64
 	// Attempt counts the runs, from 1.
 	Attempt int
 	// Duplicate marks a link already in the queue, unfinished.
@@ -149,8 +155,12 @@ type Job struct {
 	RetryAt time.Time
 }
 
-// Fraction returns the share done, or -1 while the total is unknown.
+// Fraction returns the share done, by files where no total is told, or -1
+// while it is unknown.
 func (j Job) Fraction() float64 {
+	if j.Total <= 0 && j.Parts > 0 {
+		return float64(j.Part) / float64(j.Parts)
+	}
 	if j.Total <= 0 {
 		return -1
 	}
@@ -623,6 +633,7 @@ func (m *Manager) StartOver(id int) {
 	e.job.Interrupted = false
 	e.job.Err, e.job.ErrDetail, e.job.RetryAfter = "", "", 0
 	e.job.Done, e.job.Total, e.job.Speed, e.job.ETA = 0, 0, 0, -1
+	e.job.Part, e.job.Parts = 0, 0
 	m.resumeLocked(e)
 	m.mu.Unlock()
 	m.notify(true)
@@ -646,6 +657,7 @@ func (m *Manager) ChangeDir(id int, dir string) {
 	e.job.Interrupted = false
 	e.job.Err, e.job.ErrDetail = "", ""
 	e.job.Done, e.job.Total, e.job.Speed, e.job.ETA = 0, 0, 0, -1
+	e.job.Part, e.job.Parts = 0, 0
 	m.resumeLocked(e)
 	m.mu.Unlock()
 	m.notify(true)
@@ -1076,7 +1088,7 @@ func (m *Manager) run(ctx context.Context, e *entry, gen int) {
 	e.cp, e.netTries = nil, 0
 	e.canceling, e.pausing, e.stopping = false, false, false // saved: done whatever was asked late
 	e.job.State = Done
-	e.job.Path, e.job.Size = res.Path, res.Size
+	e.job.Path, e.job.Paths, e.job.Size = res.Path, res.Paths, res.Size
 	e.job.Done = res.Downloaded
 	if e.job.Total == 0 {
 		e.job.Total = res.Downloaded
@@ -1118,7 +1130,7 @@ func (m *Manager) checkpoint(e *entry, gen int, cp engine.Checkpoint) {
 		m.mu.Unlock()
 		return
 	}
-	named := cp.Final != "" && (e.cp == nil || e.cp.Final != cp.Final)
+	named := newlyNamed(e.cp, cp)
 	if stored(&cp) > stored(e.cp) {
 		e.netTries = 0 // bytes moved: the connection is back
 	}
@@ -1132,6 +1144,14 @@ func (m *Manager) checkpoint(e *entry, gen int, cp engine.Checkpoint) {
 		return
 	}
 	m.dirty()
+}
+
+// newlyNamed reports a resume point with a claimed name that old lacks.
+func newlyNamed(old *engine.Checkpoint, cp engine.Checkpoint) bool {
+	if cp.Final == "" {
+		return false
+	}
+	return old == nil || old.Final != cp.Final || !slices.Equal(old.Files, cp.Files)
 }
 
 // failLocked takes in a failure of a run, or of a lookup, which touches no
@@ -1236,6 +1256,7 @@ func (m *Manager) progress(e *entry, gen int, p engine.Progress) {
 			e.still.Reset(m.Still)
 		}
 		e.job.Done, e.job.Total = p.Done, p.Total
+		e.job.Part, e.job.Parts = p.Part, p.Parts
 		switch {
 		case e.lastAt.IsZero():
 			e.lastAt, e.lastNow = now, p.Done

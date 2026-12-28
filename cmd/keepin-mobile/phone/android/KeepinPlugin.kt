@@ -124,6 +124,16 @@ class KeepinPlugin : MyGoPlugin {
                 KeepinUpdates.follow(PluginHost.context, args)
                 null
             }
+            "proxy" -> {
+                val proxy = PluginHost.context.getSystemService(ConnectivityManager::class.java).defaultProxy
+                reply.success(
+                    mapOf(
+                        "host" to proxy?.host.orEmpty(),
+                        "port" to (proxy?.port ?: 0),
+                        "bypass" to proxy?.exclusionList.orEmpty().joinToString(","),
+                    ),
+                )
+            }
             "hasGallery" -> reply.success(Build.VERSION.SDK_INT >= 29)
             "install" -> install(File(args.getString("path")), reply)
             "gallery" -> gallery(File(args.optString("path")), args.optString("name"), args.optString("mime"), reply)

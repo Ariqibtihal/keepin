@@ -24,6 +24,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/netroute"
 	pics "keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
@@ -39,8 +40,9 @@ import (
 // after a restart sees the same choices.
 type nativeEngine struct {
 	*engine.Engine
-	tool  *ytdlpTool // nil in a build without yt-dlp
-	guard *botGuard  // nil without yt-dlp or a phone
+	tool  *ytdlpTool  // nil in a build without yt-dlp
+	guard *botGuard   // nil without yt-dlp or a phone
+	proxy *phoneProxy // nil without a phone
 }
 
 // NetworkChanged also drops the session BotGuard's tokens belong to. It does
@@ -49,6 +51,12 @@ func (e nativeEngine) NetworkChanged() {
 	e.Engine.NetworkChanged()
 	e.guard.reset()
 }
+
+// Route is the way out of the engine's requests.
+func (e nativeEngine) Route() *netroute.Route { return e.Net }
+
+// ProxyMayDiffer has the phone asked for its proxy again.
+func (e nativeEngine) ProxyMayDiffer() { e.proxy.forget() }
 
 // YtDlpVersion is the version of the yt-dlp in the app, "" without one. The
 // first call after an update unpacks it, which takes a moment.
@@ -98,6 +106,7 @@ type app struct {
 	dir, root string
 	version   string
 	engine    jobs.Engine
+	route     *netroute.Route // the way out of the engine's requests, nil for an engine without one
 	queue     *jobs.Manager
 	phone     device
 	service   *service
@@ -191,6 +200,7 @@ func newApp(root string, eng jobs.Engine, ph device) *app {
 		day: ui.NewSignal(""), now: time.Now,
 	}
 	a.loadSettings()
+	a.follow()
 	a.updates = newUpdates(update.New(update.Config{Product: update.Android}))
 	a.loadHistory()
 	a.loadBack()
@@ -319,11 +329,18 @@ func (a *app) settle(js []jobs.Job) {
 // returned is called as Keepin comes back to the front, maybe days later in
 // a process that lived on.
 func (a *app) returned() {
+	a.proxyMayDiffer() // the user may come from Android's settings
 	a.newDay()
 	if !a.goBack(a.service.sight(true)) {
 		a.welcome()
 	}
 	a.autoCheck()
+}
+
+func (a *app) proxyMayDiffer() {
+	if e, ok := a.engine.(interface{ ProxyMayDiffer() }); ok {
+		e.ProxyMayDiffer()
+	}
 }
 
 // goBack shows what went wrong while Keepin was out of sight, with the jobs
@@ -734,6 +751,7 @@ func (c lookupCache) holds(key string) bool {
 func (a *app) connectionChanged(state phone.Connection) {
 	before := a.connection.Peek()
 	a.connection.Set(state)
+	a.proxyMayDiffer()
 	if state.Transport == "offline" {
 		a.diagnostic.Set("")
 		if a.looking.Peek() {
@@ -1010,6 +1028,9 @@ func jobText(j jobs.Job) string {
 		}
 		return s
 	case jobs.WaitingNetwork:
+		if j.Err == apperr.ProxyFailed || j.Err == apperr.NameFailed {
+			return i18n.Error(lang(), j.Err) // the user's own setting is what fails
+		}
 		return tr("Koneksi terputus. Dilanjutkan otomatis saat tersambung.", "The connection dropped. It goes on by itself once connected.")
 	case jobs.Done:
 		return size(j.Size)

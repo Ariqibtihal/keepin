@@ -34,9 +34,11 @@ func main() {
 		if err != nil || root == "" {
 			log.Fatalf("Keepin storage unavailable: %v", err)
 		}
-		a := newApp(root, newEngineFor(realPhone{}), realPhone{})
+		eng := newEngineFor(realPhone{})
+		eng.Net.Secrets = mygo.Secrets // Android's Keystore
+		a := newApp(root, eng, realPhone{})
 		a.version = mygo.App.Version()
-		a.updates = newUpdates(newUpdater(root, a.version))
+		a.updates = newUpdates(newUpdater(root, a.version, eng.Net.Client()))
 		a.noteVersion()
 		closed := make(chan struct{})
 		go a.watchUpdates(closed)
@@ -113,7 +115,10 @@ func newEngineFor(ph device) nativeEngine {
 	tk, fb := tikwm.New(), facebook.New()
 	tk.HTTP.Transport, fb.HTTP.Transport = e.YouTube.HTTP.Transport, e.YouTube.HTTP.Transport
 	e.Readers[link.TikTok], e.Readers[link.Facebook] = tk, fb
+	var proxy *phoneProxy
 	if ph != nil {
+		proxy = &phoneProxy{phone: ph}
+		e.Net.System = proxy.of
 		d := &decoders{phone: ph}
 		e.PlaysAV1 = func() bool { return d.get().AV1 }
 		e.PlaysH265 = func() bool { return d.get().H265 }
@@ -128,6 +133,7 @@ func newEngineFor(ph device) nativeEngine {
 			Runner:          t,
 			Tools:           t,
 			HTTP:            e.HTTP,
+			Net:             e.Net,
 			JSRuntimes:      t.jsRuntimes(),
 			YouTubeClients:  "mweb,web_safari,web_embedded,visionos",
 			RetryIPFamilies: true,
@@ -139,7 +145,7 @@ func newEngineFor(ph device) nativeEngine {
 		e.YtDlp = c
 		e.Readers[link.Instagram], e.Readers[link.X] = c, c
 	}
-	return nativeEngine{e, t, guard}
+	return nativeEngine{e, t, guard, proxy}
 }
 
 // decoders asks the phone once which videos it has decoders for, as the first
@@ -192,6 +198,8 @@ type device interface {
 	// false when the user did not allow Keepin to install apps.
 	Install(ctx context.Context, path string) (bool, error)
 	Decoders() (phone.Decoders, error)
+	// Proxy is that of the network the phone is on.
+	Proxy() (phone.Proxy, error)
 	// FollowUpdates has the phone tell of a new version with Keepin closed.
 	FollowUpdates(phone.Updates) error
 	BGSnapshot(ctx context.Context, interpreterJS, program, globalName string) (string, error)
@@ -235,6 +243,7 @@ func (realPhone) Install(ctx context.Context, path string) (bool, error) {
 	return phone.Install(ctx, path)
 }
 func (realPhone) Decoders() (phone.Decoders, error)   { return phone.ReadDecoders() }
+func (realPhone) Proxy() (phone.Proxy, error)         { return phone.ReadProxy() }
 func (realPhone) FollowUpdates(u phone.Updates) error { return phone.FollowUpdates(u) }
 func (realPhone) BGSnapshot(ctx context.Context, interpreterJS, program, globalName string) (string, error) {
 	return phone.BGSnapshot(ctx, interpreterJS, program, globalName)

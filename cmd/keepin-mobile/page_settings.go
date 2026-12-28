@@ -128,6 +128,7 @@ func (a *app) settingsPage() {
 		title(tr("Pengaturan", "Settings"))
 		a.downloadSettings()
 		a.lookSettings()
+		a.networkSettings()
 		a.privacySettings(shown)
 		a.partSettings(shown)
 		a.updateSettings()

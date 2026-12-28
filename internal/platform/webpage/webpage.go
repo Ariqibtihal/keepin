@@ -76,7 +76,7 @@ func Resolve(ctx context.Context, hc *http.Client, l link.Link, header map[strin
 			if ctx.Err() != nil {
 				return l, ctx.Err()
 			}
-			return l, apperr.New(apperr.Offline, "%s did not answer", name)
+			return l, apperr.Unreached(err, "%s did not answer", name)
 		}
 		res.Body.Close()
 		if res.StatusCode < 300 || res.StatusCode > 399 {

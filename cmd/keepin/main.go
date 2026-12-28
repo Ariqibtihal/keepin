@@ -32,6 +32,7 @@ import (
 	"keepin.my.id/desktop/internal/hostfs"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/owned"
 	"keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/planner"
@@ -142,6 +143,7 @@ func main() {
 
 	eng := engine.New(hostfs.Local{})
 	eng.PlaysH265 = hostfs.PlaysH265
+	readyRoute(eng.Net, dataDir, initial.Network)
 	mgr := jobs.New(eng, initial.MaxActive)
 
 	// Local diagnostics: codes, platforms, stages and versions only
@@ -203,7 +205,7 @@ func main() {
 	lastComp := map[components.Name]string{}
 	if dataDir != "" {
 		runner := hostexec.Runner{}
-		c, err := components.New(components.Config{Dir: dataDir, Runner: runner,
+		c, err := components.New(components.Config{Dir: dataDir, HTTP: eng.Net.Client(), Runner: runner,
 			Decisions: decisions{store}, Replace: hostfs.Replace, Owned: ledger})
 		if err != nil {
 			log.Printf("keepin: components unavailable: %v", err)
@@ -215,7 +217,7 @@ func main() {
 			compsErr = nil
 			comps = c
 			eng.Tools, eng.Runner = comps, runner
-			eng.YtDlp = &ytdlp.Client{Runner: runner, Tools: comps, HTTP: eng.HTTP, RetryIPFamilies: true}
+			eng.YtDlp = &ytdlp.Client{Runner: runner, Tools: comps, HTTP: eng.HTTP, Net: eng.Net, RetryIPFamilies: true}
 			mgr.Missing = func(tool string) bool {
 				return !comps.Status(components.Name(tool)).Usable()
 			}
@@ -272,6 +274,13 @@ func main() {
 
 	var letSleep func() // while a video plays
 	deps := kui.Deps{
+		Network: eng.Net,
+		NetworkChanged: func() {
+			go func() {
+				eng.NetworkChanged()
+				mgr.NetworkBack() // what waited may go on by the new way
+			}()
+		},
 		ComponentsErr: compsErr,
 		Looker:        eng,
 		Components:    uiComponents(comps),
@@ -433,7 +442,7 @@ func main() {
 		if manifests == "" {
 			manifests = update.Official
 		}
-		updates = update.New(update.Config{URL: manifests, Keys: keys, Running: version,
+		updates = update.New(update.Config{URL: manifests, Keys: keys, Running: version, HTTP: eng.Net.Client(),
 			Dir: updDir, Replace: hostfs.Replace, Skip: func(a update.Artifact) bool { return apply.Refused(a.SHA256) }, Owned: ledger})
 		deps.Updates = updates
 		// An update being downloaded stops with nothing left of it, also as
@@ -605,6 +614,7 @@ func removeData(dir string) int {
 		return 2
 	}
 	rep, err := dataclean.Remove(clean)
+	_ = netroute.Clear(secrets(clean))
 	fmt.Printf("removed %d files, kept %d\n", len(rep.Removed), len(rep.Kept))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "keepin:", err)

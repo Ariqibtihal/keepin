@@ -121,6 +121,9 @@ func settingsScreen(m *Model) {
 				})
 			})
 
+			if m.d.Network != nil {
+				group(m.t("network.title"), func() { networkGroup(m) })
+			}
 			group(m.t("settings.components"), func() { componentsGroup(m) })
 			group(m.t("settings.privacy"), func() {
 				ui.Text(m.t("settings.privacy.note")).Style(mutedText)

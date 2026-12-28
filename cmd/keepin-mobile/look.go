@@ -28,7 +28,7 @@ func (a *app) tintNames() string {
 // read and change.
 func (a *app) chooser(wide int) kui.Look {
 	window := ui.Current().Size()
-	l := kui.Look{Lang: lang, Settings: a.prefs.Get, Change: a.set, Scale: textScale,
+	l := kui.Look{Lang: lang, Settings: a.prefs.Get, Change: func(fn func(*settings.Settings)) { _ = a.set(fn) }, Scale: textScale,
 		HasPicture: func() bool { _, err := os.Stat(a.backdropFile()); return err == nil },
 		Switch:     func(on *ui.Signal[bool], name string) { mobile.Switch(on, name) },
 		Columns: func() int {
@@ -93,7 +93,7 @@ func (a *app) choosePicture() {
 				a.toast(i18n.T(lang(), "settings.backdrop.failed"), "", nil)
 			case chosen:
 				a.backVersion.Set(a.backVersion.Peek() + 1)
-				a.set(kui.ShowPicture)
+				_ = a.set(kui.ShowPicture)
 			}
 		})
 	}()

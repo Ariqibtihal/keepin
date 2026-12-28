@@ -25,6 +25,31 @@ keeps every version there listed here.
 - Android: a download moves aside under a finger: to the left to delete its
   file, which asks first, to the right to share it or to take it off the
   history.
+- *Settings → Network* on every system: a proxy of your own (HTTP, HTTPS,
+  SOCKS5, SOCKS4 or SOCKS4a, with a username, a password and a list of hosts
+  that go without it), none, or the system's. A whole address pasted fills the
+  fields. The password is kept in the system's password store, never in
+  `settings.json`; where the system has none, it lasts until Keepin closes.
+- *Settings → Network*: IPv4 or IPv6 only, for a network where the other is
+  slow or blocked.
+- *Settings → Network*: DNS over HTTPS by Cloudflare, Google, Quad9, AdGuard or
+  an address of your own. If it fails, Keepin says so and does not switch to
+  the system's DNS. yt-dlp cannot use it and stays with the system's DNS.
+- *Test connection* tells how long a page takes by the way chosen, or in plain
+  words why it does not come.
+
+### Changed
+
+- Keepin follows the system's proxy settings, automatic configuration (PAC)
+  included, for searches, pictures, downloads, components, updates and yt-dlp.
+  Until now it read only the `HTTP_PROXY` family of variables, which still come
+  first.
+- A proxy or a DNS over HTTPS that does not work is named as such instead of
+  "The connection was lost". The queue waits, keeps what was saved, and goes on
+  once it works.
+- Android: while a proxy of your own or DNS over HTTPS is in use, updates are
+  checked only when Keepin is open, as Android's background check cannot
+  follow them.
 
 ### Fixed
 

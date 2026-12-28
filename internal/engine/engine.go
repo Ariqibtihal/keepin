@@ -33,6 +33,7 @@ import (
 	"keepin.my.id/desktop/internal/media/mp4mux"
 	"keepin.my.id/desktop/internal/media/mpegts"
 	"keepin.my.id/desktop/internal/media/webm"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
 	"keepin.my.id/desktop/internal/platform/youtube"
@@ -107,6 +108,9 @@ type Engine struct {
 	// siteReaders everywhere, more where a host adds them (Android). A
 	// platform without one goes through YtDlp.
 	Readers map[link.Platform]Reader
+	// Net is the way out of every client New made. A host sets its System
+	// and Secrets, and gives its own clients and YtDlp the same one.
+	Net *netroute.Route
 	// Tools leases installed components (FFmpeg for MP3); Runner runs
 	// them. Nil Tools: MP3 needs FFmpeg.
 	Tools  Tools
@@ -146,9 +150,8 @@ func New(st Storage) *Engine {
 	// Media transfers have no overall timeout: a long video takes as long
 	// as it takes. Stalls are bounded by the transport's timeouts and the
 	// downloader's Stall.
-	media := &http.Client{Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		ForceAttemptHTTP2:     true,
+	net := netroute.New()
+	media := &http.Client{Transport: net.Transport(&http.Transport{
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 		IdleConnTimeout:       90 * time.Second,
@@ -156,14 +159,16 @@ func New(st Storage) *Engine {
 		// Finds an HTTP/2 connection that died without closing, which
 		// every retry would otherwise share.
 		HTTP2: &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second},
-	}}
+	})}
 	yt := youtube.New()
+	yt.HTTP.Transport = net.Transport(youtube.NewTransport(""))
 	return &Engine{
+		Net:           net,
 		Storage:       st,
 		YouTube:       yt,
 		Readers:       siteReaders(yt.HTTP.Transport),
 		Downloader:    transfer.New(media),
-		HTTP:          &http.Client{Timeout: 20 * time.Second},
+		HTTP:          &http.Client{Timeout: 20 * time.Second, Transport: net.Transport(nil)},
 		ProgressEvery: 250 * time.Millisecond,
 		Margin:        32 << 20,
 	}
@@ -174,6 +179,9 @@ func New(st Storage) *Engine {
 // themselves when those are gone.
 func (e *Engine) NetworkChanged() {
 	e.networks.Add(1)
+	if e.Net != nil {
+		e.Net.Forget()
+	}
 	if e.YouTube != nil {
 		e.YouTube.ResetVisitor()
 		if e.YouTube.HTTP != nil {
@@ -269,7 +277,7 @@ func (e *Engine) Lookup(ctx context.Context, text string) (*Lookup, error) {
 		// queue tries again.
 		if apperr.CodeOf(first) == apperr.Unavailable && ctx.Err() == nil && !isRefusalErr(err) {
 			switch apperr.CodeOf(err) {
-			case apperr.ToolRequired, apperr.Offline, apperr.ServiceDown, apperr.FolderDenied:
+			case apperr.ToolRequired, apperr.Offline, apperr.ProxyFailed, apperr.NameFailed, apperr.ServiceDown, apperr.FolderDenied:
 			default:
 				return nil, first
 			}
@@ -493,7 +501,7 @@ func keeps(ctx context.Context, err error) bool {
 		return true
 	}
 	switch apperr.CodeOf(err) {
-	case apperr.Offline, apperr.DiskFull, apperr.FolderDenied, apperr.RateLimited, apperr.ServiceDown, apperr.RestartNeeded, apperr.SourceRefused:
+	case apperr.Offline, apperr.ProxyFailed, apperr.NameFailed, apperr.DiskFull, apperr.FolderDenied, apperr.RateLimited, apperr.ServiceDown, apperr.RestartNeeded, apperr.SourceRefused:
 		return true
 	}
 	return false

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/hostfs"
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/releasenotes"
 	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
@@ -51,12 +53,12 @@ func manifestURL(version string) string {
 	return strings.ReplaceAll(updateAddress(), "{channel}", update.Served(update.Android, update.DefaultChannel(version)))
 }
 
-func newUpdater(root, version string) updater {
+func newUpdater(root, version string, hc *http.Client) updater {
 	keys, err := update.ParseKeys(updateKeys, updateThreshold)
 	if err != nil && (updateKeys != "" || updateURL != "") {
 		log.Printf("keepin: updates off: %v", err) // a doubtful build checks nothing
 	}
-	return update.New(update.Config{URL: updateAddress(), Keys: keys, Product: update.Android, Running: version,
+	return update.New(update.Config{URL: updateAddress(), Keys: keys, Product: update.Android, Running: version, HTTP: hc,
 		Dir: filepath.Join(root, "updates"), Replace: hostfs.Replace})
 }
 
@@ -330,11 +332,12 @@ func (a *app) updateTapped() {
 }
 
 // followUpdates has the phone look for a new version while Keepin is closed, or
-// stop that, in the language shown.
+// stop that, in the language shown. Android asks by itself then, and cannot go
+// every way Keepin does.
 func (a *app) followUpdates() {
-	u := a.updates
+	u, way := a.updates, a.prefs.Peek().Network
 	u.notice.Store(&phone.Updates{
-		On: u.On() && a.prefs.Peek().AutoUpdates(), URL: manifestURL(a.version), Told: u.told,
+		On: u.On() && a.prefs.Peek().AutoUpdates() && kui.BackgroundFollows(way), Direct: way.Mode == netroute.None, URL: manifestURL(a.version), Told: u.told,
 		Title: trf("Keepin %s tersedia", "Keepin %s is available", "%s"), // Android puts the version in
 		Text:  tr("Ketuk untuk melihat dan memperbarui.", "Tap to see it and update."), Channel: tr("Pembaruan", "Updates"),
 	})

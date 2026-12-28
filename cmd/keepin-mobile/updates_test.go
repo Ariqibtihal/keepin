@@ -509,7 +509,7 @@ func TestUpdateFailure(t *testing.T) {
 func TestNoUpdateChannel(t *testing.T) {
 	p := &fakePhone{}
 	a, tt := start(t, t.TempDir(), &fakeEngine{}, p)
-	a.updates = newUpdates(newUpdater(t.TempDir(), "0.4.0"))
+	a.updates = newUpdates(newUpdater(t.TempDir(), "0.4.0", nil))
 	a.autoCheck()
 	if a.updates.On() || a.updates.doing.Peek() != updIdle {
 		t.Error("a build without keys checks")

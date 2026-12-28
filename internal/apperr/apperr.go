@@ -41,10 +41,14 @@ const (
 	// NoVideo: the post holds pictures only, such as a slideshow.
 	NoVideo Code = "no_video"
 	// ServiceDown: the server that finds the media does not work now.
-	ServiceDown      Code = "service_down"
-	ToolRequired     Code = "tool_required"
-	ToolIntegrity    Code = "tool_integrity"
-	Offline          Code = "offline"
+	ServiceDown   Code = "service_down"
+	ToolRequired  Code = "tool_required"
+	ToolIntegrity Code = "tool_integrity"
+	Offline       Code = "offline"
+	// ProxyFailed and NameFailed: the proxy, or the DNS over HTTPS, set in
+	// Keepin does not work. Like Offline they are the connection's failures.
+	ProxyFailed      Code = "proxy_failed"
+	NameFailed       Code = "dns_failed"
 	RestartNeeded    Code = "restart_needed"
 	DiskFull         Code = "disk_full"
 	FolderDenied     Code = "folder_denied"
@@ -73,6 +77,8 @@ var messages = map[Code][2]string{
 	ToolRequired:     {"Unduhan ini memerlukan komponen tambahan.", "This download needs an additional component."},
 	ToolIntegrity:    {"Berkas komponen gagal diverifikasi dan tidak dipasang.", "The component failed verification and was not installed."},
 	Offline:          {"Koneksi terputus.", "The connection was lost."},
+	ProxyFailed:      {"Proxy tidak bisa dipakai. Periksa Pengaturan › Jaringan.", "The proxy does not work. Check Settings › Network."},
+	NameFailed:       {"DNS over HTTPS tidak menemukan alamat ini. Periksa Pengaturan › Jaringan.", "DNS over HTTPS did not find this address. Check Settings › Network."},
 	RestartNeeded:    {"Sumber berubah. Unduhan perlu dimulai dari awal.", "The source changed. The download must start over."},
 	DiskFull:         {"Ruang kosong tidak cukup untuk menyimpan hasil.", "Not enough free space to save the result."},
 	FolderDenied:     {"Keepin tidak bisa menulis ke folder ini.", "Keepin cannot write to this folder."},
@@ -146,6 +152,28 @@ func New(code Code, format string, args ...any) *Error {
 func Wrap(code Code, err error, format string, args ...any) *Error {
 	return &Error{Code: code, Detail: fmt.Sprintf(format, args...), Err: err}
 }
+
+// Lost returns an *Error for a failed connection wrapping err: Offline, or the
+// code of the proxy or the DNS that failed, when err tells of one.
+func Lost(err error, format string, args ...any) *Error {
+	e := Wrap(Offline, err, format, args...)
+	if c := CodeOf(err); c.Network() {
+		e.Code = c
+	}
+	return e
+}
+
+// Unreached is Lost with a detail alone, for an err whose text would name an
+// address.
+func Unreached(err error, format string, args ...any) *Error {
+	e := Lost(err, format, args...)
+	e.Err = nil
+	return e
+}
+
+// Network reports a failure of the connection rather than of the source:
+// what was saved stays, and the queue tries again.
+func (c Code) Network() bool { return c == Offline || c == ProxyFailed || c == NameFailed }
 
 // CodeOf returns the code of err: the first *Error in its chain, Canceled
 // for a context cancellation, Internal otherwise, and "" for nil.

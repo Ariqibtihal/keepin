@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/netroute"
 )
 
 // DefaultChunk is the size of one ranged request. YouTube's media servers
@@ -135,17 +136,20 @@ func (d *Downloader) clientFor(network string) *http.Client {
 	if c, ok := d.clients[network]; ok {
 		return c
 	}
-	tr, ok := d.HTTP.Transport.(*http.Transport)
-	if !ok {
+	c := *d.HTTP
+	switch tr := d.HTTP.Transport.(type) {
+	case *http.Transport:
+		tr2 := tr.Clone()
+		dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+		tr2.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, addr)
+		}
+		c.Transport = tr2
+	case *netroute.Transport:
+		c.Transport = tr.Over(network)
+	default:
 		return d.HTTP
 	}
-	tr2 := tr.Clone()
-	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
-	tr2.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) {
-		return dialer.DialContext(ctx, network, addr)
-	}
-	c := *d.HTTP
-	c.Transport = tr2
 	if d.clients == nil {
 		d.clients = map[string]*http.Client{}
 	}
@@ -317,7 +321,7 @@ func finalError(err error) error {
 	if errors.As(err, &ae) {
 		return err
 	}
-	return apperr.Wrap(apperr.Offline, err, "download interrupted")
+	return apperr.Lost(err, "download interrupted")
 }
 
 // chunk fetches one range at off into dst and returns the bytes written.
@@ -345,7 +349,7 @@ func (d *Downloader) chunk(ctx context.Context, src *Source, dst *os.File, off, 
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
-		return 0, &transient{err: apperr.Wrap(apperr.Offline, stripURL(err), "requesting a range")}
+		return 0, &transient{err: apperr.Lost(stripURL(err), "requesting a range")}
 	}
 	defer res.Body.Close()
 	trace("range %d-%d of %d (%s): HTTP %d %s", off, end, src.Size, src.Identity, res.StatusCode, res.Proto)
@@ -437,7 +441,7 @@ func (d *Downloader) chunk(ctx context.Context, src *Source, dst *os.File, off, 
 				// Not wrapped: the canceled request is no canceled download.
 				return written, &transient{err: apperr.New(apperr.Offline, "no data for %s", stall)}
 			}
-			return written, &transient{err: apperr.Wrap(apperr.Offline, stripURL(rerr), "reading a range")}
+			return written, &transient{err: apperr.Lost(stripURL(rerr), "reading a range")}
 		}
 	}
 	if written != want {
@@ -590,7 +594,7 @@ func (d *Downloader) Check(ctx context.Context, src Source) (Validators, error) 
 		if ctx.Err() != nil {
 			return Validators{}, ctx.Err()
 		}
-		return Validators{}, apperr.Wrap(apperr.Offline, stripURL(err), "checking the source")
+		return Validators{}, apperr.Lost(stripURL(err), "checking the source")
 	}
 	defer res.Body.Close()
 	trace("check byte %d of %d (%s): HTTP %d", pos, src.Size, src.Identity, res.StatusCode)
@@ -615,7 +619,7 @@ func (d *Downloader) Check(ctx context.Context, src Source) (Validators, error) 
 			if ctx.Err() != nil {
 				return Validators{}, ctx.Err()
 			}
-			return Validators{}, apperr.Wrap(apperr.Offline, stripURL(err), "check answer cut short")
+			return Validators{}, apperr.Lost(stripURL(err), "check answer cut short")
 		}
 		if len(b) != 1 {
 			return Validators{}, apperr.New(apperr.RestartNeeded, "check answered %d bytes, expected 1", len(b))

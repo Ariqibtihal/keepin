@@ -13,6 +13,7 @@ import (
 
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/netroute"
 )
 
 func TestLoadMissingGivesDefaults(t *testing.T) {
@@ -42,6 +43,45 @@ func TestSaveAndReload(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Dir(st.Path))
 	if len(entries) != 1 {
 		t.Fatalf("settings folder holds %d entries", len(entries))
+	}
+}
+
+// TestNetwork: the way out is kept, an emptied bypass list as such, and the
+// password of the proxy never. A file without the member follows the system,
+// and gets none until the user chooses.
+func TestNetwork(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	st := &Store{Path: p}
+	want := netroute.Config{Mode: netroute.Manual, Proxy: netroute.Proxy{Kind: netroute.SOCKS5, Host: "proxy.example", Port: 1080, User: "ana", Password: "s3cret-word"},
+		Bypass: []string{}, IP: netroute.IPv4, DNS: netroute.CustomDNS, DNSURL: "https://dns.example/dns-query"}
+	got, err := st.Update(func(s *Settings) { s.Network = want })
+	want.Proxy.Password = ""
+	if err != nil || !reflect.DeepEqual(got.Network, want) {
+		t.Fatalf("saved %+v, %v", got.Network, err)
+	}
+	raw, _ := os.ReadFile(p)
+	if strings.Contains(string(raw), "s3cret") {
+		t.Fatalf("the password is in settings.json:\n%s", raw)
+	}
+	if got, err := (&Store{Path: p}).Load(); err != nil || !reflect.DeepEqual(got.Network, want) {
+		t.Fatalf("reloaded %+v, %v", got.Network, err)
+	}
+
+	old := []byte(`{"schemaVersion": 1, "language": "en", "theme": "dark", "quality": "720", "maxActive": 3}`)
+	os.WriteFile(p, old, 0o644)
+	st = &Store{Path: p}
+	if s, err := st.Load(); err != nil || !reflect.DeepEqual(s.Network, netroute.Config{}) || s.Quality != "720" {
+		t.Fatalf("old file: %+v, %v", s, err)
+	}
+	if _, err := st.Update(func(s *Settings) { s.MaxActive = 1 }); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(p); strings.Contains(string(raw), "network") {
+		t.Fatalf("a choice nobody made is written:\n%s", raw)
+	}
+	os.WriteFile(p, []byte(`{"schemaVersion": 1, "network": {"mode": "tor", "ip": "ipv5", "dns": "oracle", "proxy": {"kind": "gopher"}}}`), 0o644)
+	if s, err := (&Store{Path: p}).Load(); err != nil || !reflect.DeepEqual(s.Network, netroute.Config{}) {
+		t.Fatalf("unknown values: %+v, %v", s.Network, err)
 	}
 }
 

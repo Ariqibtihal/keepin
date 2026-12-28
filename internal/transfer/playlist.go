@@ -234,7 +234,7 @@ func (d *Downloader) wholeOnce(ctx context.Context, src Source, from string, lim
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, &transient{err: apperr.Wrap(apperr.Offline, stripURL(err), "requesting a segment")}
+		return nil, &transient{err: apperr.Lost(stripURL(err), "requesting a segment")}
 	}
 	defer res.Body.Close()
 	switch {
@@ -275,7 +275,7 @@ func (d *Downloader) wholeOnce(ctx context.Context, src Source, from string, lim
 		case stalled.Load():
 			return nil, &transient{err: apperr.New(apperr.Offline, "no data for %s", stall)}
 		default:
-			return nil, &transient{err: apperr.Wrap(apperr.Offline, stripURL(err), "reading a segment")}
+			return nil, &transient{err: apperr.Lost(stripURL(err), "reading a segment")}
 		}
 	}
 }

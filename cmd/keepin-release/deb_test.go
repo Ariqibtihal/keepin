@@ -15,23 +15,28 @@ import (
 
 // deb writes a Debian package the way MyGo does: a member of odd length is
 // padded.
-func deb(t *testing.T, control string) string {
+func deb(t *testing.T, control string, mode int64) string {
 	t.Helper()
-	var tgz bytes.Buffer
-	z := gzip.NewWriter(&tgz)
-	w := tar.NewWriter(z)
-	for _, f := range [][2]string{{"md5sums", "x"}, {"control", control}} {
-		if err := w.WriteHeader(&tar.Header{Name: f[0], Mode: 0o644, Size: int64(len(f[1]))}); err != nil {
+	tgz := func(files ...[2]string) string {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		w := tar.NewWriter(z)
+		for _, f := range files {
+			if err := w.WriteHeader(&tar.Header{Name: f[0], Mode: mode, Size: int64(len(f[1]))}); err != nil {
+				t.Fatal(err)
+			}
+			w.Write([]byte(f[1]))
+		}
+		if err := errors.Join(w.Close(), z.Close()); err != nil {
 			t.Fatal(err)
 		}
-		w.Write([]byte(f[1]))
-	}
-	if err := errors.Join(w.Close(), z.Close()); err != nil {
-		t.Fatal(err)
+		return b.String()
 	}
 	var b bytes.Buffer
 	b.WriteString("!<arch>\n")
-	for _, m := range [][2]string{{"debian-binary", "2.0\n"}, {"odd", "123"}, {"control.tar.gz", tgz.String()}, {"data.tar.gz", "data"}} {
+	for _, m := range [][2]string{{"debian-binary", "2.0\n"}, {"odd", "123"},
+		{"control.tar.gz", tgz([2]string{"./md5sums", "x"}, [2]string{"./control", control})},
+		{"data.tar.gz", tgz([2]string{"./opt/keepin/LICENSE-MIT", "x"}, [2]string{"./opt/keepin/keepin", "ELF"})}} {
 		fmt.Fprintf(&b, "%-16s%-12d%-6d%-6d%-8s%-10d`\n%s", m[0], 0, 0, 0, "100644", len(m[1]), m[1])
 		if len(m[1])%2 == 1 {
 			b.WriteByte('\n')
@@ -47,22 +52,26 @@ func deb(t *testing.T, control string) string {
 const ourControl = "Package: keepin\nVersion: 0.6.0~beta.1\nArchitecture: amd64\nMaintainer: x\nDescription: a\n Version: 9.9.9\n"
 
 func TestProbeDeb(t *testing.T) {
-	if v, err := probeDeb(deb(t, ourControl)); v != "0.6.0-beta.1" || err != nil {
+	if v, err := probeDeb(deb(t, ourControl, 0o755)); v != "0.6.0-beta.1" || err != nil {
 		t.Errorf("%q, %v", v, err)
 	}
-	if v, err := probeDeb(deb(t, strings.Replace(ourControl, "~beta.1", "", 1))); v != "0.6.0" || err != nil {
+	if v, err := probeDeb(deb(t, strings.Replace(ourControl, "~beta.1", "", 1), 0o755)); v != "0.6.0" || err != nil {
 		t.Errorf("%q, %v", v, err)
 	}
 	for _, change := range [][2]string{{"keepin", "other"}, {"amd64", "arm64"}, {"Version: 0.6.0~beta.1\n", ""}} {
-		if v, err := probeDeb(deb(t, strings.Replace(ourControl, change[0], change[1], 1))); err == nil {
+		if v, err := probeDeb(deb(t, strings.Replace(ourControl, change[0], change[1], 1), 0o755)); err == nil {
 			t.Errorf("%v gives %q", change, v)
 		}
 	}
-	whole, err := os.ReadFile(deb(t, ourControl))
+	// As packed on Windows: installed, it would not start.
+	if v, err := probeDeb(deb(t, ourControl, 0o644)); err == nil || !strings.Contains(err.Error(), "on Linux") {
+		t.Errorf("a program that cannot be executed gives %q, %v", v, err)
+	}
+	whole, err := os.ReadFile(deb(t, ourControl, 0o755))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []int{0, 7, 30, 100, 300} {
+	for _, n := range []int{0, 7, 30, 100, 300, 460, len(whole) - 200} {
 		p := filepath.Join(t.TempDir(), "cut.deb")
 		os.WriteFile(p, whole[:n], 0o600)
 		if v, err := probeDeb(p); err == nil {
@@ -82,7 +91,7 @@ func TestSignADeb(t *testing.T) {
 	was := probe
 	defer func() { probe = was }()
 	probe = func(string) (string, error) { return "", errors.New("a package does not run here") }
-	app, out := deb(t, ourControl), filepath.Join(dir, "linux-beta.json")
+	app, out := deb(t, ourControl, 0o755), filepath.Join(dir, "linux-beta.json")
 	args := func(version string) []string {
 		return []string{"sign", "-channel", "linux-beta", "-key", k.Private, "-app", app, "-version", version, "-url", "https://example.invalid/k.deb", "-out", out}
 	}

@@ -1061,9 +1061,9 @@ func (e *Engine) download(ctx context.Context, job Job, work string, resume *Che
 			return e.Downloader.Check(ctx, src)
 		}
 		v, err := check()
-		if src.DialNetwork != "" && ctx.Err() == nil && apperr.Is(err, apperr.Offline) {
-			// The network the device is on now may lack the IP family this
-			// URL was given to. Asked over any other, the media server
+		if src.DialNetwork != "" && ctx.Err() == nil && (apperr.Is(err, apperr.Offline) || apperr.Is(err, apperr.NameFailed)) {
+			// The network the device is on now, or the resolver chosen, may
+			// lack the IP family this URL was given to. Asked over any other, the media server
 			// refuses the URL, and it is renewed below.
 			src.DialNetwork, streams[i].DialNetwork = "", ""
 			v, err = check()

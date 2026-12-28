@@ -57,6 +57,10 @@ Semua paket ada di [halaman rilis](https://github.com/fraxzu/keepin/releases). D
 
 Aplikasi Android memerlukan Android 8 atau lebih baru di HP ARM64. Unduhan berjalan di latar belakang, tautan dari aplikasi lain bisa dikirim ke Keepin lewat menu Bagikan, dan hasilnya bisa disalin ke galeri atau Musik (Android 10 ke atas). Untuk memasang, buka APK di HP lalu izinkan peramban atau pengelola file memasang aplikasi. Sudah diuji di satu HP dengan Android 15 dan, untuk sebagian besar, di emulator Android 9; Android 8 serta 10 sampai 14 belum diuji.
 
+## Linux (beta)
+
+Mulai 0.6.0 ada Keepin untuk Linux x64 dan ARM64 dengan GTK 4.14 atau lebih baru, misalnya Ubuntu 24.04, Debian 13, atau Fedora 40. Paketnya `.deb`, `.rpm`, `PKGBUILD` untuk Arch, dan arsip dengan `install.sh`. Keepin memberi tahu kalau ada versi baru, lalu kamu memasangnya sendiri dari halaman rilis. [Cara memasang (Inggris)](README.md#linux-beta).
+
 <a id="privacy"></a>
 
 ## Privasi

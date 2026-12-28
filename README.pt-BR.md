@@ -55,6 +55,10 @@ Todos os pacotes estão na [página de versões](https://github.com/fraxzu/keepi
 
 O aplicativo precisa do Android 8 ou mais recente em um celular ARM64. Os downloads continuam em segundo plano, links podem vir do menu Compartilhar e os arquivos podem ser copiados para a galeria ou para Música (Android 10 ou mais recente). Para instalar, abra o APK no celular e permita que o navegador ou o gerenciador de arquivos instale aplicativos. Foi testado em um celular com Android 15 e, na maior parte, em um emulador com Android 9; o Android 8 e as versões 10 a 14 não foram testados.
 
+## Linux (beta)
+
+A partir da 0.6.0 há o Keepin para Linux x64 e ARM64 com GTK 4.14 ou mais recente, como Ubuntu 24.04, Debian 13 ou Fedora 40. Os pacotes são `.deb`, `.rpm`, `PKGBUILD` para Arch e um arquivo com `install.sh`. O Keepin avisa quando há uma versão nova, e você a instala pela página da versão. [Como instalar (em inglês)](README.md#linux-beta).
+
 <a id="privacy"></a>
 
 ## Privacidade

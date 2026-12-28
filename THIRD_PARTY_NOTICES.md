@@ -45,15 +45,15 @@ publishers' own releases, each under its own license, kept as published:
 
 | Component | Approved version | Publisher | License |
 | --- | --- | --- | --- |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.12.12, `yt-dlp.exe` | yt-dlp/yt-dlp | Unlicense (the executable bundles Python and libraries under their own licenses) |
-| [FFmpeg](https://ffmpeg.org/) | n9.1-7-gb19b76de55, win64 LGPL shared build | [FFmpeg-Builds (BtbN)](https://github.com/FFmpeg-Builds/FFmpeg-Builds), tag `autobuild-2026-11-30-12-45` | LGPL-3.0-or-later; its `LICENSE.txt` is installed beside `ffmpeg.exe` and its DLLs. See [FFmpeg's legal page](https://ffmpeg.org/legal.html). |
-| [Deno](https://github.com/denoland/deno) | 2.9.9, `deno-x86_64-pc-windows-msvc.zip` | denoland/deno | MIT |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.12.12, `yt-dlp.exe`; for Linux `yt-dlp_linux` and `yt-dlp_linux_aarch64` | yt-dlp/yt-dlp | Unlicense (the executable bundles Python and libraries under their own licenses) |
+| [FFmpeg](https://ffmpeg.org/) | n9.1-7-gb19b76de55, win64 LGPL shared build; for Linux the linux64 and linuxarm64 LGPL builds | [FFmpeg-Builds (BtbN)](https://github.com/FFmpeg-Builds/FFmpeg-Builds), tag `autobuild-2026-11-30-12-45` | LGPL-3.0-or-later; its `LICENSE.txt` is installed beside `ffmpeg.exe` and its DLLs. See [FFmpeg's legal page](https://ffmpeg.org/legal.html). |
+| [Deno](https://github.com/denoland/deno) | 2.9.9, `deno-x86_64-pc-windows-msvc.zip`; for Linux `deno-x86_64-unknown-linux-gnu.zip` and `deno-aarch64-unknown-linux-gnu.zip` | denoland/deno | MIT |
 
 The installer is built with [Inno Setup](https://jrsoftware.org/isinfo.php)
 6.7.4 (Jordan Russell and Martijn Laan); its setup and uninstall program
 code is part of `Keepin-Setup-*.exe`, under the Inno Setup License below.
 The installer and the portable ZIP carry `LICENSE-MIT`, `LICENSE-GPL` and
-this file beside `Keepin.exe`. `keepin-release.exe`, the owner's release
+this file beside `Keepin.exe`, and the packages for Linux in `/opt/keepin`. `keepin-release.exe`, the owner's release
 tool, uses only the Go standard library and is not distributed.
 
 The APK of Keepin for Android does carry these, fetched at build time by

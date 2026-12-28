@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -129,6 +130,27 @@ func Allowed(raws []string, domains ...string) string {
 		}
 	}
 	return ""
+}
+
+// Picture picks one of raws, the addresses of one picture that allowed
+// accepts: the JPEG, which opens everywhere, over another type of the same
+// size and quality. "" for none.
+func Picture(raws []string, allowed func(*url.URL) bool) string {
+	first := ""
+	for _, raw := range raws {
+		u, err := url.Parse(raw)
+		if err != nil || !allowed(u) {
+			continue
+		}
+		switch strings.ToLower(path.Ext(u.Path)) {
+		case ".jpeg", ".jpg":
+			return raw
+		}
+		if first == "" {
+			first = raw
+		}
+	}
+	return first
 }
 
 // Get returns the body at address and where its redirects ended. name is

@@ -146,6 +146,9 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 		if err == nil {
 			return m, nil
 		}
+		if l.Platform == link.TikTok && l.ID == "" && apperr.Is(err, apperr.NoVideo) {
+			return c.shortSlideshow(ctx, yt.Exe, l, deadline, err)
+		}
 		if ctx.Err() != nil || (!apperr.Is(err, apperr.SourceRefused) && !apperr.Is(err, apperr.Offline)) {
 			return nil, err
 		}
@@ -172,6 +175,13 @@ func (c *Client) attempt(ctx context.Context, exe string, deno *components.Lease
 	noJS := l.Platform == link.YouTube && deno == nil && len(c.JSRuntimes) == 0 && needsJS(warn)
 	if noJS && apperr.RefusalOf(err) == apperr.VerifyHuman {
 		return nil, apperr.NeedTool(string(components.Deno), "the client YouTube may still answer needs a JavaScript runtime")
+	}
+	if l.Platform == link.TikTok {
+		// yt-dlp itself gives only the music of a slideshow, or fails.
+		if m := slideshow(out, l); m != nil {
+			return m, nil
+		}
+		out = answer(out)
 	}
 	if err != nil {
 		return nil, err
@@ -309,7 +319,12 @@ func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l 
 	// The JavaScript runtime's script goes there too: a run that is ended
 	// early does not remove it.
 	env = append(env, "DENO_DIR="+filepath.Join(work, "deno"), "TMPDIR="+work)
-	args = append(args, "--use-extractors", extractors[l.Platform], "--no-playlist", "--socket-timeout", "30", "-J", "--", l.URL)
+	address := l.URL
+	if l.Platform == link.TikTok {
+		address = videoAddress(l)
+		args = append(args, showPages...)
+	}
+	args = append(args, "--use-extractors", extractors[l.Platform], "--no-playlist", "--socket-timeout", "30", "-J", "--", address)
 	stdout := &tool.Limited{Max: maxJSON}
 	stderr := &tool.Limited{Max: maxStderr}
 	err = c.Runner.Run(ctx, tool.Command{Path: exe, Args: args, Env: env, Stdout: stdout, Stderr: stderr})
@@ -322,7 +337,7 @@ func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l 
 		}
 		var exit *tool.ExitError
 		if errors.As(err, &exit) {
-			return nil, stderr.Bytes(), classify(stderr.Bytes())
+			return stdout.Bytes(), stderr.Bytes(), classify(stderr.Bytes())
 		}
 		return nil, nil, apperr.Wrap(apperr.Internal, err, "starting yt-dlp")
 	}

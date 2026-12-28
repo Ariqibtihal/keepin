@@ -57,7 +57,7 @@ type Stream struct {
 	URL      string // temporary, memory only
 	Header   http.Header
 	MimeType string
-	// Container is "mp4" or "webm".
+	// Container is "mp4", "webm" or Picture.
 	Container string
 	// VideoCodec and AudioCodec are the RFC 6381 codec strings, empty when
 	// the stream has no such track.
@@ -108,6 +108,9 @@ type Stream struct {
 	// Playlist, when set, tells that URL is an HLS playlist of segments
 	// that hold both tracks, not a file: Size is then 0.
 	Playlist *Playlist
+	// Photo is the place of a post's picture among its pictures, from 1, and
+	// 0 for the streams of a video. A live photo's clip has its picture's.
+	Photo int `json:",omitempty"`
 }
 
 // Playlist is what the source says of the tracks an HLS playlist holds.

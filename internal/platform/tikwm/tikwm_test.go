@@ -175,7 +175,7 @@ func TestFailures(t *testing.T) {
 		"unreadable post": {answers: []string{`{"code":-1,"msg":"Url parsing is failed! Please check url."}`, good}, code: apperr.NotGiven, asked: 1},
 		"empty list":      {answers: []string{`{"code":0,"data":[]}`}, code: apperr.Unavailable, asked: 1},
 		"another post":    {answers: []string{post("7311111111111111111", "42")}, code: apperr.Unavailable, asked: 1},
-		"slideshow":       {answers: []string{post(`"duration":3`, `"images":["https://a/1.jpg"]`)}, code: apperr.NoVideo, asked: 1},
+		"foreign picture": {answers: []string{post(`"duration":3`, `"images":["%s/1.jpeg","https://evil.example/2.jpeg"]`)}, code: apperr.NoFormat, asked: 1},
 		"foreign files":   {answers: []string{post(`"/video/media/av.mp4","hdplay":"%s/hd/av.mp4"`, `"http://127.0.0.1/a.mp4","hdplay":"https://evil.example/a.mp4"`)}, code: apperr.NoFormat, asked: 1},
 	} {
 		t.Run(name, func(t *testing.T) {

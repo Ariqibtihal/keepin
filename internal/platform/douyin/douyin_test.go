@@ -57,7 +57,7 @@ func serve(t *testing.T, answer http.HandlerFunc) *Client {
 		}
 		return check(req, via)
 	}
-	c.Share, c.Files = srv.URL+"/share/video/", srv.URL+"/play/"
+	c.Share, c.Files = srv.URL+"/share/", srv.URL+"/play/"
 	c.PictureAllowed = func(u *url.URL) bool { return "https://"+u.Host == srv.URL }
 	c.page = func(address string) string { return strings.Replace(address, "https://v.douyin.com", srv.URL, 1) }
 	return c
@@ -124,9 +124,9 @@ func TestFailures(t *testing.T) {
 		"a check":       {long, text("<html>captcha</html>"), apperr.SourceRefused},
 		"gone":          {long, text(`<script>window._ROUTER_DATA = {"loaderData":{"video_(id)/page":{"videoInfoRes":{"item_list":[]}}}}</script>`), apperr.Unavailable},
 		"another video": {long, text(strings.Replace(body, id, "1", 1)), apperr.Unavailable},
-		"pictures":      {long, text(strings.Replace(body, `"images":null`, `"images":[{}]`, 1)), apperr.NoVideo},
+		"no picture":    {long, text(strings.Replace(body, `"images":null`, `"images":[{"url_list":["https://evil.example/1.jpeg"]}]`, 1)), apperr.NoFormat},
 		"only music":    {long, text(strings.Replace(body, "v0300fg10000c2egtqtovkemgno0u7o0", "https://x/a.mp3", 1)), apperr.NoVideo},
-		"a note":        {short, to("/share/note/" + id + "/"), apperr.NoVideo},
+		"an empty note": {short, to("/share/note/" + id + "/"), apperr.SourceRefused},
 		"a profile":     {short, to("/share/user/MS4w"), apperr.Unsupported},
 		"elsewhere":     {short, to("https://evil.example/share/video/" + id), apperr.Unsupported},
 		"look-alike":    {short, to("https://douyin.com.evil.example/video/" + id), apperr.Unsupported},

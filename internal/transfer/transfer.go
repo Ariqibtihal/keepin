@@ -59,6 +59,9 @@ type Source struct {
 	// whole tells that the last answer was the whole file, not a range:
 	// nothing can be added later to what is left of one cut off.
 	whole bool
+	// part tells that runs of bytes are asked for, never the whole file: an
+	// answer with more than asked for is refused.
+	part bool
 }
 
 // Validators identify one representation of a resource, as its server
@@ -209,11 +212,40 @@ var errExpired = errors.New("media server refused the URL")
 // dst, which must hold exactly start bytes). progress is called with each
 // count of bytes written. It returns the total size.
 func (d *Downloader) Fetch(ctx context.Context, src Source, dst *os.File, start int64, progress func(int64), refresh Refresh) (int64, error) {
-	if _, err := dst.Seek(start, io.SeekStart); err != nil {
-		return 0, apperr.Wrap(apperr.Internal, err, "seeking the destination")
-	}
-	off := start
 	refreshes := 0
+	off, err := d.fetch(ctx, &src, dst, start, start, 0, &refreshes, progress, refresh)
+	if err != nil {
+		return off, err
+	}
+	if err := dst.Sync(); err != nil {
+		return off, WriteError(err)
+	}
+	return off, nil
+}
+
+// file is what a transfer writes to: a file on disk, or memory.
+type file interface {
+	io.Writer
+	io.Seeker
+	Truncate(size int64) error
+	Sync() error
+}
+
+// fetch downloads the bytes of src from off to end (0: to its end) into dst,
+// from position at there. It returns the position reached in src, which holds
+// what the answers taught of it, and a renewed URL. refreshes counts those.
+func (d *Downloader) fetch(ctx context.Context, src *Source, dst file, at, off, end int64, refreshes *int, progress func(int64), refresh Refresh) (int64, error) {
+	if _, err := dst.Seek(at, io.SeekStart); err != nil {
+		return off, apperr.Wrap(apperr.Internal, err, "seeking the destination")
+	}
+	shift := at - off
+	// limit is where to stop, 0 while the size is not known.
+	limit := func() int64 {
+		if end > 0 && src.Size > 0 {
+			return min(end, src.Size)
+		}
+		return max(end, src.Size)
+	}
 	// The first response may set validators unless the caller knows them
 	// (from Check, or from a download being resumed).
 	first := src.ETag == "" && src.LastModified == ""
@@ -225,18 +257,22 @@ func (d *Downloader) Fetch(ctx context.Context, src Source, dst *os.File, start 
 		chunk = DefaultChunk
 	}
 	buf := make([]byte, 256<<10)
-	for src.Size == 0 || off < src.Size {
+	for limit() == 0 || off < limit() {
 		var err error
 		for attempt := 0; ; attempt++ {
 			var n int64
-			n, err = d.chunk(ctx, &src, dst, off, chunk, buf, progress, first)
+			size := chunk
+			if end > 0 {
+				size = min(chunk, limit()-off)
+			}
+			n, err = d.chunk(ctx, src, dst, off+shift, off, size, buf, progress, first)
 			off += n
 			if n > 0 {
 				first = false
 			}
 			if src.Saved != nil && n > 0 && (err == nil || !src.whole) {
 				if serr := dst.Sync(); serr == nil {
-					src.Saved(off, src.Size, src.Validators)
+					src.Saved(off+shift, src.Size, src.Validators)
 				} else if err == nil || ctx.Err() == nil {
 					// Never gone on from: a later sync that succeeds would
 					// not tell that these bytes are lost.
@@ -249,9 +285,9 @@ func (d *Downloader) Fetch(ctx context.Context, src Source, dst *os.File, start 
 			if ctx.Err() != nil {
 				return off, ctx.Err()
 			}
-			if errors.Is(err, errExpired) && refresh != nil && refreshes < d.MaxRefresh {
-				refreshes++
-				if refreshes > 1 {
+			if errors.Is(err, errExpired) && refresh != nil && *refreshes < d.MaxRefresh {
+				*refreshes++
+				if *refreshes > 1 {
 					if serr := d.sleep(ctx, time.Second); serr != nil {
 						return off, serr
 					}
@@ -271,8 +307,8 @@ func (d *Downloader) Fetch(ctx context.Context, src Source, dst *os.File, start 
 				}
 				// The renewed URL must serve the same representation. It keeps its
 				// own DialNetwork: it was given to an address of that IP family.
-				next.Chunk, next.Validators, next.Saved, next.whole = src.Chunk, src.Validators, src.Saved, src.whole
-				src = next
+				next.Chunk, next.Validators, next.Saved, next.whole, next.part = src.Chunk, src.Validators, src.Saved, src.whole, src.part
+				*src = next
 				attempt = -1
 				continue
 			}
@@ -301,9 +337,6 @@ func (d *Downloader) Fetch(ctx context.Context, src Source, dst *os.File, start 
 			return off, apperr.New(apperr.Internal, "server told no total size")
 		}
 	}
-	if err := dst.Sync(); err != nil {
-		return off, WriteError(err)
-	}
 	return off, nil
 }
 
@@ -320,8 +353,9 @@ func finalError(err error) error {
 	return apperr.Wrap(apperr.Offline, err, "download interrupted")
 }
 
-// chunk fetches one range at off into dst and returns the bytes written.
-func (d *Downloader) chunk(ctx context.Context, src *Source, dst *os.File, off, size int64, buf []byte, progress func(int64), first bool) (int64, error) {
+// chunk fetches one range at off into dst, whose position is at, and returns
+// the bytes written.
+func (d *Downloader) chunk(ctx context.Context, src *Source, dst file, at, off, size int64, buf []byte, progress func(int64), first bool) (int64, error) {
 	end := off + size - 1
 	if src.Size > 0 && end >= src.Size {
 		end = src.Size - 1
@@ -361,7 +395,7 @@ func (d *Downloader) chunk(ctx context.Context, src *Source, dst *os.File, off, 
 			return 0, apperr.New(apperr.RestartNeeded, "206 at position %d, expected %d", first, off)
 		case src.Size > 0 && total != src.Size:
 			return 0, apperr.New(apperr.RestartNeeded, "source size changed from %d to %d", src.Size, total)
-		case total <= 0 || last < first || last >= total:
+		case total <= 0 || last < first || last >= total || src.part && last > end:
 			return 0, apperr.New(apperr.RestartNeeded, "206 with an inconsistent Content-Range")
 		}
 		if src.Size == 0 {
@@ -372,6 +406,9 @@ func (d *Downloader) chunk(ctx context.Context, src *Source, dst *os.File, off, 
 			return 0, apperr.New(apperr.RestartNeeded, "206 with Content-Length %d for a range of %d bytes", res.ContentLength, want)
 		}
 	case http.StatusOK:
+		if src.part {
+			return 0, ErrNoRanges
+		}
 		// A whole-file answer can start a download, never extend one.
 		if off != 0 {
 			return 0, apperr.New(apperr.RestartNeeded, "server answered 200 to a ranged request")
@@ -448,7 +485,7 @@ func (d *Downloader) chunk(ctx context.Context, src *Source, dst *os.File, off, 
 	// one complete answer: its bytes are taken back, the file returns to
 	// the range's start, and the progress with it (review of Phase 1 R2).
 	if err := d.endOfAnswer(ctx, cancelReq, res.Body); err != nil {
-		if rerr := rollback(dst, off, written, progress); rerr != nil {
+		if rerr := rollback(dst, at, written, progress); rerr != nil {
 			return 0, rerr
 		}
 		return 0, err
@@ -478,9 +515,9 @@ func (d *Downloader) endOfAnswer(ctx context.Context, cancelReq context.CancelFu
 	return &transient{err: apperr.New(apperr.Offline, "range answer did not end cleanly: %v", stripURL(err))}
 }
 
-// rollback removes the bytes a range wrote from off on, and reports them
-// back to the progress as negative.
-func rollback(dst *os.File, off, written int64, progress func(int64)) error {
+// rollback removes the bytes a range wrote from position off on, and reports
+// them back to the progress as negative.
+func rollback(dst file, off, written int64, progress func(int64)) error {
 	if err := dst.Truncate(off); err != nil {
 		return WriteError(err)
 	}

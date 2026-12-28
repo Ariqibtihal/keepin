@@ -62,7 +62,7 @@ func (e *Engine) fetchPlaylist(ctx context.Context, src transfer.Source, s platf
 	}
 	share, told := max(s.Playlist.Size-t.Stored, 0), int64(0)
 	want := mpegts.Lengths{Video: s.Playlist.Video, Audio: s.Playlist.Audio}
-	return e.Downloader.FetchParts(ctx, src, parts, at.Parts, func(i int, data []byte) error {
+	return e.Downloader.FetchParts(ctx, src, parts, at.Parts, len(parts), func(i int, data []byte) error {
 		b, next, err := at.Append(data, want)
 		if errors.Is(err, mpegts.ErrUnsupported) {
 			return apperr.Wrap(apperr.NoFormat, err, "reading a segment")

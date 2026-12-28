@@ -122,6 +122,15 @@ func Draw(ctx context.Context, from, to string, side int) (Picture, error) {
 	return p, err
 }
 
+// PickPicture asks the user for a picture and writes it, upright, as a JPEG to
+// the file at to, no longer than side. It returns false when the user goes
+// back.
+func PickPicture(ctx context.Context, to string, side int) (bool, error) {
+	var chosen bool
+	err := mygo.Native(id).Call(ctx, "pickPicture", map[string]any{"to": to, "side": side}, &chosen)
+	return chosen, err
+}
+
 // Install hands the APK at path, a newer Keepin, to Android's installer,
 // which asks the user. Android first wants the user to allow Keepin to
 // install apps: Install returns false when they do not. Android may end the

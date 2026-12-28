@@ -72,7 +72,7 @@ func TestKeepBackdrop(t *testing.T) {
 		t.Fatal(err)
 	}
 	img, err := pictures.Decode(kept)
-	if err != nil || img.Bounds().Dx() != backdropSide {
+	if err != nil || img.Bounds().Dx() != BackdropSide {
 		t.Fatalf("%v, %v", img, err)
 	}
 	if _, err := KeepBackdrop([]byte("no picture")); err == nil {

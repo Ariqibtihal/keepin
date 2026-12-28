@@ -87,23 +87,28 @@ func (a *app) set(edit func(*settings.Settings)) {
 
 // tint is the tint that shows: the chosen one, or with the setting on that of
 // the picture of the video found or downloading.
-func (a *app) tint() string {
+func (a *app) tint(dark bool) string {
 	p, found := a.prefs.Get(), ""
+	chosen := p.Tint
+	if dark {
+		chosen = p.DarkTint()
+	}
 	if !p.FollowPicture {
-		return p.Tint
+		return chosen
 	}
 	if a.lookup.Get() != nil {
 		found = a.thumbTint.Get()
 	}
-	return a.pictures.tints.Tint(p.Tint, found, a.jobs.Get())
+	return a.pictures.tints.Tint(chosen, found, a.jobs.Get())
 }
 
 // dress gives Android the theme, and the colors, font and words of its own
 // part.
 func (a *app) dress() {
-	p, t, tint := a.prefs.Peek(), phoneTexts(), ui.Untrack(a.tint)
-	t.Light.Text, t.Light.Hint, t.Light.Fill = kui.FieldColors(tint, false)
-	t.Dark.Text, t.Dark.Hint, t.Dark.Fill = kui.FieldColors(tint, true)
+	p, t := a.prefs.Peek(), phoneTexts()
+	light, dark := ui.Untrack(func() string { return a.tint(false) }), ui.Untrack(func() string { return a.tint(true) })
+	t.Light.Text, t.Light.Hint, t.Light.Fill = kui.FieldColors(light, false)
+	t.Dark.Text, t.Dark.Hint, t.Dark.Fill = kui.FieldColors(dark, true)
 	t.Font = a.fontFile()
 	a.phone.Dress(p.Theme, t)
 }

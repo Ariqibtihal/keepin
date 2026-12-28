@@ -14,6 +14,10 @@ keeps every version there listed here.
 
 ### Added
 
+- Seventeen color themes in place of five, colors of your own from a hue and a
+  strength, and other colors for the dark than for the light.
+- A background behind the pages: a glow, a gradient, waves, or a picture of your
+  own, as clear and as blurred as you like. Texts stay readable on every one.
 - Android: several links pasted or shared at once go to the queue together, in
   the default format, once you confirm.
 - Android: a download moves aside under a finger: to the left to delete its

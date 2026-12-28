@@ -46,6 +46,7 @@ type fakePhone struct {
 	folder     phone.Folder
 	copied     []string // "folder name"
 	draw       func(from, to string) (phone.Picture, error)
+	picture    func(to string) (bool, error)
 	install    func(path string) (bool, error)
 	bgSnapshot func(interpreterJS, program, globalName string) (string, error)
 	bgMint     func(integrityTokenB64, contentBinding string) (string, error)
@@ -64,6 +65,12 @@ func (p *fakePhone) Draw(_ context.Context, from, to string, _ int) (phone.Pictu
 	return p.draw(from, to)
 }
 func (p *fakePhone) PickFolder(context.Context) (phone.Folder, error) { return p.folder, nil }
+func (p *fakePhone) PickPicture(_ context.Context, to string, _ int) (bool, error) {
+	if p.picture == nil {
+		return false, nil
+	}
+	return p.picture(to)
+}
 func (p *fakePhone) CopyTo(_ context.Context, folder, _, name, _ string) error {
 	if p.copyWait != nil {
 		<-p.copyWait

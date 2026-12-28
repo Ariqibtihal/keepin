@@ -70,16 +70,20 @@ func (m *Model) followPictures() {
 			go func() { got(m.d.Pictures.Get(key)) }()
 		}
 	}, m.ctx.Post)
-	m.shownTint = ui.NewMemo(func() string {
-		if !m.follow.Get() {
-			return m.tint.Get()
-		}
-		found := ""
-		if m.state.Get() == lkResult { // several links pasted put the video away
-			found = m.foundTint.Get()
-		}
-		return m.jobTints.Tint(m.tint.Get(), found, m.jobs.Get())
-	})
+	shown := func(chosen func() string) *ui.Memo[string] {
+		return ui.NewMemo(func() string {
+			if !m.follow.Get() {
+				return chosen()
+			}
+			found := ""
+			if m.state.Get() == lkResult { // several links pasted put the video away
+				found = m.foundTint.Get()
+			}
+			return m.jobTints.Tint(chosen(), found, m.jobs.Get())
+		})
+	}
+	m.shownTint = shown(m.tint.Get)
+	m.shownDark = shown(func() string { return m.look().DarkTint() })
 }
 
 // pictureKeys are the keys of the queue's jobs and the history's entries.
@@ -563,59 +567,49 @@ func layoutPicker(m *Model) {
 	})
 }
 
-// tintPicker chooses the colors: a card for each, in its own colors as it
-// looks now, light or dark.
-func tintPicker(m *Model) {
-	order := settings.Tints()
-	idx := ui.NewSignal(indexOf(order, m.tint.Peek()))
-	ui.Effect(func() {
-		if t := order[idx.Get()]; t != m.tint.Peek() {
-			m.tint.Set(t)
-			m.save()
-		}
-	})
-	ui.Effect(func() { idx.Set(indexOf(order, m.tint.Get())) })
-	sg := ui.SegmentedBase(idx)
-	sg.Group.Style(s.Width(s.Fill), s.Gap(12), s.Wrap(true)).Label(m.t("settings.tint"))
-	sg.Group.Children(func() {
-		for _, name := range order {
-			label := func() string { return TintName(m.lang.Get(), name) }
-			c := sg.Segment()
-			c.Style(s.Grow(1), s.Basis(0), s.MinWidth(90), s.MaxWidth(160), s.Padding(8), s.Gap(8), s.Radius(16), s.BorderWidth(1),
-				s.BorderColor(hairline), s.Background(s.Palette.Surface), s.Align(s.Start), s.Direction(s.Vertical),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-				s.Checked(s.BorderColor(s.Palette.Text), s.BorderWidth(2), s.Padding(7)))
-			c.Label(label)
-			c.Children(func() {
-				TintDrawing(name, 56)
-				ui.Text(label).Style(bodyText, s.FontWeight(s.Semibold), s.PaddingX(4), s.PaddingBottom(2))
-			})
-		}
-	})
-}
-
 // TintName names a tint in lang; Keepin's own has its name.
 func TintName(lang i18n.Lang, tint string) string {
 	if tint == settings.TintKeepin {
 		return "Keepin"
 	}
+	if _, _, own := settings.ReadOwnTint(tint); own {
+		tint = ownCard
+	}
 	return i18n.T(lang, "settings.tint."+tint)
 }
 
-// TintDrawing draws a small window in the colors of a tint: its
+// BackdropName names a kind of background in lang.
+func BackdropName(lang i18n.Lang, kind string) string {
+	if kind == settings.BackdropNone {
+		kind = "none"
+	}
+	return i18n.T(lang, "settings.backdrop."+kind)
+}
+
+// lookMode is the light or dark a tint is drawn in: that of the window, or one
+// of them.
+type lookMode int
+
+const (
+	asShown lookMode = iota
+	inLight
+	inDark
+)
+
+// tintDrawing draws a small window in the colors of a tint: its
 // navigation, two lines of text and its main button. The navigation rounds its
 // own corners, inside the border: a rounded clip around the drawing would have
 // Android's GPU draw every part of it in a call of its own, on each frame.
-func TintDrawing(tint string, height float32) ui.Element {
+func tintDrawing(tint func() string, mode func() lookMode, height float32) ui.Element {
 	ctx := ui.Current()
+	all := ui.NewMemo(func() colors { return colorsOf(tint()) })
 	of := func(role func(colors) [2]string) func() s.Color {
-		c := role(tints[tint])
-		light, dark := s.Hex(c[0]), s.Hex(c[1])
 		return func() s.Color {
-			if ctx.Theme().Dark {
-				return dark
+			c, m := role(all.Get()), mode()
+			if m == inDark || m == asShown && ctx.Theme().Dark {
+				return s.Hex(c[1])
 			}
-			return light
+			return s.Hex(c[0])
 		}
 	}
 	line := func(w float32, role func(colors) [2]string) {

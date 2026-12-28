@@ -172,6 +172,9 @@ type device interface {
 	Dress(theme string, t phone.Texts)
 	Draw(ctx context.Context, from, to string, side int) (phone.Picture, error)
 	PickFolder(context.Context) (phone.Folder, error)
+	// PickPicture writes a picture the user chooses to the file at to, and
+	// returns false when they go back.
+	PickPicture(ctx context.Context, to string, side int) (bool, error)
 	CopyTo(ctx context.Context, folder, path, name, mime string) error
 	Show(phone.Work) error
 	Idle() error
@@ -203,6 +206,9 @@ func (realPhone) Draw(ctx context.Context, from, to string, side int) (phone.Pic
 	return phone.Draw(ctx, from, to, side)
 }
 func (realPhone) PickFolder(ctx context.Context) (phone.Folder, error) { return phone.PickFolder(ctx) }
+func (realPhone) PickPicture(ctx context.Context, to string, side int) (bool, error) {
+	return phone.PickPicture(ctx, to, side)
+}
 func (realPhone) CopyTo(ctx context.Context, folder, path, name, mime string) error {
 	return phone.CopyTo(ctx, folder, path, name, mime)
 }

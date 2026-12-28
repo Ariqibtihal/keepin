@@ -1,0 +1,342 @@
+package ui
+
+import (
+	"image"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/settings"
+)
+
+// Look is what the choosers of the colors and the background, the same on every
+// device, read and change.
+type Look struct {
+	Lang func() i18n.Lang
+	// Settings are the ones in use; what reads them follows Tint, TintDark and
+	// Backdrop. Change saves what it changes of them.
+	Settings func() settings.Settings
+	Change   func(func(*settings.Settings))
+	// ChoosePicture asks for a picture and shows it once it is kept; nil
+	// offers none. HasPicture reports whether one is kept.
+	ChoosePicture func()
+	HasPicture    func() bool
+	// Columns is how many cards stand beside each other.
+	Columns func() int
+	// Scale makes the texts larger, as the phone is set to; 0 is a computer,
+	// whose parts are for a mouse. Switch draws a switch; nil is MyGo's.
+	Scale  float32
+	Switch func(on *ui.Signal[bool], name string)
+}
+
+// size is a size of text, for the device.
+func (l Look) size(n float32) s.Attr { return s.FontSize(n * max(l.Scale, 1)) }
+
+func (l Look) t(key string) func() string { return func() string { return i18n.T(l.Lang(), key) } }
+
+// settleFor is how long a slider rests before what it chose is saved.
+const settleFor = 180 * time.Millisecond
+
+// settled has fn run once calls to the function it returns end for a moment. It
+// is the window thread's.
+func settled(fn func()) func() {
+	c, turn := ui.Current(), 0
+	ui.OnCleanup(func() { turn++ })
+	return func() {
+		turn++
+		now := turn
+		time.AfterFunc(settleFor, func() {
+			c.Post(func() {
+				if now == turn {
+					fn()
+				}
+			})
+		})
+	}
+}
+
+// ownCard stands for the colors the user mixes among the tints.
+const ownCard = "own"
+
+var iconPicture = Glyph(`<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5-5 3.5 3.5L16 13l5 5"/>`)
+
+// firstOwn is what they are at first.
+var firstOwn = settings.OwnTint(210, 60)
+
+// TintChooser chooses the colors: a card for each tint, in its own colors, and
+// one to mix others; and whether the dark has its own.
+func TintChooser(l Look) {
+	// Which of the two the cards choose, once the dark has its own.
+	dark := ui.NewSignal(false)
+	apart := func() bool { return l.Settings().TintDark != "" }
+	editing := func() bool { return apart() && dark.Get() }
+	chosen := func() string {
+		if st := l.Settings(); editing() {
+			return st.DarkTint()
+		} else {
+			return st.Tint
+		}
+	}
+	choose := func(tint string) {
+		if tint == ui.Untrack(chosen) {
+			return
+		}
+		inDark := ui.Untrack(editing)
+		l.Change(func(st *settings.Settings) {
+			if inDark {
+				st.SetDarkTint(tint)
+			} else {
+				st.Tint = tint
+			}
+		})
+	}
+	mode := func() lookMode {
+		switch {
+		case !apart():
+			return asShown
+		case dark.Get():
+			return inDark
+		}
+		return inLight
+	}
+
+	hue, strength := ui.NewSignal(0.0), ui.NewSignal(0.0)
+	mixed := func() string { return settings.OwnTint(int(hue.Get()), int(strength.Get())) }
+	// The sliders show the mix in use, and keep the last one.
+	take := func(tint string) {
+		if h, k, ok := settings.ReadOwnTint(tint); ok && tint != ui.Untrack(mixed) {
+			hue.Set(float64(h))
+			strength.Set(float64(k))
+		}
+	}
+	take(firstOwn)
+	ui.Effect(func() { take(chosen()) })
+
+	ui.Show(apart, func() {
+		at := ui.NewSignal(0)
+		ui.Effect(func() { dark.Set(at.Get() == 1) })
+		ui.DynamicOn(l.Lang, func(lang i18n.Lang) {
+			segmented(ui.Segmented(at, i18n.T(lang, "settings.theme.light"), i18n.T(lang, "settings.theme.dark")), 2).Label(l.t("settings.theme")).Style(l.size(sizeBody))
+		})
+	})
+	order := append(settings.Tints(), ownCard)
+	place := func() int {
+		if _, _, ok := settings.ReadOwnTint(chosen()); ok {
+			return len(order) - 1
+		}
+		return indexOf(order, chosen())
+	}
+	cards(l, "settings.tint", len(order), place, func(i int) {
+		if order[i] == ownCard {
+			choose(ui.Untrack(mixed))
+			return
+		}
+		choose(order[i])
+	}, func(i int) func() string {
+		if order[i] == ownCard {
+			return l.t("settings.tint.own")
+		}
+		return func() string { return TintName(l.Lang(), order[i]) }
+	}, func(i int) {
+		of := func() string { return order[i] }
+		if order[i] == ownCard {
+			of = mixed
+		}
+		tintDrawing(of, mode, 52)
+	})
+	ui.Show(func() bool { _, _, own := settings.ReadOwnTint(chosen()); return own }, func() {
+		save := settled(func() { choose(ui.Untrack(mixed)) })
+		lookSlider(l, "settings.tint.hue", hue, 0, 355, 5, func(f float32) s.Color { return s.Hex(oklch(0.68, 0.14, float64(f)*355)) }, save)
+		lookSlider(l, "settings.tint.strength", strength, 0, 100, 10, nil, save)
+	})
+	lookSwitch(l, "settings.tint.dark", apart, func(on bool) {
+		l.Change(func(st *settings.Settings) {
+			if st.TintDark = ""; on {
+				st.SetDarkTint(st.Tint)
+			}
+		})
+	})
+}
+
+// BackdropChooser chooses what shows behind the pages, and how clearly.
+func BackdropChooser(l Look) {
+	c := ui.Current()
+	var order []string
+	for _, kind := range settings.Backdrops() {
+		if kind != settings.BackdropPicture || l.ChoosePicture != nil {
+			order = append(order, kind)
+		}
+	}
+	now := func() settings.Backdrop { return l.Settings().Backdrop }
+	clear, blur := ui.NewSignal(0.0), ui.NewSignal(0.0)
+	ui.Effect(func() {
+		if b := now(); b.Kind != settings.BackdropNone {
+			clear.Set(float64(b.Clear))
+			blur.Set(float64(b.Blur))
+		}
+	})
+	cards(l, "settings.backdrop", len(order), func() int { return indexOf(order, now().Kind) }, func(i int) {
+		was := ui.Untrack(now)
+		if order[i] == was.Kind {
+			return
+		}
+		if order[i] == settings.BackdropPicture && !l.HasPicture() {
+			l.ChoosePicture()
+			return
+		}
+		l.Change(func(st *settings.Settings) { st.Backdrop = withKind(st.Backdrop, order[i]) })
+	}, func(i int) func() string {
+		return func() string { return BackdropName(l.Lang(), order[i]) }
+	}, func(i int) {
+		frame := s.Of(s.Width(s.Fill), s.Height(52), s.Radius(10), s.BorderWidth(1), s.BorderColor(hairline), s.Background(s.Palette.Background))
+		switch kind := order[i]; kind {
+		case settings.BackdropNone:
+			ui.Box().Style(frame).AccessHidden(true)
+		case settings.BackdropPicture:
+			ui.Column().Style(frame, s.Align(s.Center), s.Justify(s.Center), s.Background(neutralBg())).AccessHidden(true).Children(func() {
+				ui.Icon(iconPicture).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.TextMuted))
+			})
+		default:
+			small := ui.NewMemo(func() *ui.Bitmap {
+				t := c.Theme()
+				return ui.NewBitmap(smallBackdrop(kind, t))
+			})
+			ui.Image(func() ui.ImageSource { return small.Get() }).Fit(ui.Cover).Style(frame).AccessHidden(true)
+		}
+	})
+	ui.Show(func() bool { return now().Kind != settings.BackdropNone }, func() {
+		save := settled(func() {
+			l.Change(func(st *settings.Settings) {
+				if st.Backdrop.Kind != settings.BackdropNone {
+					st.Backdrop.Clear, st.Backdrop.Blur = int(clear.Peek()), int(blur.Peek())
+				}
+			})
+		})
+		lookSlider(l, "settings.backdrop.clear", clear, 0, 100, 5, nil, save)
+		ui.Show(func() bool { return now().Kind == settings.BackdropPicture }, func() {
+			lookSlider(l, "settings.backdrop.blur", blur, 0, 100, 5, nil, save)
+			if l.ChoosePicture != nil {
+				button("secondary", nil, l.t("settings.backdrop.change"), l.ChoosePicture).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
+			}
+		})
+	})
+}
+
+// withKind is b with another kind, as clear as it was, or as at first.
+func withKind(b settings.Backdrop, kind string) settings.Backdrop {
+	if kind == settings.BackdropNone {
+		return settings.Backdrop{}
+	}
+	if b.Kind == settings.BackdropNone {
+		b.Clear = settings.ClearDefault
+	}
+	b.Kind = kind
+	return b
+}
+
+// ShowPicture has the settings show the picture that was just kept.
+func ShowPicture(st *settings.Settings) {
+	st.Backdrop = withKind(st.Backdrop, settings.BackdropPicture)
+}
+
+// smallBackdrop draws a kind of backdrop for its card, in the colors of t.
+func smallBackdrop(kind string, t *ui.Theme) *image.RGBA {
+	of := func(c s.Color) rgb { return rgb{float64(c.R), float64(c.G), float64(c.B)} }
+	out := image.NewRGBA(image.Rect(0, 0, 150, 78))
+	pattern(out, kind, of(t.Background), of(t.Accent))
+	return out
+}
+
+// cards is a grid of n cards of which one is chosen: draw draws the i-th, and
+// label names it.
+func cards(l Look, group string, n int, at func() int, choose func(int), label func(int) func() string, draw func(int)) {
+	idx := ui.NewSignal(ui.Untrack(at))
+	ui.Effect(func() {
+		if i := idx.Get(); i != ui.Untrack(at) {
+			choose(i)
+			if now := ui.Untrack(at); now != i { // not taken, as a picture nobody chose
+				idx.Set(now)
+			}
+		}
+	})
+	ui.Effect(func() { idx.Set(at()) })
+	sg := ui.SegmentedBase(idx)
+	sg.Group.Style(s.Width(s.Fill), s.Gap(10), s.Columns(func() s.TrackList { return s.Repeat(l.Columns(), s.Fr(1)) })).Label(l.t(group))
+	sg.Group.Children(func() {
+		for i := range n {
+			c := sg.Segment()
+			c.Style(s.MinWidth(0), s.Padding(7), s.Gap(6), s.Radius(16), s.BorderWidth(1),
+				s.BorderColor(hairline), s.Background(s.Palette.Surface), s.Align(s.Stretch), s.Direction(s.Vertical),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+				s.Checked(s.BorderColor(s.Palette.Text), s.BorderWidth(2), s.Padding(6)))
+			c.Label(label(i))
+			c.Children(func() {
+				draw(i)
+				ui.Text(label(i)).Style(l.size(sizeMeta), s.FontWeight(s.Semibold), s.LineHeight(1.25), s.PaddingX(3), s.PaddingBottom(1), s.MaxLines(2), s.Ellipsis("…"))
+			})
+		}
+	})
+}
+
+func lookSwitch(l Look, key string, on func() bool, set func(bool)) {
+	now := ui.NewSignal(ui.Untrack(on))
+	ui.Effect(func() { now.Set(on()) }) // back to what is saved
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.PaddingY(6)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(2), s.Basis(0)).Children(func() {
+			ui.Text(l.t(key)).Style(bodyText, l.size(sizeBody))
+			ui.Text(l.t(key+".note")).Style(metaText, l.size(sizeMeta))
+		})
+		ui.Watch(now.Get, func(v, _ bool) {
+			if v != ui.Untrack(on) {
+				set(v)
+				now.Set(ui.Untrack(on)) // also back, when it could not be saved
+			}
+		})
+		if l.Switch != nil {
+			l.Switch(now, ui.Untrack(l.t(key)))
+			return
+		}
+		ui.Switch(now, "").Label(l.t(key))
+	})
+}
+
+// lookSlider is a named slider from lo to hi in steps. track colors its line
+// from 0 to 1, nil for that of any slider.
+func lookSlider(l Look, key string, value *ui.Signal[float64], lo, hi, step float64, track func(float32) s.Color, changed func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Text(l.t(key)).Style(metaText, l.size(sizeMeta), s.Width(s.Percent(28)), s.NoShrink(true))
+		line := ui.SliderBase(value, lo, hi, ui.SliderOptions{Step: step, LargeStep: step * 4}).
+			Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(80), s.Height(44), s.Radius(10)).
+			Label(l.t(key)).OnChange(changed).DragAxis(s.Horizontal)
+		line.Draw(func(p *ui.Painter, r ui.Rect) {
+			const knob = 20
+			f := float32((value.Peek() - lo) / (hi - lo))
+			y, x := r.Y+r.H/2, r.X+(r.W-knob)*f
+			th := p.Theme()
+			if track == nil {
+				p.Fill(ui.Rect{X: r.X, Y: y - 2, W: r.W, H: 4}, th.BorderStrong.Alpha(0.5), 2)
+				p.Fill(ui.Rect{X: r.X, Y: y - 2, W: x - r.X + knob/2, H: 4}, th.Accent, 2)
+			} else {
+				const parts = 48
+				w := r.W / parts
+				for i := range parts {
+					p.Fill(ui.Rect{X: r.X + float32(i)*w, Y: y - 5, W: w + 0.5, H: 10}, track(float32(i)/(parts-1)), 0)
+				}
+			}
+			p.Fill(ui.Rect{X: x, Y: y - knob/2, W: knob, H: knob}, th.Text, knob/2)
+			p.Fill(ui.Rect{X: x + 3, Y: y - knob/2 + 3, W: knob - 6, H: knob - 6}, th.Surface, knob/2-3)
+		})
+		ui.Effect(func() { value.Get(); line.Repaint() })
+	})
+}
+
+// lookColumns is how many cards of the settings page stand beside each other.
+func lookColumns(m *Model) int {
+	w := m.ctx.Size().Get().Width
+	if w >= narrowWidth {
+		w -= navWidth
+	}
+	return int(min(max((min(w, 760)-2*contentPad)/118, 2), 6))
+}

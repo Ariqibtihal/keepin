@@ -89,7 +89,14 @@ func settingsScreen(m *Model) {
 						ui.Text(m.t("settings.tint")).Style(bodyText)
 						ui.Text(m.t("settings.tint.note")).Style(metaText)
 					})
-					tintPicker(m)
+					TintChooser(m.chooser(func() int { return lookColumns(m) }))
+				})
+				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.PaddingY(6)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+						ui.Text(m.t("settings.backdrop")).Style(bodyText)
+						ui.Text(m.t("settings.backdrop.note")).Style(metaText)
+					})
+					BackdropChooser(m.chooser(func() int { return min(lookColumns(m), 5) }))
 				})
 				follow := ui.NewSignal(m.follow.Peek())
 				ui.Effect(func() { follow.Set(m.follow.Get()) }) // back to what is saved

@@ -19,9 +19,9 @@ import (
 // puts that down. Texts lie on it, so each of its pixels gives way to the
 // theme's background as far as they need to be read (legible).
 
-// backdropSide is the longer side of the bitmap, in pixels: enough for a photo
+// BackdropSide is the longer side of the bitmap, in pixels: enough for a photo
 // that others are read on.
-const backdropSide = 1280
+const BackdropSide = 1280
 
 // BackdropOptions tell the layer what to draw. Kind and Tint are followed;
 // Picture returns the user's picture as a file has it, off the window's
@@ -100,7 +100,7 @@ func KeepBackdrop(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pictures.Encode(pictures.Blurred(pictures.Fit(img, backdropSide), 0)), nil
+	return pictures.Encode(pictures.Blurred(pictures.Fit(img, BackdropSide), 0)), nil
 }
 
 // drawBackdrop draws w, own being the user's picture.
@@ -117,7 +117,7 @@ func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
 		img := own
 		radius := float64(w.Blur) / 100 * 48
 		if radius > 12 { // nothing small is left to see
-			img = pictures.Fit(img, backdropSide/2)
+			img = pictures.Fit(img, BackdropSide/2)
 			radius /= 2
 		}
 		out = pictures.Blurred(img, int(math.Round(radius)))

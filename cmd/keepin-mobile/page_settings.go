@@ -244,7 +244,10 @@ func (a *app) lookSettings() {
 			}, func() string { return a.prefs.Get().Theme }, func(t string) { a.set(func(p *settings.Settings) { p.Theme = t }) })
 		})
 		rule()
-		choose(tr("Nuansa", "Color"), fixed(tr("Warna tombol dan latar, di Terang maupun Gelap.", "The color of the buttons and the background, in light and dark.")), a.tints)
+		press(i18n.T(lang(), "settings.tint"), a.tintNames, false, a.askTint)
+		rule()
+		press(i18n.T(lang(), "settings.backdrop"), func() string { return kui.BackdropName(lang(), a.prefs.Get().Backdrop.Kind) }, false, a.askBackdrop)
+		rule()
 		a.toggle(tr("Ikuti gambar video", "Follow the video's picture"),
 			fixed(tr("Warna aksen diambil dari gambar video yang dibuka atau sedang diunduh.", "The accent color comes from the picture of the video you opened or are downloading.")),
 			func(p settings.Settings) bool { return p.FollowPicture }, func(p *settings.Settings, on bool) { p.FollowPicture = on })
@@ -256,33 +259,6 @@ func (a *app) lookSettings() {
 		}
 		rule()
 		press(tr("Jenis huruf", "Font"), func() string { return fontName(a.prefs.Get().Font) }, false, a.askFont)
-	})
-}
-
-// tints choose the colors: a card for each, in its own colors.
-func (a *app) tints() {
-	names := map[string]string{settings.TintKeepin: "Keepin", settings.TintSea: tr("Laut", "Sea"), settings.TintForest: tr("Hutan", "Forest"),
-		settings.TintDusk: tr("Senja", "Dusk"), settings.TintOrchid: tr("Anggrek", "Orchid")}
-	window := ui.Current().Size()
-	ui.Box().Style(s.Width(s.Fill), s.Gap(8), s.Columns(func() s.TrackList {
-		if window.Get().Width >= 600 {
-			return s.Repeat(len(names), s.Fr(1))
-		}
-		if textScale > 1.25 {
-			return s.Repeat(2, s.Fr(1)) // room for the names
-		}
-		return s.Repeat(3, s.Fr(1))
-	})).Role(ui.RoleRadioGroup).Label(tr("Nuansa", "Color")).Children(func() {
-		for _, t := range settings.Tints() {
-			on := func() bool { return a.prefs.Get().Tint == t }
-			ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(6), s.Gap(6), s.Radius(16), s.Direction(s.Vertical), s.Align(s.Center),
-				s.BorderWidth(2), s.BorderColor(s.Palette.Border), s.Pressed(s.Background(s.Palette.SurfacePressed)),
-				s.When(on, s.Of(s.BorderColor(s.Palette.Text)))).
-				Role(ui.RoleRadio).Checked(on).Label(names[t]).OnClick(func() { a.set(func(p *settings.Settings) { p.Tint = t }) }).Children(func() {
-				kui.TintDrawing(t, 52)
-				ui.Text(names[t]).Style(font(13), s.FontWeight(s.Medium), s.TextAlign(s.Center), s.When(on, s.Of(s.FontWeight(s.Semibold))))
-			})
-		}
 	})
 }
 

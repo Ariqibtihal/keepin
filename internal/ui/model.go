@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,6 +102,11 @@ type Deps struct {
 	// ChooseFolder shows the system's folder dialog; it blocks, from any
 	// goroutine, and returns "" when canceled.
 	ChooseFolder func(current string) (string, error)
+	// ChoosePicture shows the system's dialog for a picture, as ChooseFolder
+	// does; nil offers no picture of the user's own as the background.
+	// Backdrop keeps that picture.
+	ChoosePicture func() (string, error)
+	Backdrop      BackdropPicture
 	// Reveal selects a file in File Explorer.
 	Reveal func(path string) error
 	// Play opens a saved file in the user's player; nil offers no Putar.
@@ -323,7 +329,12 @@ type Model struct {
 	// and the history name.
 	layout *ui.Signal[string]
 	tint   *ui.Signal[string] // the colors, one of settings.Tints
-	font   *ui.Signal[string] // the typeface, one of settings.Fonts
+	// tintDark is another tint for the dark, as settings.TintDark; backdrop
+	// what shows behind the pages, and backVersion changes with its picture.
+	tintDark    *ui.Signal[string]
+	backdrop    *ui.Signal[settings.Backdrop]
+	backVersion *ui.Signal[int]
+	font        *ui.Signal[string] // the typeface, one of settings.Fonts
 	// follow is whether the colors follow the video's picture instead:
 	// foundTint is what that of the video found asks for, "" for none, and
 	// jobTints those of the running jobs. shownTint is what shows.
@@ -331,6 +342,7 @@ type Model struct {
 	foundTint *ui.Signal[string]
 	jobTints  *PictureTints
 	shownTint *ui.Memo[string]
+	shownDark *ui.Memo[string] // in the dark
 	preview   *ui.Signal[string]
 	playErr   *ui.Signal[bool]
 	// playing is what plays in the preview, nil for nothing, and whole
@@ -432,6 +444,9 @@ func newModel(d Deps) *Model {
 		held:        map[components.Name]bool{},
 		layout:      ui.NewSignal(st.Layout),
 		tint:        ui.NewSignal(st.Tint),
+		tintDark:    ui.NewSignal(st.TintDark),
+		backdrop:    ui.NewSignal(st.Backdrop),
+		backVersion: ui.NewSignal(0),
 		follow:      ui.NewSignal(st.FollowPicture),
 		foundTint:   ui.NewSignal(""),
 		font:        ui.NewSignal(st.Font),
@@ -1104,6 +1119,8 @@ func (m *Model) save() {
 		put(&s.Language, m.saved.Language, string(m.lang.Peek()))
 		put(&s.Theme, m.saved.Theme, m.theme.Peek())
 		put(&s.Tint, m.saved.Tint, m.tint.Peek())
+		put(&s.TintDark, m.saved.TintDark, m.tintDark.Peek())
+		put(&s.Backdrop, m.saved.Backdrop, m.backdrop.Peek())
 		put(&s.FollowPicture, m.saved.FollowPicture, m.follow.Peek())
 		put(&s.Font, m.saved.Font, m.font.Peek())
 		put(&s.Layout, m.saved.Layout, m.layout.Peek())
@@ -1159,6 +1176,8 @@ func (m *Model) showSettings(st settings.Settings) {
 	m.lang.Set(i18n.Parse(st.Language))
 	m.theme.Set(st.Theme)
 	m.tint.Set(st.Tint)
+	m.tintDark.Set(st.TintDark)
+	m.backdrop.Set(st.Backdrop)
 	m.follow.Set(st.FollowPicture)
 	m.font.Set(st.Font)
 	m.layout.Set(st.Layout)
@@ -1168,6 +1187,74 @@ func (m *Model) showSettings(st settings.Settings) {
 	m.keepHist.Set(st.KeepHistory())
 	m.notify.Set(st.Notifies())
 	m.autoUpd.Set(st.AutoUpdates())
+}
+
+// BackdropPicture keeps the user's picture for the background. Its methods run
+// off the window's thread.
+type BackdropPicture interface {
+	Get() []byte
+	Put(data []byte) error
+}
+
+// look is what of the settings the choosers of the colors and the background
+// follow.
+func (m *Model) look() settings.Settings {
+	return settings.Settings{Tint: m.tint.Get(), TintDark: m.tintDark.Get(), Backdrop: m.backdrop.Get()}
+}
+
+// chooser gives them what they need.
+func (m *Model) chooser(columns func() int) Look {
+	l := Look{Lang: m.lang.Get, Settings: m.look, Columns: columns, Change: func(fn func(*settings.Settings)) {
+		st := ui.Untrack(m.look)
+		fn(&st)
+		m.tint.Set(st.Tint)
+		m.tintDark.Set(st.TintDark)
+		m.backdrop.Set(st.Backdrop)
+		m.save()
+	}}
+	if m.d.ChoosePicture != nil && m.d.Backdrop != nil {
+		l.HasPicture = func() bool { return len(m.d.Backdrop.Get()) > 0 }
+		l.ChoosePicture = func() { m.choosePicture(l) }
+	}
+	return l
+}
+
+// maxPicture bounds the file of a picture chosen for the background.
+const maxPicture = 60 << 20
+
+// choosePicture asks for a picture off the main thread, and shows it behind
+// the pages.
+func (m *Model) choosePicture(l Look) {
+	c := m.ctx
+	go func() {
+		path, err := m.d.ChoosePicture()
+		if err == nil && path == "" {
+			return
+		}
+		var data []byte
+		if err == nil {
+			if fi, serr := os.Stat(path); serr != nil || fi.Size() > maxPicture {
+				err = errors.New("no picture of a bearable size")
+			} else {
+				data, err = os.ReadFile(path)
+			}
+		}
+		if err == nil {
+			data, err = KeepBackdrop(data)
+		}
+		if err == nil {
+			err = m.d.Backdrop.Put(data)
+		}
+		c.Post(func() {
+			if err != nil {
+				m.saveErr.Set(m.now("settings.backdrop.failed"))
+				m.ctx.Announce(m.saveErr.Peek())
+				return
+			}
+			m.backVersion.Set(m.backVersion.Peek() + 1)
+			l.Change(ShowPicture)
+		})
+	}()
 }
 
 // chooseFolder shows the folder dialog off the main thread.

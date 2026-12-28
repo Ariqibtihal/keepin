@@ -1,0 +1,100 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mobile"
+	"keepin.my.id/desktop/internal/hostfs"
+	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/settings"
+	kui "keepin.my.id/desktop/internal/ui"
+)
+
+// tintNames are the colors in use, both where the dark has its own.
+func (a *app) tintNames() string {
+	p := a.prefs.Get()
+	light := kui.TintName(lang(), p.Tint)
+	if p.TintDark == "" {
+		return light
+	}
+	return light + " · " + kui.TintName(lang(), p.DarkTint())
+}
+
+// chooser gives the choosers of the desktop, which are the same here, what they
+// read and change.
+func (a *app) chooser(wide int) kui.Look {
+	window := ui.Current().Size()
+	l := kui.Look{Lang: lang, Settings: a.prefs.Get, Change: a.set, Scale: textScale,
+		HasPicture: func() bool { _, err := os.Stat(a.backdropFile()); return err == nil },
+		Switch:     func(on *ui.Signal[bool], name string) { mobile.Switch(on, name) },
+		Columns: func() int {
+			switch {
+			case window.Get().Width >= 600:
+				return wide
+			case textScale > 1.25:
+				return 2 // room for the names
+			}
+			return 3
+		}}
+	l.ChoosePicture = a.choosePicture
+	return l
+}
+
+// asks shows a chooser in a sheet, over the pages that change with it.
+func (a *app) asks(key string, wide int, chooser func(kui.Look)) {
+	name := i18n.T(lang(), key)
+	a.sheet.show(name, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(4, 4, 8, 4), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				section(name)
+				ui.Text(i18n.T(lang(), key+".note")).Style(mutedText())
+			})
+			chooser(a.chooser(wide))
+		})
+	})
+}
+
+func (a *app) askTint()     { a.asks("settings.tint", 6, kui.TintChooser) }
+func (a *app) askBackdrop() { a.asks("settings.backdrop", 5, kui.BackdropChooser) }
+
+// backdropFile is the user's picture behind the pages.
+func (a *app) backdropFile() string { return filepath.Join(a.root, "backdrop.jpg") }
+
+// backdrop is the layer behind the pages.
+func (a *app) backdrop() {
+	kui.BackdropLayer(kui.BackdropOptions{
+		Kind: func() settings.Backdrop { return a.prefs.Get().Backdrop },
+		Tint: a.tint, Version: a.backVersion.Get,
+		Picture: func() []byte { data, _ := os.ReadFile(a.backdropFile()); return data },
+	})
+}
+
+// choosePicture asks for a picture, and shows it behind the pages. Android
+// itself reads it, whose cameras take kinds Go does not know.
+func (a *app) choosePicture() {
+	go func() {
+		// Beside the one in use, which stays when this fails.
+		to := a.backdropFile() + ".new"
+		chosen, err := a.phone.PickPicture(context.Background(), to, kui.BackdropSide)
+		if err == nil && chosen {
+			err = hostfs.Replace(to, a.backdropFile())
+		}
+		if err != nil {
+			_ = os.Remove(to)
+		}
+		a.onUI(func() {
+			switch {
+			case err != nil:
+				a.sheet.close() // it would cover what is said
+				a.toast(i18n.T(lang(), "settings.backdrop.failed"), "", nil)
+			case chosen:
+				a.backVersion.Set(a.backVersion.Peek() + 1)
+				a.set(kui.ShowPicture)
+			}
+		})
+	}()
+}

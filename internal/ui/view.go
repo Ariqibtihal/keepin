@@ -43,8 +43,7 @@ func View(d Deps, onReady func(*App), onQuit func()) func() {
 			if d.Appearance != nil {
 				d.Appearance(theme) // the title bar and menus follow too
 			}
-			tint := m.shownTint.Get()
-			light, dark := Theme(tint, false), Theme(tint, true)
+			light, dark := Theme(m.shownTint.Get(), false), Theme(m.shownDark.Get(), true)
 			light.Font = fontFor(m.font.Get(), m.lang.Get())
 			dark.Font = light.Font
 			switch theme {
@@ -589,6 +588,17 @@ func mainLayout(m *Model, root ui.Element) {
 	wide := ui.NewMemo(func() bool { return root.Size().Get().Width >= narrowWidth || root.Size().Get().Width == 0 })
 	ui.Show(wide, func() { sideNav(m) })
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+		BackdropLayer(BackdropOptions{Kind: m.backdrop.Get, Version: m.backVersion.Get, Tint: func(dark bool) string {
+			if dark {
+				return m.shownDark.Get()
+			}
+			return m.shownTint.Get()
+		}, Picture: func() []byte {
+			if m.d.Backdrop == nil {
+				return nil
+			}
+			return m.d.Backdrop.Get()
+		}})
 		ui.Show(func() bool { return !wide.Get() }, func() { tabNav(m) })
 		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Role(ui.RoleMain).
 			Label(func() string { return i18n.T(m.lang.Get(), "nav."+m.screen.Get()) }).Children(func() {

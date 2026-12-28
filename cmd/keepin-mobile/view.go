@@ -75,8 +75,8 @@ func (a *app) view() {
 		}
 	})
 	ui.Effect(a.inputChanged)
-	tint := ui.NewMemo(a.tint)
-	ui.Watch(tint.Get, func(_, _ string) { a.dress() })
+	tint := ui.NewMemo(func() [2]string { return [2]string{a.tint(false), a.tint(true)} })
+	ui.Watch(tint.Get, func(_, _ [2]string) { a.dress() })
 	type look struct {
 		lang  i18n.Lang
 		scale float32
@@ -94,7 +94,7 @@ func (a *app) view() {
 		face := ui.NewMemo(func() string { return a.prefs.Get().Font })
 		// Other colors or another font alone leave the pages as they are.
 		ui.Effect(func() {
-			light, dark := kui.Theme(tint.Get(), false), kui.Theme(tint.Get(), true)
+			light, dark := kui.Theme(tint.Get()[0], false), kui.Theme(tint.Get()[1], true)
 			light.FontSize, dark.FontSize = sizeBody*l.scale, sizeBody*l.scale
 			light.Font = kui.FontFamily(face.Get())
 			dark.Font = light.Font
@@ -132,6 +132,7 @@ func (a *app) shell() {
 	// No background here: the window fills itself with that color already, and
 	// a phone's GPU would shade every pixel of the screen twice.
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		a.backdrop()
 		// Every page stays made, hidden, so that it is found as it was left.
 		for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
 			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center)).

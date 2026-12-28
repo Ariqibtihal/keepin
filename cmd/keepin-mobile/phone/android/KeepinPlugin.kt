@@ -115,6 +115,7 @@ class KeepinPlugin : MyGoPlugin {
                 KeepinPictures.draw(File(args.getString("from")), File(args.getString("to")), args.getInt("side"))
             }
             "folder" -> pickFolder(reply)
+            "pickPicture" -> pickPicture(File(args.getString("to")), args.getInt("side"), reply)
             "copyTo" -> away(reply, "Copy") {
                 copyTo(Uri.parse(args.getString("folder")), File(args.getString("path")), args.getString("name"), args.getString("mime"))
             }
@@ -200,6 +201,22 @@ class KeepinPlugin : MyGoPlugin {
                 val name = resolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
                 mapOf("uri" to tree.toString(), "name" to (name ?: tree.lastPathSegment ?: ""))
+            }
+        }
+    }
+
+    // Read at once: Keepin may read it only until it ends.
+    private fun pickPicture(to: File, side: Int, reply: PluginReply) {
+        val ask = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        PluginHost.startForResult(ask) { result, data ->
+            val from = data?.data
+            if (result != Activity.RESULT_OK || from == null) {
+                reply.success(false)
+                return@startForResult
+            }
+            away(reply, "Picture") {
+                KeepinPictures.keep(PluginHost.context.contentResolver, from, to, side)
+                true
             }
         }
     }

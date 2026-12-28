@@ -288,6 +288,15 @@ func main() {
 			}
 			return paths[0], nil
 		},
+		ChoosePicture: func() (string, error) {
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Parent: win, Filters: []mygo.FileFilter{{Name: "JPEG, PNG, WebP", Extensions: []string{"jpg", "jpeg", "png", "webp"}}},
+			})
+			if err != nil || len(paths) == 0 {
+				return "", err
+			}
+			return paths[0], nil
+		},
 		Reveal: hostfs.Reveal,
 		Play:   hostfs.Play,
 		Playback: func(path string) (kui.Playback, error) {
@@ -390,6 +399,7 @@ func main() {
 	}
 	if pics != nil {
 		deps.Pictures = pics
+		deps.Backdrop = pictures.NewBackdrop(ledger, hostfs.Replace)
 	}
 	if diagLog != nil {
 		deps.Diag = diagLog

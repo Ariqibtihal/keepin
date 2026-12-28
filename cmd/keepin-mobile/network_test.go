@@ -212,3 +212,47 @@ func TestNetworkShots(t *testing.T) {
 	}
 	setLang("id")
 }
+
+// Settings that could not be read at start are read with the first change
+// saved: their way out is then in use, and the page shows it.
+func TestNetworkReadLate(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "settings.json")
+	want := netroute.Config{Mode: netroute.Manual, Proxy: netroute.Proxy{Kind: netroute.SOCKS5, Host: "proxy.example", Port: 1080}}
+	if _, err := (&settings.Store{Path: path}).Update(func(s *settings.Settings) { s.Network = want }); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Rename(path, path+".held"), os.Mkdir(path, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	e := &routeEngine{route: netroute.New()}
+	a, tt := startEngine(t, root, e, &fakePhone{})
+	a.page.Set(pageSettings)
+	tt.Frame()
+	if err := errors.Join(os.Remove(path), os.Rename(path+".held", path)); err != nil {
+		t.Fatal(err)
+	}
+	a.set(func(s *settings.Settings) { s.MaxActive = 2 })
+	if got := e.route.Config(); !reflect.DeepEqual(got, want) || e.changes.Load() != 1 {
+		t.Fatalf("in use %+v, told %d times", got, e.changes.Load())
+	}
+	until(t, tt, "the proxy in use", func() bool { return tt.HasText("Sedang dipakai") })
+	if got := fieldText(t, tt, "Alamat proxy"); got != "proxy.example:1080" {
+		t.Errorf("the address reads %q", got)
+	}
+}
+
+// Android names a proxy of its own for a setup script, without a port until
+// the script has run: nothing goes around it meanwhile, and it is asked again.
+func TestPhoneProxyNotReady(t *testing.T) {
+	have := phone.Proxy{Host: "localhost", Port: -1}
+	p := &phoneProxy{phone: &fakePhone{proxy: func() (phone.Proxy, error) { return have, nil }}}
+	req, _ := http.NewRequest(http.MethodGet, "https://example.com/", nil)
+	if u, err := p.of(req); err == nil {
+		t.Errorf("without a port: %v", u)
+	}
+	have.Port = 40321
+	if u, err := p.of(req); err != nil || u == nil || u.Host != "localhost:40321" {
+		t.Errorf("%v, %v", u, err)
+	}
+}

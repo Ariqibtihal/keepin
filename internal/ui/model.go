@@ -20,6 +20,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
 	"keepin.my.id/desktop/internal/releasenotes"
@@ -172,6 +173,10 @@ type Deps struct {
 	// OpenURL opens an HTTPS address in the browser (release notes); nil
 	// offers no link.
 	OpenURL func(url string) error
+	// Network is the way out of every request; nil shows no choice of it.
+	// NetworkChanged runs once the user chose another.
+	Network        *netroute.Route
+	NetworkChanged func()
 }
 
 // Updates checks for and downloads new versions: update.Checker.
@@ -1144,6 +1149,10 @@ func (m *Model) readLate() {
 		m.updClosed.Set(st.UpdateDismissed)
 	}
 	m.d.Jobs.SetMaxActive(st.MaxActive)
+	if m.d.Network != nil {
+		m.d.Network.Use(st.Network)
+		m.networkChanged()
+	}
 }
 
 // put sets a field the user changed from was to now.
@@ -1309,6 +1318,9 @@ func stateText(l i18n.Lang, j jobs.Job) string {
 		}
 		return i18n.T(l, "state.paused")
 	case jobs.WaitingNetwork:
+		if j.Err == apperr.ProxyFailed || j.Err == apperr.NameFailed {
+			return i18n.Error(l, j.Err) // the user's own setting is what fails
+		}
 		return i18n.T(l, "state.network")
 	case jobs.Looking:
 		return i18n.T(l, "state.looking")

@@ -77,6 +77,10 @@ func newBypass(list []string) bypass {
 	return b
 }
 
+// Bypassed reports whether list, written as ParseBypass reads it, has u
+// reached without a proxy.
+func Bypassed(list []string, u *url.URL) bool { return newBypass(list).has(u) }
+
 // has reports whether u is reached directly.
 func (b bypass) has(u *url.URL) bool {
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))

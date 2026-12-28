@@ -130,6 +130,9 @@ func (r *Route) Remember(p Proxy) error {
 	return r.Secrets.Set(passwordKey, b)
 }
 
+// Clear removes the password kept in s, as all of Keepin's data goes.
+func Clear(s Secrets) error { return s.Delete(passwordKey) }
+
 // Forget drops what was learned on the network the device left.
 func (r *Route) Forget() {
 	if d := r.now.Load().dns; d != nil {

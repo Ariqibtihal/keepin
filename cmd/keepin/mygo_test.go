@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"keepin.my.id/desktop/internal/i18n"
 )
 
 // The packages for Linux (cmd/keepin/mygo.json) are of the same release as
@@ -47,5 +49,33 @@ func TestLinuxPackagesFollowTheRelease(t *testing.T) {
 		if _, err := os.Stat(filepath.FromSlash(f)); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// The menus of Linux say what Keepin does in each of its languages, from the
+// catalogs that MyGo packages.
+func TestLinuxMenuSpeaksEveryLanguage(t *testing.T) {
+	seen := map[string]bool{}
+	for _, l := range i18n.Languages() {
+		b, err := os.ReadFile(filepath.Join("locales", string(l.Lang)+".json"))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		var c map[string]string
+		if err := json.Unmarshal(b, &c); err != nil {
+			t.Errorf("%s: %v", l.Lang, err)
+		}
+		if says := c["mygo.appDescription"]; says == "" || seen[says] {
+			t.Errorf("%s says %q", l.Lang, says)
+		} else {
+			seen[says] = true
+		}
+	}
+	var app struct {
+		Linux struct{ Comment string }
+	}
+	if b, err := os.ReadFile("mygo.json"); err != nil || json.Unmarshal(b, &app) != nil || !seen[app.Linux.Comment] {
+		t.Errorf("the entry itself says %q, %v", app.Linux.Comment, err)
 	}
 }

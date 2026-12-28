@@ -120,7 +120,10 @@ xvfb-run -a dbus-run-session -- go test ./...
 The MyGo CLI writes the packages. Run it on Linux, which WSL is too: files on
 Windows have no mark that they may be executed, and packages made there install
 a program that does not start. `cmd/keepin/mygo.json` says what is in them; its
-`version` is the one in the root's `mygo.json`, which a test holds together:
+`version` is the one in the root's `mygo.json`, which a test holds together. The
+menus' text about Keepin is in `cmd/keepin/locales`, one file for each language.
+They are for the packages alone: the app does not import that folder, which the
+command warns of.
 
 ```sh
 go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13 build -platform linux/amd64,linux/arm64 cmd/keepin

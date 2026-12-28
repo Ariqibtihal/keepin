@@ -7,6 +7,7 @@
   "license": "MIT OR GPL-3.0-only",
   "icon": "../../resources/icon.png",
   "out": "../../dist/linux",
+  "i18n": { "dir": "locales", "source": "en" },
   "resources": ["../../LICENSE-MIT", "../../LICENSE-GPL", "../../THIRD_PARTY_NOTICES.md"],
   "linux": {
     "maintainer": "Keepin Desktop contributors",

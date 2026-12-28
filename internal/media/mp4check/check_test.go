@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Eyevinn/mp4ff/mp4"
+
 	"keepin.my.id/desktop/internal/media/mp4check"
 	"keepin.my.id/desktop/internal/media/mp4mux"
 	"keepin.my.id/desktop/internal/media/mp4test"
@@ -133,4 +135,26 @@ func indexOf(b []byte, s string) int {
 		}
 	}
 	return -1
+}
+
+// A part whose picture comes late, or whose media ends before the edit list
+// says, plays with a gap: neither passes, though the lengths match.
+func TestPartIsHeldToItsEdges(t *testing.T) {
+	for name, edits := range map[string][]mp4.ElstEntry{
+		"late":  {{SegmentDuration: 700, MediaTime: -1, MediaRateInteger: 1}, {SegmentDuration: 3300, MediaTime: 0, MediaRateInteger: 1}},
+		"short": {{SegmentDuration: 4000, MediaTime: 60000, MediaRateInteger: 1}},
+	} {
+		path := filepath.Join(t.TempDir(), "p.mp4")
+		if err := mp4test.WriteProgressive(path, false, mp4test.Track{Video: true, Timescale: 90000, Samples: 120, Dur: 3000, GOP: 30, SampleSize: 100, Edits: edits}); err != nil {
+			t.Fatal(err)
+		}
+		want := mp4check.Expect{Video: true, VideoDuration: 4 * time.Second}
+		if _, err := mp4check.File(path, want); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want.Part = true
+		if _, err := mp4check.File(path, want); !errors.Is(err, mp4check.ErrInvalid) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
 }

@@ -30,6 +30,10 @@ type Expect struct {
 	// Tolerance defaults to 0.5 s, or one frame for clips under 2 s
 	// (PRD 6.3 item 4).
 	Tolerance time.Duration
+	// Part tells that the file is a part cut out of a media: its picture
+	// must be there from the first moment, though the key frame is earlier,
+	// and each track's media must reach the end its edit list tells.
+	Part bool
 }
 
 // Track is what the check read of one track.
@@ -51,6 +55,9 @@ type Track struct {
 	// the media edit's start. Video and audio starts that match mean the
 	// tracks begin together.
 	Start time.Duration
+	// End is when the track's last frame ends there, past Duration when the
+	// edit list stops before it.
+	End time.Duration
 }
 
 // Report is the check's reading of a file.
@@ -269,8 +276,9 @@ func checkTrak(trak *mp4.TrakBox, movieTS uint32, mdatStart, mdatEnd int64) (Tra
 		return t, 0, invalid("track %d mdhd duration %d, samples sum to %d", t.ID, mdhd.Duration, sum)
 	}
 	t.MediaDuration = dur(sum, mdhd.Timescale)
-	// The earliest composition time, which the first presented frame has.
-	var firstPT int64
+	// The earliest composition time, which the first presented frame has,
+	// and the end of the last one.
+	firstPT, lastPT := int64(0), int64(sum)
 	if stbl.Ctts != nil {
 		ctos, err := stbl.Ctts.CompositionTimeOffsets(n)
 		if err != nil {
@@ -280,6 +288,7 @@ func checkTrak(trak *mp4.TrakBox, movieTS uint32, mdatStart, mdatEnd int64) (Tra
 		firstPT = math.MaxInt64
 		for i, c := range ctos {
 			firstPT = min(firstPT, dts+int64(c))
+			lastPT = max(lastPT, dts+int64(c)+int64(durs[i]))
 			dts += int64(durs[i])
 		}
 	}
@@ -338,6 +347,7 @@ func checkTrak(trak *mp4.TrakBox, movieTS uint32, mdatStart, mdatEnd int64) (Tra
 	}
 	t.Duration = dur(tkhdDur, movieTS)
 	t.Start = start
+	t.End = start + time.Duration(float64(lastPT-firstPT)/float64(mdhd.Timescale)*float64(time.Second))
 	// One sync sample over a long video is the sign of lost sync flags,
 	// which players such as WhatsApp's cannot seek. A single key frame is
 	// valid in a short clip (x264's default GOP is 250 frames, 10 s at
@@ -430,6 +440,17 @@ func expect(rep *Report, want Expect) error {
 		}
 		if want.AudioDuration == 0 {
 			want.AudioDuration = want.VideoDuration
+		}
+	}
+	if want.Part {
+		for _, t := range rep.Tracks {
+			tol := tolerance(t.Duration)
+			if t.Handler == "vide" && t.Start > tol {
+				return invalid("the picture begins %v into the part", t.Start.Round(time.Millisecond))
+			}
+			if t.End < t.Duration-tol {
+				return invalid("track %d ends at %v of a part of %v", t.ID, t.End.Round(time.Millisecond), t.Duration.Round(time.Millisecond))
+			}
 		}
 	}
 	var longest time.Duration

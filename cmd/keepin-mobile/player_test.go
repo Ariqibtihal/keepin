@@ -146,6 +146,13 @@ func TestPlayerFromTheHistory(t *testing.T) {
 	if left, _ := tt.Find("Jeda"); !ok || bar.X+bar.W > 800-30 || bar.Y+bar.H > 360-20 || left.X < 40 {
 		t.Fatalf("on its side: %+v and %+v", left, bar)
 	}
+	// Nothing around the slider moves here: it keeps a finger that sets off
+	// upwards, and one that drifts.
+	r, _ = tt.Find("Posisi pemutaran")
+	swipe(tt, ui.Point{X: r.X + r.W*0.25, Y: r.Y + r.H/2}, ui.Point{X: 4, Y: -8}, ui.Point{X: 30, Y: -20}, ui.Point{X: 10, Y: -14}, ui.Point{X: r.W * 0.5, Y: -18})
+	if n := len(p.seeks); p.seeks[n-1] != 9*time.Second {
+		t.Errorf("a finger that drifts on the slider: seeks %v", p.seeks)
+	}
 	tt.Advance(4 * time.Second)
 	if _, ok := tt.Find("Jeda"); ok {
 		t.Fatal("the bar stays over the video")

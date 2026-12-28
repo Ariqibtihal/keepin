@@ -408,7 +408,7 @@ func TestDownload(t *testing.T) {
 	until(t, tt, "file", func() bool { return tt.HasText("Terakhir diunduh") && !tt.HasText("Sedang berjalan") })
 	until(t, tt, "service end", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.idles == 1 && len(p.finished) == 1 })
 	click(t, tt, "Riwayat")
-	act(t, tt, "Video uji", "Simpan ke galeri")
+	act(t, tt, "Video uji", "Simpan ke Musik")
 	until(t, tt, "gallery", func() bool { return tt.HasText("Tersimpan di Music/Keepin.") })
 	act(t, tt, "Video uji", "Putar")
 	until(t, tt, "no player", func() bool { return tt.HasText("Tidak ada aplikasi") })
@@ -1264,13 +1264,13 @@ func TestNoGalleryBeforeAndroid10(t *testing.T) {
 	a.set(func(p *settings.Settings) { p.Gallery = true })
 	a.page.Set(pageSettings)
 	tt.Frame()
-	const toggle = "Simpan otomatis ke galeri"
-	if !tt.HasText(toggle) || placeText(a.places()) != "Keepin dan galeri" {
+	const toggle = "Simpan otomatis ke galeri atau Musik"
+	if !tt.HasText(toggle) || placeText(a.places(), false) != "Keepin dan galeri" || placeText(a.places(), true) != "Keepin dan Musik" {
 		t.Fatal("not offered while the phone has not answered")
 	}
 	a.askGallery()
 	until(t, tt, "no gallery", func() bool { return !tt.HasText(toggle) })
-	if got := placeText(a.places()); got != "Keepin" {
+	if got := placeText(a.places(), true); got != "Keepin" {
 		t.Errorf("saved in %q", got)
 	}
 }

@@ -47,6 +47,7 @@ func lines(rows []row, query, platform string, now time.Time) []line {
 
 func (a *app) historyPage() {
 	files := ui.NewSignal(false) // Keepin's files, in place of the history
+	typing := ui.NewSignal(false)
 	query, platform := ui.NewSignal(""), ui.NewSignal("")
 	rows := func() []row {
 		if files.Get() {
@@ -68,22 +69,29 @@ func (a *app) historyPage() {
 			return tr("Riwayat", "History")
 		}, files.Get, files.Set)
 		ui.Show(func() bool { return len(rows()) > 0 }, func() {
-			search(query)
+			search(query, typing)
 			a.filters(rows, platform)
 		})
 		ui.Show(files.Get, func() {
-			ui.Text(tr("File di sini ikut terhapus jika Keepin dicopot. Simpan ke galeri untuk menyimpannya di luar Keepin.",
-				"These files go when Keepin is uninstalled. Save them to the gallery to keep them outside Keepin.")).Style(mutedText())
+			ui.Text(tr("File di sini ikut terhapus jika Keepin dicopot. Simpan ke galeri atau Musik untuk menyimpannya di luar Keepin.",
+				"These files go when Keepin is uninstalled. Save them to the gallery or Music to keep them outside Keepin.")).Style(mutedText())
 		})
 		shown := func() []line { return lines(rows(), query.Get(), platform.Get(), a.today()) }
 		ui.Show(func() bool { return len(shown()) > 0 }, func() {
-			ui.List(shown, line.key, func(l line, _ ui.ListRow) {
-				if l.day != "" {
-					ui.Text(l.day).Style(font(sizeMeta), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Padding(12, 0, 4, 0)).Role(ui.RoleHeading).Level(2)
-					return
+			across := func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
+					typing.Set(false) // or the search field would show its menu as the finger lifts
 				}
-				a.fileRow(l.row, false)
-			}).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(16)).Label(tr("Unduhan", "Downloads"))
+			}
+			followThumb().OnPointer(across).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0)).Children(func() {
+				ui.List(shown, line.key, func(l line, _ ui.ListRow) {
+					if l.day != "" {
+						ui.Text(l.day).Style(font(sizeMeta), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Padding(12, 0, 4, 0)).Role(ui.RoleHeading).Level(2)
+						return
+					}
+					a.fileRow(l.row, false)
+				}).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(16)).Label(tr("Unduhan", "Downloads"))
+			})
 		}, func() {
 			ui.Dynamic(func() {
 				switch {
@@ -102,11 +110,11 @@ func (a *app) historyPage() {
 	})
 }
 
-func search(query *ui.Signal[string]) {
+func search(query *ui.Signal[string], typing *ui.Signal[bool]) {
 	ui.Row().Style(s.Width(s.Fill), s.MinHeight(touch), s.Radius(24), s.Background(s.Palette.SurfaceHover), s.Align(s.Center), s.Padding(0, 0, 0, 14), s.Gap(8)).Children(func() {
 		glyph(kui.IconSearch, 18).Style(s.TextColor(s.Palette.TextMuted))
 		ui.TextInputBase(query).Search().ReturnKey(ui.ReturnSearch).Autocorrect(false).Placeholder(tr("Cari judul atau kreator", "Search titles or creators")).
-			Label(tr("Cari di riwayat", "Search the history")).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(44), font(sizeBody))
+			Label(tr("Cari di riwayat", "Search the history")).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(44), font(sizeBody)).FocusBind(typing, true)
 		ui.Show(func() bool { return query.Get() != "" }, func() {
 			iconButton(kui.IconClose, tr("Bersihkan pencarian", "Clear the search"), func() { query.Set("") })
 		})
@@ -248,11 +256,15 @@ func (a *app) actions(r row) {
 			if a.player.open != nil {
 				a.sheet.action(iconVideo, i18n.T(lang(), "preview.play.other"), "", false, func() { a.play(r) })
 			}
-			a.sheet.action(iconGallery, tr("Simpan ke galeri", "Save to the gallery"), "", false, func() { a.toGallery(r) })
+			if r.audio() {
+				a.sheet.action(iconMusic, tr("Simpan ke Musik", "Save to Music"), "", false, func() { a.toGallery(r) })
+			} else {
+				a.sheet.action(iconGallery, tr("Simpan ke galeri", "Save to the gallery"), "", false, func() { a.toGallery(r) })
+			}
 			a.sheet.action(iconShare, tr("Bagikan", "Share"), "", false, func() { a.shareFile(r) })
 			a.sheet.action(iconCopy, tr("Simpan salinan", "Save a copy"), "", false, func() { a.away(func() string { return a.saveCopy(r) }) })
 		} else {
-			ui.Text(tr("File ini sudah tidak ada di Keepin. Salinan di galeri atau folder lain tidak terpengaruh.", "This file is no longer in Keepin. Copies in the gallery or other folders are not affected.")).
+			ui.Text(tr("File ini sudah tidak ada di Keepin. Salinan di galeri, Musik, atau folder lain tidak terpengaruh.", "This file is no longer in Keepin. Copies in the gallery, Music or other folders are not affected.")).
 				Style(mutedText(), s.Padding(0, 10, 6, 10))
 		}
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border), s.MarginY(4))
@@ -270,8 +282,11 @@ func (a *app) actions(r row) {
 		}
 		if r.Name != "" {
 			a.sheet.action(iconTrash, tr("Hapus file", "Delete the file"), tr("Menghapus media dari Keepin", "Deletes the media from Keepin"), true, func() {
-				a.sheet.ask(tr("Hapus file ini?", "Delete this file?"),
-					tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di galeri tetap ada.", "The file is deleted from Keepin for good. Copies in the gallery stay."),
+				stays := tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di galeri tetap ada.", "The file is deleted from Keepin for good. Copies in the gallery stay.")
+				if r.audio() {
+					stays = tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di Musik tetap ada.", "The file is deleted from Keepin for good. Copies in Music stay.")
+				}
+				a.sheet.ask(tr("Hapus file ini?", "Delete this file?"), stays,
 					tr("Ya, hapus", "Yes, delete"), func() { a.deleteFile(r) })
 			})
 		}

@@ -155,8 +155,20 @@ the preview is built with, installed under the SDK's `ndk` folder).
 ```powershell
 go install github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13
 mygo doctor
-mygo build -platform android/arm64   # phones: dist\android\keepin-<version>.apk
-mygo build -platform android/amd64   # x86_64 emulators, same file name
+go run ./cmd/keepin-mobile/patched mygo build -platform android/arm64   # phones: dist\android\keepin-<version>.apk
+go run ./cmd/keepin-mobile/patched mygo build -platform android/amd64   # x86_64 emulators, same file name
+```
+
+`patched` runs a command with a copy of MyGo, in the ignored `.keepin-mygo`,
+that has Keepin's changes in it (`cmd/keepin-mobile/patched/changes.go`): on
+Android, pages no longer stick at their ends. `go.mod` keeps to MyGo's own
+release, and an Android build without the changes does not compile
+(`ui.KeepinPatched`). After moving to another MyGo, `patched` stops when a
+change no longer fits; drop the ones MyGo has made itself. The test of the
+changes runs the same way, and is skipped otherwise:
+
+```powershell
+go run ./cmd/keepin-mobile/patched go test -count=1 ./cmd/keepin-mobile
 ```
 
 Without `android.keystore` in `mygo.json` the APK is signed with this

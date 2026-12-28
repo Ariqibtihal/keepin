@@ -10,7 +10,21 @@ notes the app shows for each version live in
 [`internal/releasenotes/notes.json`](internal/releasenotes/notes.json); a test
 keeps every version there listed here.
 
-## [Unreleased]
+## [0.5.6] - 2026-12-29
+
+### Changed
+
+- Android: audio is said to be saved to Music, where the phone keeps it, and no
+  longer to the gallery.
+
+### Fixed
+
+- Android: a page, a list or a sheet no longer stays put under a finger that
+  sets off a little sideways, as a thumb does in its arc.
+- Android: a page, a list or a sheet flung against its end follows the next
+  swipe back at once; quick swipes no longer leave it stuck there.
+- Android: *Settings → Components* names all that yt-dlp is used for: also as a
+  fallback for YouTube and TikTok.
 
 ## [0.5.5] - 2026-12-27
 
@@ -352,7 +366,8 @@ First public beta for Windows 10 and 11 (x64).
 - This build does not check for updates.
 - See the release's `KNOWN-ISSUES.md` for the full list.
 
-[Unreleased]: https://github.com/fraxzu/keepin/compare/v0.5.5...HEAD
+[Unreleased]: https://github.com/fraxzu/keepin/compare/v0.5.6...HEAD
+[0.5.6]: https://github.com/fraxzu/keepin/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/fraxzu/keepin/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/fraxzu/keepin/compare/v0.5.2...v0.5.4
 [0.5.2]: https://github.com/fraxzu/keepin/compare/v0.5.1...v0.5.2

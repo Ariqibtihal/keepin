@@ -31,9 +31,14 @@ func (a *app) places() settings.Settings {
 	return p
 }
 
-// placeText names where finished files go.
-func placeText(p settings.Settings) string {
+// placeText names where finished files go: the phone keeps audio under Music,
+// where galleries do not look.
+func placeText(p settings.Settings, audio bool) string {
 	switch folder := p.CopyToName; {
+	case audio && p.Gallery && p.CopyTo != "":
+		return trf("Keepin, Musik, dan folder %s", "Keepin, Music and the folder %s", folder)
+	case audio && p.Gallery:
+		return tr("Keepin dan Musik", "Keepin and Music")
 	case p.Gallery && p.CopyTo != "":
 		return trf("Keepin, galeri, dan folder %s", "Keepin, the gallery and the folder %s", folder)
 	case p.Gallery:
@@ -88,10 +93,16 @@ func press(name string, note func() string, danger bool, do func()) ui.Element {
 	})
 }
 
-func fact(name string, value func() string) {
-	ui.Row().Style(s.Width(s.Fill), s.MinHeight(48), s.Padding(10, 0), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		ui.Text(name).Style(font(sizeBody), s.FontWeight(s.Medium), s.Grow(1))
-		ui.Text(value).Style(mutedText())
+// fact is a line that tells something, with a note under it, "" for none.
+func fact(name string, value func() string, note string) {
+	ui.Column().Style(s.Width(s.Fill), s.MinHeight(48), s.Padding(10, 0), s.Gap(2), s.Justify(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
+			ui.Text(name).Style(font(sizeBody), s.FontWeight(s.Medium), s.LineHeight(1.3), s.Grow(1))
+			ui.Text(value).Style(mutedText())
+		})
+		if note != "" {
+			ui.Text(note).Style(mutedText())
+		}
 	})
 }
 
@@ -148,7 +159,7 @@ func (a *app) downloadSettings() {
 		rule()
 		// Before Android 10 a folder is picked instead, above.
 		ui.Show(func() bool { return !a.noGallery.Get() }, func() {
-			a.toggle(tr("Simpan otomatis ke galeri", "Save to the gallery automatically"), func() string {
+			a.toggle(tr("Simpan otomatis ke galeri atau Musik", "Save to the gallery or Music automatically"), func() string {
 				if a.prefs.Get().Gallery {
 					return tr("Setiap unduhan juga disalin ke Movies/Keepin atau Music/Keepin", "Every download is also copied to Movies/Keepin or Music/Keepin")
 				}
@@ -383,9 +394,9 @@ func (a *app) privacySettings(shown func() bool) {
 		a.toggle(tr("Simpan riwayat", "Keep a history"), fixed(tr("Hanya di HP ini", "On this phone only")),
 			func(p settings.Settings) bool { return p.KeepHistory() }, func(p *settings.Settings, on bool) { p.History = &on })
 		rule()
-		press(tr("Hapus semua riwayat", "Clear all history"), func() string {
+		disabled(press(tr("Hapus semua riwayat", "Clear all history"), func() string {
 			return trf("%d catatan. File tidak ikut dihapus.", "%d entries. No file is deleted.", len(a.listed.Get()))
-		}, false, a.askClear).Disabled(func() bool { return len(a.listed.Get()) == 0 })
+		}, false, a.askClear), func() bool { return len(a.listed.Get()) == 0 })
 		rule()
 		press(tr("Penyimpanan terpakai", "Storage used"), usage.Get, false, func() { a.page.Set(pageHistory) })
 		rule()
@@ -498,10 +509,10 @@ func (a *app) partSettings(shown func() bool) {
 		}()
 	})
 	group(tr("Komponen", "Components"), func() {
-		fact(tr("Mesin Keepin", "Keepin engine"), fixed(a.appVersion()+" · "+strings.Replace(runtime.Version(), "go", "Go ", 1)))
+		fact(tr("Mesin Keepin", "Keepin engine"), fixed(a.appVersion()+" · "+strings.Replace(runtime.Version(), "go", "Go ", 1)), "")
 		rule()
-		fact("yt-dlp", ytdlp.Get)
-		ui.Text(tr("Dipakai untuk Instagram dan X. Versinya ikut diperbarui bersama aplikasi.", "Used for Instagram and X. It is updated together with the app.")).Style(mutedText(), s.PaddingBottom(12))
+		fact("yt-dlp", ytdlp.Get, tr("Dipakai untuk Instagram dan X, dan sebagai cadangan untuk YouTube dan TikTok. Versinya ikut diperbarui bersama aplikasi.",
+			"Used for Instagram and X, and as a fallback for YouTube and TikTok. It is updated together with the app."))
 	})
 }
 

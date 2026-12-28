@@ -223,6 +223,9 @@ func playerBar(p Playback, w PlayerWords, touch, whole bool, toggle, stir, full 
 				p.Seek(time.Duration(at.Peek() * float64(time.Second)))
 				stir()
 			})
+		if touch && !whole {
+			line.DragAxis(s.Horizontal) // the phone's sheet around it follows a finger as well
+		}
 		line.Draw(func(pt *ui.Painter, r ui.Rect) {
 			const knob, thick = 14, 4
 			f := float32(min(max(at.Peek()/ui.Untrack(length), 0), 1))

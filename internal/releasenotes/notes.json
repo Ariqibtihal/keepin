@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.5.6",
+    "date": "2026-12-29",
+    "notes": {
+      "en": [
+        "On Android, pages and lists no longer get stuck at the top or the bottom when you swipe quickly.",
+        "On Android, scrolling follows your thumb also when it sets off a little sideways.",
+        "On Android, audio is now said to be saved to Music, where your phone keeps it, and no longer to the gallery."
+      ],
+      "id": [
+        "Di Android, halaman dan daftar tidak lagi macet di ujung atas atau bawah saat digulir cepat.",
+        "Di Android, guliran kini mengikuti jempol, juga saat jempol mulai agak menyamping.",
+        "Di Android, audio kini disebut disimpan ke Musik, tempat HP menyimpannya, bukan lagi ke galeri."
+      ]
+    }
+  },
+  {
     "version": "0.5.5",
     "date": "2026-12-27",
     "notes": {

@@ -69,7 +69,7 @@ func (a *app) linkField() {
 			}
 			ui.TextInputBase(a.input).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).Autocorrect(false).Capitalize(ui.CapitalizeNone).
 				Placeholder(tr("Tempel tautan di sini", "Paste a link here")).OnSubmit(a.check).Label(tr("Tautan video", "Video link")).
-				Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(44))
+				Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Height(44)).DragAxis(s.Horizontal) // on a phone it is Android's own, above
 		})
 		// Its place is kept, so that the text never moves as it comes.
 		ui.Box().Style(s.Width(touch), s.Height(touch), s.NoShrink(true)).Children(func() {
@@ -91,11 +91,11 @@ func (a *app) searchButtons() {
 		ui.Dynamic(func() {
 			if a.looking.Get() {
 				b := button("primary", nil, tr("Mencari…", "Searching…"), func() {})
-				b.Style(s.Grow(1)).Disabled(true).Busy(true)
+				b.Style(s.Grow(1)).Disabled(true).IgnoreInput(true).Busy(true)
 				return
 			}
-			button("primary", kui.IconSearch, tr("Cari", "Search"), a.check).Style(s.Grow(1)).
-				Disabled(func() bool { return strings.TrimSpace(a.input.Get()) == "" })
+			disabled(button("primary", kui.IconSearch, tr("Cari", "Search"), a.check).Style(s.Grow(1)),
+				func() bool { return strings.TrimSpace(a.input.Get()) == "" })
 		})
 	})
 }
@@ -247,7 +247,9 @@ func (a *app) preview(r *engine.Lookup) {
 		a.formats(r)
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.TextColor(s.Palette.TextMuted)).Children(func() {
 			glyph(kui.IconFolder, 18)
-			ui.Text(func() string { return trf("Disimpan di %s", "Saved in %s", placeText(a.places())) }).
+			ui.Text(func() string {
+				return trf("Disimpan di %s", "Saved in %s", placeText(a.places(), r.Options[a.selected.Get()].Kind == planner.Audio))
+			}).
 				Style(mutedText(), s.Grow(1), s.Shrink(1), s.Basis(0))
 			ui.ButtonBase().Style(s.MinHeight(40), s.PaddingX(10), s.Radius(round), s.TextColor(s.Palette.Text), s.Pressed(s.Background(s.Palette.SurfacePressed))).
 				Label(tr("Ubah lokasi simpan", "Change where files are saved")).OnClick(func() { a.page.Set(pageSettings) }).Children(func() {

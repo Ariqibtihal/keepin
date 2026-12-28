@@ -35,7 +35,7 @@ func (p *photoEngine) Run(ctx context.Context, job engine.Job, progress func(eng
 	tracks := make([]engine.Track, n)
 	tracks[0] = engine.Track{File: "src0.picture", Stored: 700, Total: 700}
 	job.Saved(engine.Checkpoint{OptionID: job.Option.ID, Tracks: tracks})
-	progress(engine.Progress{Stage: engine.StageDownloading, Done: 700, Part: 1, Parts: n})
+	progress(engine.Progress{Stage: engine.StageDownloading, Done: 700, FilesDone: 1, FilesAll: n})
 	p.got <- job
 	select {
 	case <-p.release:
@@ -63,7 +63,7 @@ func TestPostOfPicturesOverARestart(t *testing.T) {
 		t.Errorf("the same choice again: %v", err)
 	}
 	<-eng.got
-	js := waitFor(t, m, "one picture", func(js []Job) bool { return js[0].Part == 1 })
+	js := waitFor(t, m, "one picture", func(js []Job) bool { return js[0].FilesDone == 1 })
 	if f := js[0].Fraction(); f != 0.5 {
 		t.Errorf("share done %v", f)
 	}
@@ -78,7 +78,7 @@ func TestPostOfPicturesOverARestart(t *testing.T) {
 	var saved []Job
 	again.OnDone = func(j Job) { saved = append(saved, j) }
 	again.Restore(st.saved(t))
-	if j := again.Snapshot()[0]; j.State != Paused || j.Part != 1 || j.Parts != 2 || j.OptionID != "photos-1.3" {
+	if j := again.Snapshot()[0]; j.State != Paused || j.FilesDone != 1 || j.FilesAll != 2 || j.OptionID != "photos-1.3" {
 		t.Fatalf("restored %+v", j)
 	}
 	again.ResumeAll()

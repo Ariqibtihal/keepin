@@ -199,7 +199,7 @@ var chinese = map[string]string{
 	"photos.live":      "实况照片 %d",
 	"photos.live.mark": "实况 · %d",
 	"photos.mark":      "%d",
-	"photos.none":      "清除选择",
+	"photos.none":      "全不选",
 	"photos.note":      "每张图片都以可用的最佳画质单独保存。实况照片会连同短片一起保存。",
 	"photos.one":       "图片 %d",
 	"photos.pick":      "至少选择一张图片才能下载。",

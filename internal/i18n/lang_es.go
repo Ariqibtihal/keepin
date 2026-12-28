@@ -199,7 +199,7 @@ var spanish = map[string]string{
 	"photos.live":      "Foto en vivo %d",
 	"photos.live.mark": "Live · %d",
 	"photos.mark":      "%d",
-	"photos.none":      "Quitar selección",
+	"photos.none":      "Ninguna",
 	"photos.note":      "Cada foto se guarda como imagen, con la mejor calidad disponible. Una foto en vivo se guarda con su clip.",
 	"photos.one":       "Foto %d",
 	"photos.pick":      "Elige al menos una foto para activar Descargar.",

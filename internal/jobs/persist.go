@@ -168,7 +168,7 @@ func (m *Manager) Restore(q Saved) {
 			if o := &e.job.Option; o.Width > 0 && o.Height > 0 {
 				o.Class = platform.ClassOf(o.Width, o.Height) // an older Keepin's short side
 			}
-			e.job.Part, e.job.Parts = savedFiles(e.job.Option, e.cp)
+			e.job.FilesDone, e.job.FilesAll = savedFiles(e.job.Option, e.cp)
 		}
 		switch {
 		case r.Resume != nil && r.Resume.Final != "":

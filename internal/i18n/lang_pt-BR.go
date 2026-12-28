@@ -199,7 +199,7 @@ var portuguese = map[string]string{
 	"photos.live":      "Foto ao vivo %d",
 	"photos.live.mark": "Live · %d",
 	"photos.mark":      "%d",
-	"photos.none":      "Limpar seleção",
+	"photos.none":      "Nenhuma",
 	"photos.note":      "Cada foto é salva como imagem, na melhor qualidade disponível. Uma foto ao vivo é salva com seu clipe.",
 	"photos.one":       "Foto %d",
 	"photos.pick":      "Escolha pelo menos uma foto para ativar Baixar.",

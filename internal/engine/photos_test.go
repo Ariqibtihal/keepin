@@ -142,7 +142,7 @@ func TestPostOfPicturesIsSaved(t *testing.T) {
 	if r, err := mp4check.File(res.Paths[2], mp4check.Expect{Video: true, Audio: true}); err != nil || !r.FastStart {
 		t.Errorf("clip: %v", err)
 	}
-	if last.Part != 5 || last.Parts != 5 || last.Total != 0 || last.Done != res.Downloaded {
+	if last.FilesDone != 5 || last.FilesAll != 5 || last.Total != 0 || last.Done != res.Downloaded {
 		t.Errorf("last progress %+v of %d", last, res.Downloaded)
 	}
 	if !slices.Equal(stages, []Stage{StageDownloading, StageVerifying, StageFinalizing}) {
@@ -267,7 +267,7 @@ func TestStoppedPostGoesOn(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.requests(); !slices.Equal(got, []string{"4.jpeg"}) || first.Part != 4 {
+	if got := a.requests(); !slices.Equal(got, []string{"4.jpeg"}) || first.FilesDone != 4 {
 		t.Errorf("asked %v, first progress %+v", got, first)
 	}
 	if got := names(t, dir); !slices.Equal(got, albumFiles) {

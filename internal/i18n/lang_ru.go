@@ -199,7 +199,7 @@ var russian = map[string]string{
 	"photos.live":      "Живое фото %d",
 	"photos.live.mark": "Live · %d",
 	"photos.mark":      "%d",
-	"photos.none":      "Снять выбор",
+	"photos.none":      "Снять все",
 	"photos.note":      "Каждое фото сохраняется как изображение в лучшем доступном качестве. Живое фото сохраняется вместе с клипом.",
 	"photos.one":       "Фото %d",
 	"photos.pick":      "Выберите хотя бы одно фото, чтобы включить кнопку «Скачать».",

@@ -274,7 +274,7 @@ func (m *Model) shownOf(key string) (shown, bool) {
 			if j.State == jobs.Done && j.Size > 0 {
 				parts = append(parts, i18n.Size(l, j.Size))
 			}
-			return shown{title: jobName(j), line: joined(parts), paths: filesOf(j), audio: audioFile(j), job: j.ID}, true
+			return shown{title: jobName(j), line: joined(parts), paths: j.Files(), audio: audioFile(j), job: j.ID}, true
 		}
 	}
 	for _, e := range m.hist.Get() {
@@ -330,6 +330,7 @@ func previewDialog(m *Model) {
 			Label(m.tf("preview.of", func() []any { return []any{get().title} }))
 		// Taken away, by any way out, the player stops.
 		ui.OnCleanup(m.stopPlayback)
+		ui.OnCleanup(func() { m.showStill("") }) // a large picture takes memory
 		playable := func() bool { return saved() && m.d.Playback != nil && !photo() }
 		ui.ZStack().Style(s.Width(s.Fill), s.Height(320), s.Radius(imageRadius), s.Background(neutralBg()), s.Overflow(s.Clip)).
 			Children(func() {

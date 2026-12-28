@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"slices"
 	"sync"
 	"testing"
@@ -102,7 +103,7 @@ func TestPostOfPicturesIsChosenByPicture(t *testing.T) {
 			t.Errorf("queued %q", added)
 		}
 		// Nothing chosen: Download is off, and says why.
-		if err := h.reach("Kosongkan pilihan"); err != nil {
+		if err := h.reach("Kosongkan"); err != nil {
 			t.Fatal(err)
 		}
 		h.until("why it is off", func() bool { return h.tt.HasText("Pilih minimal satu foto untuk mengaktifkan Unduh.") })
@@ -129,8 +130,8 @@ func photoJob(id int, st jobs.State) jobs.Job {
 // The size of a post is seldom known: the queue counts its files.
 func TestQueueCountsThePicturesOfAPost(t *testing.T) {
 	run, off := photoJob(1, jobs.Downloading), photoJob(2, jobs.Paused)
-	run.Key, run.Part, run.Parts, run.Done = "p1", 1, 3, 900_000
-	off.Key, off.Title, off.Part, off.Parts = "p2", "Dijeda", 2, 3
+	run.Key, run.FilesDone, run.FilesAll, run.Done = "p1", 1, 3, 900_000
+	off.Key, off.Title, off.FilesDone, off.FilesAll = "p2", "Dijeda", 2, 3
 	h := newP4Harness(t, p4Opts{jobs: []jobs.Job{run, off}, pics: &fakePictures{data: map[string][]byte{}}})
 	h.tt.Key(ui.Cmd, ui.KeyJ)
 	h.until("the count", func() bool {
@@ -193,6 +194,23 @@ func TestPreviewGoesThroughThePicturesOfAPost(t *testing.T) {
 	h.tt.Click("Tutup")
 	if !slices.Equal(played, paths[2:]) || !slices.Equal(shown, paths[2:]) {
 		t.Errorf("played %q, revealed %q", played, shown)
+	}
+}
+
+// A picture of the queue that was deleted is not called whole.
+func TestDeletedPictureIsNotCalledWhole(t *testing.T) {
+	j := photoJob(1, jobs.Done)
+	j.Key, j.Path, j.Size = "p1", `C:\x\Pasar (1).jpg`, 900
+	j.Paths = []string{j.Path, `C:\x\Pasar (2).jpg`}
+	h := newP4Harness(t, p4Opts{jobs: []jobs.Job{j}, pics: &fakePictures{data: map[string][]byte{}}, edit: func(d *Deps) {
+		d.ReadPicture = func(string) ([]byte, error) { return nil, &fs.PathError{Op: "stat", Err: fs.ErrNotExist} }
+	}})
+	h.tt.Key(ui.Cmd, ui.KeyJ)
+	h.until("queue", func() bool { return h.has("Pratinjau Pagi di pasar") })
+	h.tt.Click("Pratinjau Pagi di pasar")
+	h.until("that it is gone", func() bool { return h.tt.HasText("Berkas tidak ditemukan") })
+	if h.app.m.stillErr.Peek() {
+		t.Error("a deleted picture is called whole")
 	}
 }
 

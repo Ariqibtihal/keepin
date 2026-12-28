@@ -2,6 +2,9 @@ package ui
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"maps"
 	"slices"
 	"time"
 
@@ -41,6 +44,8 @@ const (
 type PhotoLooker interface {
 	Photo(ctx context.Context, m *platform.Media, number int, accept func([]byte) error) ([]byte, error)
 }
+
+var _ PhotoLooker = (*engine.Engine)(nil)
 
 // Photos are the pictures of a found post, each to save or to leave out.
 // Its methods run on the window's thread.
@@ -98,6 +103,9 @@ func (p *Photos) choose() {
 // Many reports a post with something to choose.
 func (p *Photos) Many() bool { return len(p.on) > 1 }
 
+// ID is the option of every picture, which is chosen at first.
+func (p *Photos) ID() string { return p.all.ID }
+
 // Chosen says how many of the pictures are chosen.
 func (p *Photos) Chosen() string {
 	n := 0
@@ -121,10 +129,12 @@ func (p *Photos) ChooseAll(on bool) {
 func (p *Photos) Close() {
 	if p.stop != nil {
 		p.stop()
+		p.stop = nil
 	}
 }
 
-// start loads the pictures once, in their order.
+// start loads the pictures once, in their order, those there already left
+// out.
 func (p *Photos) start() {
 	if p.load == nil || p.stop != nil {
 		return
@@ -132,8 +142,9 @@ func (p *Photos) start() {
 	ctx, stop := context.WithCancel(context.Background())
 	p.stop = stop
 	turn := make(chan struct{}, previewsAtOnce)
+	want := slices.DeleteFunc(p.all.Photos(), func(n int) bool { return p.pics[n].Peek() != nil })
 	go func() {
-		for _, n := range p.all.Photos() {
+		for _, n := range want {
 			select {
 			case turn <- struct{}{}:
 			case <-ctx.Done():
@@ -244,7 +255,7 @@ func (m *Model) setPhotos(lk *engine.Lookup) {
 	p := PostPhotos(lk, m.d.Looker, m.lang.Get, m.ctx.Post, m.pick.Set) // "" turns Download off
 	if p != nil {
 		m.photos.Set(p)
-		m.pick.Set(p.all.ID)
+		m.pick.Set(p.ID())
 	}
 }
 
@@ -278,17 +289,6 @@ func (m *Model) firstThere(paths []string) string {
 	return ""
 }
 
-// filesOf are the files a finished job saved.
-func filesOf(j jobs.Job) []string {
-	if len(j.Paths) > 0 {
-		return j.Paths
-	}
-	if j.Path != "" {
-		return []string{j.Path}
-	}
-	return nil
-}
-
 // still is a saved picture shown large, nil when it cannot be.
 type still struct {
 	path string
@@ -315,6 +315,16 @@ func (m *Model) showStill(path string) {
 				return // another file shows by now
 			}
 			m.still.Set(still{path, bm})
+			if errors.Is(err, fs.ErrNotExist) {
+				// Deleted since it was looked for, or never listed.
+				gone := maps.Clone(m.missing.Peek())
+				if gone == nil {
+					gone = map[string]bool{}
+				}
+				gone[path] = true
+				m.missing.Set(gone)
+				return
+			}
 			m.stillErr.Set(err != nil)
 		})
 	}()

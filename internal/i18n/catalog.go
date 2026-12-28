@@ -372,7 +372,7 @@ var catalog = map[string][2]string{
 	"photos.live":      {"Foto live %d", "Live photo %d"},
 	"photos.live.mark": {"Live · %d", "Live · %d"},
 	"photos.mark":      {"%d", "%d"},
-	"photos.none":      {"Kosongkan pilihan", "Clear selection"},
+	"photos.none":      {"Kosongkan", "Select none"},
 	"photos.note":      {"Setiap foto disimpan sebagai gambar dengan mutu terbaik yang tersedia. Foto live disimpan bersama klipnya.", "Each photo is saved as a picture, in the best quality offered. A live photo is saved with its clip."},
 	"photos.one":       {"Foto %d", "Photo %d"},
 	"photos.pick":      {"Pilih minimal satu foto untuk mengaktifkan Unduh.", "Choose at least one photo to enable Download."},

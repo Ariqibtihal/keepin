@@ -38,7 +38,8 @@ const (
 	NotGiven    Code = "not_given"
 	RateLimited Code = "rate_limited"
 	NoFormat    Code = "no_format"
-	// NoVideo: the post holds pictures only, such as a slideshow.
+	// NoVideo: the post holds nothing Keepin saves, only text or, where a
+	// site's pictures are not read, pictures.
 	NoVideo Code = "no_video"
 	// ServiceDown: the server that finds the media does not work now.
 	ServiceDown      Code = "service_down"

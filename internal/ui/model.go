@@ -1272,8 +1272,8 @@ func (m *Model) jobLine(j jobs.Job) string {
 		} else if j.Done > 0 {
 			parts = append(parts, i18n.F(l, "state.received", i18n.Size(l, j.Done)))
 		}
-		if j.Parts > 1 {
-			parts = append(parts, i18n.F(l, "state.files", j.Part, j.Parts))
+		if j.FilesAll > 1 {
+			parts = append(parts, i18n.F(l, "state.files", j.FilesDone, j.FilesAll))
 		}
 		if j.Speed > 0 {
 			parts = append(parts, i18n.Speed(l, j.Speed))
@@ -1282,10 +1282,10 @@ func (m *Model) jobLine(j jobs.Job) string {
 			parts = append(parts, i18n.F(l, "state.remaining", i18n.Clock(j.ETA)))
 		}
 	}
-	if (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && (j.Done > 0 || j.Part > 0) {
+	if (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && (j.Done > 0 || j.FilesDone > 0) {
 		// The last position, kept (PRD 4.4).
-		if j.Parts > 1 {
-			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.files", j.Part, j.Parts)))
+		if j.FilesAll > 1 {
+			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.files", j.FilesDone, j.FilesAll)))
 		} else if j.Total > 0 {
 			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.of", i18n.Size(l, j.Done), i18n.Size(l, j.Total))))
 		} else {

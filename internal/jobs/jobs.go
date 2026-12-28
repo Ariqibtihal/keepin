@@ -108,9 +108,9 @@ type Job struct {
 	State     State
 	// Done and Total are bytes; Total is 0 while unknown.
 	Done, Total int64
-	// Part of Parts files are saved so far, for a post of pictures while it
-	// is downloaded; Parts is 0 otherwise.
-	Part, Parts int
+	// FilesDone of FilesAll are saved so far, for a post of pictures while it
+	// is downloaded; FilesAll is 0 otherwise.
+	FilesDone, FilesAll int
 	// Converted is the share done of an MP3 conversion while Converting,
 	// from 0 to 1.
 	Converted float64
@@ -155,11 +155,22 @@ type Job struct {
 	RetryAt time.Time
 }
 
+// Files are the paths of what a finished job saved.
+func (j Job) Files() []string {
+	if len(j.Paths) > 0 {
+		return j.Paths
+	}
+	if j.Path != "" {
+		return []string{j.Path}
+	}
+	return nil
+}
+
 // Fraction returns the share done, by files where no total is told, or -1
 // while it is unknown.
 func (j Job) Fraction() float64 {
-	if j.Total <= 0 && j.Parts > 0 {
-		return float64(j.Part) / float64(j.Parts)
+	if j.Total <= 0 && j.FilesAll > 0 {
+		return float64(j.FilesDone) / float64(j.FilesAll)
 	}
 	if j.Total <= 0 {
 		return -1
@@ -633,7 +644,7 @@ func (m *Manager) StartOver(id int) {
 	e.job.Interrupted = false
 	e.job.Err, e.job.ErrDetail, e.job.RetryAfter = "", "", 0
 	e.job.Done, e.job.Total, e.job.Speed, e.job.ETA = 0, 0, 0, -1
-	e.job.Part, e.job.Parts = 0, 0
+	e.job.FilesDone, e.job.FilesAll = 0, 0
 	m.resumeLocked(e)
 	m.mu.Unlock()
 	m.notify(true)
@@ -657,7 +668,7 @@ func (m *Manager) ChangeDir(id int, dir string) {
 	e.job.Interrupted = false
 	e.job.Err, e.job.ErrDetail = "", ""
 	e.job.Done, e.job.Total, e.job.Speed, e.job.ETA = 0, 0, 0, -1
-	e.job.Part, e.job.Parts = 0, 0
+	e.job.FilesDone, e.job.FilesAll = 0, 0
 	m.resumeLocked(e)
 	m.mu.Unlock()
 	m.notify(true)
@@ -1256,7 +1267,7 @@ func (m *Manager) progress(e *entry, gen int, p engine.Progress) {
 			e.still.Reset(m.Still)
 		}
 		e.job.Done, e.job.Total = p.Done, p.Total
-		e.job.Part, e.job.Parts = p.Part, p.Parts
+		e.job.FilesDone, e.job.FilesAll = p.FilesDone, p.FilesAll
 		switch {
 		case e.lastAt.IsZero():
 			e.lastAt, e.lastNow = now, p.Done

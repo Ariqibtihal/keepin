@@ -59,9 +59,9 @@ type Progress struct {
 	Stage Stage
 	Done  int64
 	Total int64
-	// Part of Parts files are complete, for a post of pictures while it is
-	// downloaded: its sizes are rarely told. Parts is 0 otherwise.
-	Part, Parts int
+	// FilesDone of FilesAll are complete, for a post of pictures while it is
+	// downloaded: its sizes are rarely told. FilesAll is 0 otherwise.
+	FilesDone, FilesAll int
 }
 
 // Storage is the OS-specific side of saving a result. The desktop's is
@@ -1472,7 +1472,7 @@ func newReporter(fn func(Progress), every time.Duration) *reporter {
 func (r *reporter) at(s Stage, done, total int64) Progress {
 	p := Progress{Stage: s, Done: done, Total: total}
 	if s == StageDownloading {
-		p.Part, p.Parts = r.part, r.parts
+		p.FilesDone, p.FilesAll = r.part, r.parts
 	}
 	return p
 }

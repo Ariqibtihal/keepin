@@ -40,6 +40,9 @@ In scope:
   a file it cannot prove it made.
 - **How Keepin verifies components.** yt-dlp, FFmpeg and Deno must be
   verified before they run.
+- **The way out.** A proxy's password may stand only in the system's password
+  store, and a proxy or DNS over HTTPS that fails must never be replaced by a
+  direct connection.
 - **Personal data in Keepin's output.** No link, title, path, cookie or
   token may leak into diagnostics, logs or error messages.
 

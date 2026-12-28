@@ -75,6 +75,24 @@ schema is never overwritten. `internal/i18n` holds the interface's strings in ev
 number formats. `internal/link` splits pasted text into lines for bulk
 paste. None of these import MyGo, so Android can reuse them.
 
+**The way out.** `internal/netroute` (core) is the one route of every
+request: the system's proxy, none, or the user's own; IPv4, IPv6 or both;
+the system's DNS or a resolver over HTTPS. `Route.Transport` is an
+`http.RoundTripper` with one inner transport per proxy and per state of the
+settings, so a change applies from the next connection on and no connection
+of an earlier choice is used again. HTTP(S), SOCKS5 and SOCKS4(a) proxies
+are dialed here, without a module of their own; SOCKS5 and SOCKS4a resolve
+names themselves. The loopback is always direct. What fails gives a
+`*netroute.Failure` under `proxy_failed` or `dns_failed` and is never
+replaced by a direct connection or the system's DNS. The host gives it
+`System` (`netproxy` of MyGo on the desktop, the phone plugin on Android)
+and `Secrets` (`mygo.Secrets`), the only place a proxy's password is
+written. yt-dlp gets the same route through its environment, never its
+command line. New code makes no `http.Client` without `Route.Client` or
+`Route.Transport`. It does not reach players of the system (a video watched
+at its address, Android's player), Android's WebView, or Android's own daily
+look for an update, which *Settings → Network* says.
+
 **Hosts and UI.** Programs that wire the core and adapters together and
 present them: `cmd/keepin` (the Windows app, Phase 2) and the Phase 1 test
 CLI now, the Android app in Phase 6. `internal/ui` is the MyGo view: it
@@ -181,7 +199,7 @@ hashes at start off the window's thread, running no process.
 | Need | Now | Planned home | Phase |
 | --- | --- | --- | --- |
 | Storage of results | `engine.Storage`, `hostfs.Local` on the desktop and, in the app's private folder, on Android; `phone.Gallery` copies a result to MediaStore | — | 1 / 6 |
-| HTTP and DNS | `*http.Client` fields on `engine.Engine` and `youtube.Client` | host may pass its own dialer (Android DNS, proxies) | 1 / 6 |
+| HTTP, proxies and DNS | `netroute.Route` (`Engine.Net`), over which every client goes; the host sets its `System` proxy and its `Secrets` | — | 1 / 6 |
 | Atomic JSON state | `settings.Store` with `Replace` from `hostfs` (Phase 2) | same pattern for queue and history | 2 / 4 |
 | External tools (yt-dlp, FFmpeg, Deno) | `tool.Runner`, desktop `hostexec.Runner` (Job Objects); `components.Manager` approves, installs and leases them | Android carries yt-dlp and converts MP3 itself (see below) | 3 |
 | Clipboard, Explorer, folder dialog | MyGo clipboard (`OnPaste`), `hostfs.Reveal`, `mygo.Dialog.Open` in `cmd/keepin` | — | 2 |
@@ -235,4 +253,7 @@ JDK 17 (`mygo.json`, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
   is downloaded before the user chooses. The service holds a wake lock only
   while the queue works. Android 15 ends it after six hours, which pauses
   the downloads.
-- **Network.** Go's own HTTP client, with cgo for the system's DNS.
+- **Network.** Go's own HTTP client, with cgo for the system's DNS. The
+  proxy of the network the phone is on comes from the plugin
+  (`ConnectivityManager.defaultProxy`), asked for again as the network
+  changes and as the user returns to Keepin.

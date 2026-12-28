@@ -14,6 +14,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// passedHere: Windows' variables are in passed.
+var passedHere []string
+
 // systemPath is the PATH a tool gets: Windows' own folders only, so that
 // it finds no other program (another FFmpeg, Deno or Python).
 func systemPath() string {

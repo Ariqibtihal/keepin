@@ -108,6 +108,7 @@ useful to reproduce a problem with a single link:
 dist\keepin-engine.exe info "https://youtu.be/aqz-KE-bpKQ" --thumb preview.jpg
 dist\keepin-engine.exe download "https://youtu.be/aqz-KE-bpKQ" --quality 1080
 dist\keepin-engine.exe download "https://www.youtube.com/shorts/<id>" --quality m4a --out D:\Media
+dist\keepin-engine.exe download "https://www.youtube.com/shorts/<id>" --from 0:10 --to 0:25 --out D:\Media
 dist\keepin-engine.exe check "D:\Media\file.mp4" --video --audio --duration 634.6
 dist\keepin-engine.exe idle --seconds 90      # for memory and CPU measurements
 ```
@@ -283,11 +284,12 @@ internal/platform/{bilibili,douyin,pinterest,rednote,shopee,threads}/ one site e
 internal/watch/           joins YouTube's two playlists for Windows' player (core)
 internal/planner/         quality classes and option choice (core)
 internal/transfer/        ranged HTTP download with checks and retries (core)
-internal/media/mp4mux/    fragmented/progressive inputs → progressive MP4 (core)
+internal/clip/            a part of a media: its times and byte spans (core)
+internal/media/mp4mux/    fragmented/progressive inputs, or a part of them → progressive MP4 (core)
 internal/media/mp4check/  MP4 contract check (core)
 internal/media/mp4probe/  reads a remote MP4's tracks before download (core)
 internal/media/mp3check/  MP3 result check (core)
-internal/media/webm/      WebM/Opus check (core)
+internal/media/webm/      WebM/Opus check and cut (core); webmtest/ makes test files
 internal/media/mp4test/   synthetic MP4 fixtures for tests (core)
 internal/link/            link recognition, validation, bulk paste lines (core)
 internal/fsutil/          safe names, no-overwrite claims, atomic writes (core)

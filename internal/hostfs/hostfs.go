@@ -1,7 +1,8 @@
 // Package hostfs is the desktop side of storage: the Downloads folder,
 // free space, hidden job folders and the atomic move of a verified result
 // into its final name. It is OS-specific (build constraints select
-// hostfs_windows.go or hostfs_other.go) and is not part of the shared core:
+// hostfs_windows.go, hostfs_linux.go or hostfs_other.go) and is not part of
+// the shared core:
 // the engine reaches it only through the engine.Storage interface, so a
 // phone can supply its own storage (Phase 6).
 package hostfs
@@ -49,9 +50,9 @@ func (Local) Publish(src, dir, base, ext string) (string, error) {
 	return final, nil
 }
 
-// webAddress checks that u is an HTTPS address, the only kind OpenURL
-// opens.
-func webAddress(u string) error {
+// WebAddress checks that u is an HTTPS address, the only kind Keepin has the
+// system open.
+func WebAddress(u string) error {
 	p, err := url.Parse(u)
 	if err != nil || p.Scheme != "https" || p.Host == "" || p.User != nil {
 		return fmt.Errorf("hostfs: not an HTTPS address: %q", u)

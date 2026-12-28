@@ -103,7 +103,7 @@ func Play(path string) error {
 // OpenURL opens an HTTPS address in the user's browser, as release notes
 // are; nothing else is opened.
 func OpenURL(u string) error {
-	if err := webAddress(u); err != nil {
+	if err := WebAddress(u); err != nil {
 		return err
 	}
 	return shellOpen(u)

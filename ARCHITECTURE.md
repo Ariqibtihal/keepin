@@ -28,7 +28,8 @@ run time. The comparison that preceded the decision is kept in
 │ Shared core (pure Go, identical on every OS)                  │
 │   engine · platform/youtube · platform/ytdlp · planner        │
 │   transfer · media/mp4mux · media/mp4check · media/mp4probe   │
-│   media/mp3check · media/webm · components · tool             │
+│   media/mp3check · media/webm · media/piccheck                │
+│   components · tool                                           │
 │   link · fsutil · apperr · platform                           │
 │   jobs (queue, queue.json) · history · settings · i18n        │
 │   update (signed manifest, checks) · diag (local logs)        │
@@ -74,6 +75,20 @@ the defaults too, and is read again before a change is saved to it; a newer
 schema is never overwritten. `internal/i18n` holds the interface's strings in every language and
 number formats. `internal/link` splits pasted text into lines for bulk
 paste. None of these import MyGo, so Android can reuse them.
+
+**Posts of pictures.** A reader that finds a post without a video gives its
+pictures as streams of the container `platform.Picture`, numbered by
+`Stream.Photo`; the clip of a live photo has its picture's number. The planner
+makes one option of them (`planner.Photo`, ID `photos`, or `photos-1.3` for
+some), so the queue, its file and a new reading of the post work as for a
+video. `Engine.Run` hands such a job to `photos.go`: three transfers side by
+side, each file checked by its own header, size and end
+(`internal/media/piccheck`) and named by what it is, never by what the server
+calls it. Names are claimed and written down for all files before the first is
+put in place (`Checkpoint.Files`), so a stop in between ends with every file or
+is finished at the next start. A picture is small: one cut off starts over, the
+complete ones stay. The history keeps one entry with the names of its files
+(`Entry.Files`, all in the folder of `Path`).
 
 **Hosts and UI.** Programs that wire the core and adapters together and
 present them: `cmd/keepin` (the Windows app, Phase 2) and the Phase 1 test

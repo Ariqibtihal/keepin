@@ -10,6 +10,23 @@ notes the app shows for each version live in
 [`internal/releasenotes/notes.json`](internal/releasenotes/notes.json); a test
 keeps every version there listed here.
 
+## [Unreleased]
+
+### Added
+
+- Posts of pictures are saved as pictures: Douyin notes, slides and live
+  photos, TikTok slideshows and RedNote posts. A live photo is saved with its
+  short clip. One download takes the whole post, or only the pictures you
+  choose, each in the best quality the site offers and under its real type
+  (JPEG, WebP, PNG, HEIC or AVIF).
+- A saved post is one entry in the queue and the history. Its preview goes from
+  picture to picture. On Android, sharing, copying, deleting and saving to the
+  gallery, under *Pictures/Keepin*, take all of its files.
+
+### Fixed
+
+- A TikTok slideshow or a Douyin note was refused as a post without a video.
+
 ## [0.5.6] - 2026-12-29
 
 ### Changed

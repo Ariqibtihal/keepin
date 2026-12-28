@@ -146,6 +146,19 @@ leaves no file behind.
 TikTok, Instagram, Facebook and X, and YouTube's fallback, go through
 yt-dlp (`internal/platform/ytdlp`). MP3 is converted by FFmpeg.
 
+yt-dlp gives only the sound of a TikTok slideshow. For a TikTok link Keepin has
+it show the pages it reads (`--dump-pages`) and takes the pictures from the
+post's own page (`slideshow.go`). Those pages stay in memory and are never
+logged. On Android tikwm.com names the pictures.
+
+To try a post of pictures from a shell, `info` names its option, and
+`photos-1.3` stands for its first and third picture:
+
+```powershell
+go run ./cmd/keepin-engine info <link>
+go run ./cmd/keepin-engine download <link> --option photos-1.3 --out C:\path\to\a\folder
+```
+
 ## Android app (preview)
 
 `cmd/keepin-mobile` is built by the MyGo CLI at the version `go.mod` names.
@@ -288,6 +301,7 @@ internal/media/mp4check/  MP4 contract check (core)
 internal/media/mp4probe/  reads a remote MP4's tracks before download (core)
 internal/media/mp3check/  MP3 result check (core)
 internal/media/webm/      WebM/Opus check (core)
+internal/media/piccheck/  type, size and wholeness of a picture; pictest/ makes some (core)
 internal/media/mp4test/   synthetic MP4 fixtures for tests (core)
 internal/link/            link recognition, validation, bulk paste lines (core)
 internal/fsutil/          safe names, no-overwrite claims, atomic writes (core)

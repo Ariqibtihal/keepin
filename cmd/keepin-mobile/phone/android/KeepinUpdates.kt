@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.Proxy
 import java.net.URL
 import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
@@ -55,6 +56,7 @@ internal object KeepinUpdates {
         val kept = store(c)
         val edit = kept.edit()
         for (key in listOf("url", "title", "text", "channel")) edit.putString(key, args.getString(key))
+        edit.putBoolean("direct", args.optBoolean("direct"))
         val told = args.optString("told")
         if (told.isNotEmpty()) edit.putString("told", told)
         edit.commit()
@@ -83,7 +85,7 @@ internal object KeepinUpdates {
     fun look(c: Context): String? {
         val url = store(c).text("url")
         if (!url.startsWith("https://") || !allowed(c)) return null
-        val signed = JSONObject(fetch(url)).getJSONObject("signed")
+        val signed = JSONObject(fetch(url, store(c).getBoolean("direct", false))).getJSONObject("signed")
         if (!Instant.parse(signed.getString("expires")).isAfter(Instant.now())) return null
         return signed.getJSONObject("app").getString("version").takeIf { isNews(c, it) }
     }
@@ -100,10 +102,11 @@ internal object KeepinUpdates {
 
     private fun installed(c: Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName.orEmpty()
 
-    private fun fetch(url: String): String {
+    private fun fetch(url: String, direct: Boolean): String {
         val until = SystemClock.elapsedRealtime() + WHOLE
         // It follows no redirect away from HTTPS.
-        val from = URL(url).openConnection() as HttpsURLConnection
+        val address = URL(url)
+        val from = (if (direct) address.openConnection(Proxy.NO_PROXY) else address.openConnection()) as HttpsURLConnection
         try {
             from.connectTimeout = STEP
             from.readTimeout = STEP

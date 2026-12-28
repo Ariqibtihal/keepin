@@ -67,12 +67,12 @@ func (a *app) loadSettings() {
 }
 
 // set changes the settings, saves them and applies them at once.
-func (a *app) set(edit func(*settings.Settings)) {
+func (a *app) set(edit func(*settings.Settings)) error {
 	was := a.prefs.Peek()
 	now, err := a.settings.Update(edit)
 	if err != nil {
 		a.toast(tr("Pengaturan gagal disimpan.", "The settings could not be saved."), "", nil)
-		return
+		return err
 	}
 	a.queue.SetMaxActive(now.MaxActive)
 	if now.Language != was.Language {
@@ -83,6 +83,7 @@ func (a *app) set(edit func(*settings.Settings)) {
 	if now.Language != was.Language || now.Theme != was.Theme || now.Font != was.Font { // the view follows the colors
 		a.dress()
 	}
+	return nil
 }
 
 // tint is the tint that shows: the chosen one, or with the setting on that of

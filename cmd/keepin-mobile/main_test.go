@@ -52,6 +52,14 @@ type fakePhone struct {
 	old        bool // before Android 10
 	updates    []phone.Updates
 	decoders   func() (phone.Decoders, error)
+	proxy      func() (phone.Proxy, error)
+}
+
+func (p *fakePhone) Proxy() (phone.Proxy, error) {
+	if p.proxy == nil {
+		return phone.Proxy{}, nil
+	}
+	return p.proxy()
 }
 
 func (p *fakePhone) Dress(theme string, t phone.Texts) {

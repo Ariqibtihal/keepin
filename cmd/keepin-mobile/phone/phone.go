@@ -148,12 +148,32 @@ func ReadDecoders() (Decoders, error) {
 	return d, err
 }
 
+// Proxy is the HTTP proxy of the network the phone is on, set in Android's
+// Wi-Fi settings or by who manages the phone; Host is "" without one. Bypass
+// lists the hosts reached without it, apart by commas.
+type Proxy struct {
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	Bypass string `json:"bypass"`
+}
+
+// ReadProxy asks Android for it.
+func ReadProxy() (Proxy, error) {
+	var p Proxy
+	ctx, cancel := context.WithTimeout(context.Background(), answer)
+	defer cancel()
+	err := mygo.Native(id).Call(ctx, "proxy", nil, &p)
+	return p, err
+}
+
 // Updates is what Android needs to tell of a new version while Keepin is
 // closed: a daily job reads the version offered at URL and shows a
 // notification. It verifies and downloads nothing.
 type Updates struct {
 	// On has the job run; without, it is canceled.
 	On bool `json:"on"`
+	// Direct has it go around the phone's proxy.
+	Direct bool `json:"direct"`
 	// URL is the manifest's address.
 	URL string `json:"url"`
 	// Title, with %s for the version, and Text are the notification's;

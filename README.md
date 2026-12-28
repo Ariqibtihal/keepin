@@ -101,14 +101,14 @@ These are the Windows app's; [Android](#android) has its own list below.
 
 ## Download
 
-**[Keepin 0.5.5 for Windows and Android](https://github.com/fraxzu/keepin/releases/tag/v0.5.5)**
+**[Keepin 0.5.6 for Windows and Android](https://github.com/fraxzu/keepin/releases/tag/v0.5.6)**
 
 | System | Package | Size | Use it for |
 | --- | --- | ---: | --- |
-| Windows | [`Keepin-0.5.5-portable.zip`](https://github.com/fraxzu/keepin/releases/download/v0.5.5/Keepin-0.5.5-portable.zip) | 9.43 MB | **Recommended.** Extract to a folder of its own and run `Keepin.exe`. |
-| Windows | [`Keepin-Setup-0.5.5.exe`](https://github.com/fraxzu/keepin/releases/download/v0.5.5/Keepin-Setup-0.5.5.exe) | 8.91 MB | Installs for your Windows account without administrator rights, with a Start menu entry. |
-| Android | [`keepin-0.5.5.apk`](https://github.com/fraxzu/keepin/releases/download/v0.5.5/keepin-0.5.5.apk) | 18.7 MB | Phones with Android 8 or later and ARM64. See [Android](#android). |
-| | [`SHA256SUMS`](https://github.com/fraxzu/keepin/releases/download/v0.5.5/SHA256SUMS) | — | Checksums of the packages. |
+| Windows | [`Keepin-0.5.6-portable.zip`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/Keepin-0.5.6-portable.zip) | 9.43 MB | **Recommended.** Extract to a folder of its own and run `Keepin.exe`. |
+| Windows | [`Keepin-Setup-0.5.6.exe`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/Keepin-Setup-0.5.6.exe) | 8.91 MB | Installs for your Windows account without administrator rights, with a Start menu entry. |
+| Android | [`keepin-0.5.6.apk`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/keepin-0.5.6.apk) | 18.7 MB | Phones with Android 8 or later and ARM64. See [Android](#android). |
+| | [`SHA256SUMS`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/SHA256SUMS) | — | Checksums of the packages. |
 
 Both Windows packages contain the same app. [All releases](https://github.com/fraxzu/keepin/releases)
 
@@ -122,14 +122,14 @@ Compare the SHA-256 of the file with `SHA256SUMS`. In PowerShell, in your
 downloads folder:
 
 ```powershell
-Get-FileHash -LiteralPath '.\Keepin-0.5.5-portable.zip' -Algorithm SHA256
+Get-FileHash -LiteralPath '.\Keepin-0.5.6-portable.zip' -Algorithm SHA256
 ```
 
 | File | SHA-256 |
 | --- | --- |
-| `Keepin-0.5.5-portable.zip` | `e33279c85a7bfdbadf526a2681bf6b726d2fd4a4b2b50f04c982b254599d6d6b` |
-| `Keepin-Setup-0.5.5.exe` | `72450ddf1ee0f886dd23276f30ff6b3f571f80a255374e5bef55963efaffd3d5` |
-| `keepin-0.5.5.apk` | `4d1973b817cbf03cb5f56ee5de9ad1570be125c991320486ce28cf40910ff115` |
+| `Keepin-0.5.6-portable.zip` | `96d634b05eb532a011090d632dfbe3385d3fed177d949a2fb8b0ba4f84bcf47d` |
+| `Keepin-Setup-0.5.6.exe` | `0d421c25151ffa08bcd1e9412458c5c8622a1bbeebbe730c35f4adefd92ce17e` |
+| `keepin-0.5.6.apk` | `e7757e44b5bde2bc6607480a42c06d74daa5adc33221245bd1339015b1c1a0e7` |
 
 If the values differ, do not run the file.
 
@@ -147,7 +147,7 @@ unrecognized.
 ## Install
 
 - **Portable (recommended).** Extract the ZIP to a new folder and run `Keepin.exe`.
-- **Installer.** Run `Keepin-Setup-0.5.5.exe`. Keepin is installed
+- **Installer.** Run `Keepin-Setup-0.5.6.exe`. Keepin is installed
   for your account in `%LOCALAPPDATA%\Programs\Keepin` and appears in the
   Start menu.
 - **First start.** *Siapkan Keepin untuk mengunduh* shows yt-dlp's
@@ -225,7 +225,7 @@ to 14 are untested.
 **0.5.0-beta.1 does not check for updates:** install a newer version by hand
 once.
 
-- **Nothing to choose.** A final version such as 0.5.5 is offered the next
+- **Nothing to choose.** A final version such as 0.5.6 is offered the next
   final version. A pre-release such as 0.6.0-beta.1 is offered newer
   pre-releases as well, up to the final version. Up to 0.5.1, *Settings →
   Updates* had a choice of Stable or Beta; it is no longer used.

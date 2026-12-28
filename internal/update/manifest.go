@@ -60,7 +60,7 @@ type Signature struct {
 type Manifest struct {
 	SchemaVersion int `json:"schemaVersion"`
 	// Channel is the release channel as Served names it: "stable" or
-	// "beta" for Windows, "android-stable" or "android-beta" for Android.
+	// "beta" for Windows, with "android-" or "linux-" before it for those.
 	Channel string `json:"channel"`
 	// Version counts manifests up: a lower one than the last taken is a
 	// rollback or a replay, and is refused.

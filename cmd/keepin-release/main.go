@@ -8,6 +8,8 @@
 //	keepin-release sign -key FILE[,FILE…] -app Keepin.exe -version V -url URL -out manifest.json
 //	    writes the signed manifest of a release, from the file's size and
 //	    SHA-256, and checks it the way Keepin will before writing it.
+//	    An APK or a .deb tells its version itself (-channel android-… or
+//	    linux-…).
 //	keepin-release verify -manifest manifest.json -keys B64[,B64…] [-app Keepin.exe]
 //	    checks a manifest (and the file it names) the way Keepin will.
 //	keepin-release keys -keys B64[,B64…] [-threshold N]
@@ -110,11 +112,11 @@ func run(args []string, out io.Writer, now func() time.Time) error {
 	case "sign":
 		var o signOptions
 		keys := fs.String("key", "", "private key files, comma-separated")
-		fs.StringVar(&o.App, "app", "", "the release's Keepin.exe, or its APK")
+		fs.StringVar(&o.App, "app", "", "the release's Keepin.exe, its APK, or its .deb for amd64")
 		fs.StringVar(&o.Version, "version", "", "the release version, as the build stamped it")
 		fs.StringVar(&o.URL, "url", "", "HTTPS address the file is downloaded from")
 		fs.StringVar(&o.Notes, "notes", "", "HTTPS address of the release notes")
-		fs.StringVar(&o.Channel, "channel", "stable", "release channel: stable, beta, android-stable or android-beta")
+		fs.StringVar(&o.Channel, "channel", "stable", "release channel: stable or beta, with android- or linux- before it for those")
 		fs.Int64Var(&o.Serial, "serial", 0, "manifest serial, higher than every earlier one (default: now, in Unix seconds)")
 		fs.DurationVar(&o.Valid, "expires", 90*24*time.Hour, "how long clients believe the manifest")
 		dst := fs.String("out", "", "manifest file to write")
@@ -127,8 +129,11 @@ func run(args []string, out io.Writer, now func() time.Time) error {
 		o.Keys = strings.Split(*keys, ",")
 		o.Now = now()
 		o.Probe = probe
-		if strings.HasPrefix(o.Channel, update.Android+"-") {
+		switch {
+		case strings.HasPrefix(o.Channel, update.Android+"-"):
 			o.Probe = probeAPK
+		case strings.HasPrefix(o.Channel, update.Linux+"-"):
+			o.Probe = probeDeb
 		}
 		raw, m, err := sign(o)
 		if err != nil {

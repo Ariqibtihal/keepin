@@ -132,9 +132,9 @@ func downloadScreen(m *Model, root ui.Element) {
 }
 
 // updateBanner tells of a newer Keepin at the top of the screen: its
-// version and size, how its download goes or why it failed, and what to do
-// (PRD 9.4). It goes once the update is ready to be put in place, or when
-// closed for that version. The link and its result come first: in a low
+// version and size, how its download goes or why it failed, that it is ready
+// to be put in place, and what to do (PRD 9.4). It stays until Keepin runs
+// that version, or is closed for it. The link and its result come first: in a low
 // window the banner gives way to them, and shows only where what is under
 // it still fits.
 func updateBanner(m *Model, screen ui.Element, compact func() bool) {
@@ -151,11 +151,18 @@ func updateBanner(m *Model, screen ui.Element, compact func() bool) {
 			l := m.lang.Get()
 			var parts []string
 			b, failed := m.updBusy.Get(), m.updErr.Get()
-			if b != "" {
+			switch st, f := m.upd.Get(), m.d.ApplyFailed; {
+			case m.updReady() && f[0] != "" && st.Available.Version == f[1]:
+				// Why the last close did not put it in place.
+				parts = append(parts, i18n.F(l, "settings.update.applyfail."+f[0], f[1]))
+			case m.updReady():
+				// The hourly check looks at it again, which is no news.
+				parts = append(parts, i18n.F(l, "settings.update.ready", st.Available.Version))
+			case b != "":
 				parts = append(parts, i18n.T(l, b))
-			}
-			if b == "settings.update.downloading" && m.updDone.Get() >= 0 {
-				parts = append(parts, i18n.Percent(int64(m.updDone.Get()*1000), 1000))
+				if b == "settings.update.downloading" && m.updDone.Get() >= 0 {
+					parts = append(parts, i18n.Percent(int64(m.updDone.Get()*1000), 1000))
+				}
 			}
 			if failed != "" {
 				parts = append(parts, i18n.T(l, failed))
@@ -166,21 +173,35 @@ func updateBanner(m *Model, screen ui.Element, compact func() bool) {
 			// The rest of a double click, or of Enter held down, must not
 			// go on to Settings.
 			var pressed time.Time
-			button("primary", nil, func() string {
-				if downloading() {
-					return i18n.T(m.lang.Get(), "update.banner.progress")
-				}
-				return i18n.T(m.lang.Get(), "settings.update.download")
-			}, func() {
-				again := time.Since(pressed) < 600*time.Millisecond
-				pressed = time.Now()
-				switch {
-				case m.updBusy.Peek() != "settings.update.downloading":
-					m.downloadUpdate()
-				case !again:
-					m.seeUpdate()
-				}
-			}).Style(smallPill)
+			ui.Show(func() bool { return !m.updReady() }, func() {
+				button("primary", nil, func() string {
+					if downloading() {
+						return i18n.T(m.lang.Get(), "update.banner.progress")
+					}
+					return i18n.T(m.lang.Get(), "settings.update.download")
+				}, func() {
+					again := time.Since(pressed) < 600*time.Millisecond
+					pressed = time.Now()
+					switch {
+					case m.updBusy.Peek() != "settings.update.downloading":
+						m.downloadUpdate()
+					case !again:
+						m.seeUpdate()
+					}
+				}).Style(smallPill)
+			})
+			// Offered once the queue is done, as in Settings: an update never
+			// cuts it.
+			ui.Show(func() bool { return m.d.Restart != nil && m.updReady() && queueDone(m.jobs.Get()) }, func() {
+				shown := time.Now()
+				button("primary", nil, m.t("settings.update.restart"), func() {
+					// Neither while the file is looked at again, nor by the
+					// click that was meant for the button before.
+					if m.updBusy.Peek() != "settings.update.downloading" && time.Since(shown) > 600*time.Millisecond {
+						m.d.Restart()
+					}
+				}).Style(smallPill)
+			})
 			ui.Show(func() bool { a := m.updOffer(); return a != nil && a.Notes != "" && m.d.OpenURL != nil }, func() {
 				button("ghost", nil, m.t("settings.update.notes"), func() {
 					if a := m.updOffer(); a != nil {

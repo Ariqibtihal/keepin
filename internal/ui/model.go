@@ -1623,12 +1623,12 @@ func (m *Model) downloadUpdate() {
 	}()
 }
 
-// updOffer is the newer Keepin the update banner tells of: found, not
-// downloaded yet, and newer than the one whose banner was closed; nil for
-// none. A closed version that cannot be read counts as none.
+// updOffer is the newer Keepin the update banner tells of: found, and newer
+// than the one whose banner was closed; nil for none. A closed version that
+// cannot be read counts as none.
 func (m *Model) updOffer() *update.Artifact {
 	st := m.upd.Get()
-	if st.Available == nil || st.Ready != "" {
+	if st.Available == nil {
 		return nil
 	}
 	if d := m.updClosed.Get(); d != "" {
@@ -1647,23 +1647,33 @@ func updTitle(l i18n.Lang, a *update.Artifact) string {
 	return i18n.F(l, "update.banner.title", a.Version, i18n.Size(l, a.Size))
 }
 
-// setUpd shows an update state. The banner goes by itself once the update
-// is ready, which is announced: a keyboard focus in it moves to the link
-// field.
+// updReady tells that the newer Keepin found is downloaded.
+func (m *Model) updReady() bool {
+	st := m.upd.Get()
+	return st.Available != nil && st.Ready != ""
+}
+
+// setUpd shows an update state. An update that became ready is announced as
+// such, and takes the button that downloaded it out of the banner: a keyboard
+// focus in it moves to the link field, never to the one that restarts Keepin.
 func (m *Model) setUpd(st update.State) {
-	before := m.updOffer()
+	before, was := m.updOffer(), m.updReady()
 	focused := m.updBanner.FocusWithin()
 	m.upd.Set(st)
-	if m.updOffer() != nil {
-		m.tellUpdate()
-		return
-	}
-	if before != nil && focused {
+	now := m.updOffer()
+	turned := !was && m.updReady()
+	if before != nil && focused && (now == nil || turned) {
 		m.inputEl.Focus()
 	}
-	if before != nil && st.Available != nil && st.Ready != "" {
-		m.ctx.Announce(m.now("settings.update.ready", st.Available.Version))
+	if now == nil {
+		return
 	}
+	if turned && before != nil {
+		m.updTold = now.Version
+		m.ctx.Announce(m.now("settings.update.ready", now.Version))
+		return
+	}
+	m.tellUpdate()
 }
 
 // tellUpdate announces the version the banner tells of, once (PRD 5.8).

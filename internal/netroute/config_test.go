@@ -54,8 +54,8 @@ func TestParseResolver(t *testing.T) {
 }
 
 func TestBypass(t *testing.T) {
-	list, err := ParseBypass("<local>, *.Example.com;.corp.test\n10.0.0.0/8 192.168.1.7 host.test:8443 [fd00::1]:443 fc00::/7 a*b*c.test")
-	if err != nil || len(list) != 9 {
+	list, err := ParseBypass("<local>, *.Example.com;.corp.test\n10.0.0.0/8 192.168.1.7 host.test:8443 [fd00::1]:443 fc00::/7 a*b*c.test Dotted.test.")
+	if err != nil || len(list) != 10 {
 		t.Fatalf("%q, %v", list, err)
 	}
 	b := newBypass(list)
@@ -77,6 +77,7 @@ func TestBypass(t *testing.T) {
 		"https://aXXc.test/":         false,
 		"https://WWW.EXAMPLE.COM./":  true,
 		"https://10.example.org/":    false,
+		"https://dotted.test/":       true,
 	} {
 		u, _ := url.Parse(at)
 		if got := b.has(u); got != want {

@@ -87,11 +87,13 @@ names themselves. The loopback is always direct. What fails gives a
 replaced by a direct connection or the system's DNS. The host gives it
 `System` (`netproxy` of MyGo on the desktop, the phone plugin on Android)
 and `Secrets` (`mygo.Secrets`), the only place a proxy's password is
-written. yt-dlp gets the same route through its environment, never its
-command line. New code makes no `http.Client` without `Route.Client` or
-`Route.Transport`. It does not reach players of the system (a video watched
-at its address, Android's player), Android's WebView, or Android's own daily
-look for an update, which *Settings → Network* says.
+written. yt-dlp gets the same route through its environment, never its command
+line: a page on the list of hosts without a proxy is named in `no_proxy`, and
+the other hosts yt-dlp asks still go by the proxy. New code makes no
+`http.Client` without `Route.Client` or `Route.Transport`. It does not reach
+players of the system (a video watched at its address, Android's player),
+Android's WebView, or Android's own daily look for an update, which *Settings →
+Network* says.
 
 **Hosts and UI.** Programs that wire the core and adapters together and
 present them: `cmd/keepin` (the Windows app, Phase 2) and the Phase 1 test

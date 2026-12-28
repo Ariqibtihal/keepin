@@ -2,11 +2,14 @@ package netroute
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -165,6 +168,46 @@ func (r *Route) For(u *url.URL) (*url.URL, error) {
 	return p.url(), nil
 }
 
+// Program tells how a program run for the site at u is to go out: by the
+// proxy, its password included, or nil for none, and the hosts it reaches
+// without it, as the variable no_proxy writes them. It asks other hosts than
+// u's too, so a site on the manual proxy's list takes the proxy away from
+// itself alone. What no_proxy cannot say, such as a network or a port, goes
+// by the proxy.
+func (r *Route) Program(u *url.URL) (proxy *url.URL, except []string, err error) {
+	s := r.now.Load()
+	p, err := r.proxy(s, &http.Request{Method: http.MethodGet, URL: u, Host: u.Host, Header: http.Header{}})
+	if err != nil {
+		return nil, nil, err
+	}
+	if s.cfg.Mode == Manual && !loopback(u.Hostname()) {
+		except = s.bypass.names()
+		if slices.Contains(except, "*") {
+			return nil, nil, nil
+		}
+		if p == nil {
+			if p, err = s.manual(); err != nil {
+				return nil, nil, err
+			}
+			except = append(except, strings.ToLower(u.Hostname()))
+		}
+	}
+	if p == nil {
+		return nil, nil, nil
+	}
+	return p.url(), except, nil
+}
+
+// manual is the proxy the user named.
+func (s *state) manual() (*Proxy, error) {
+	p := s.cfg.Proxy
+	p.Password = s.password()
+	if !p.valid() {
+		return nil, failed(true, Address)
+	}
+	return &p, nil
+}
+
 // proxy is the proxy req goes through under s, nil for none.
 func (r *Route) proxy(s *state, req *http.Request) (*Proxy, error) {
 	if s.cfg.Mode == None || loopback(req.URL.Hostname()) {
@@ -174,12 +217,7 @@ func (r *Route) proxy(s *state, req *http.Request) (*Proxy, error) {
 		if s.bypass.has(req.URL) {
 			return nil, nil
 		}
-		p := s.cfg.Proxy
-		p.Password = s.password()
-		if !p.valid() {
-			return nil, failed(true, Address)
-		}
-		return &p, nil
+		return s.manual()
 	}
 	system := r.System
 	if system == nil {
@@ -299,8 +337,11 @@ func (t *Transport) transportLocked(s *state, p *Proxy, scheme string) *http.Tra
 	tr.ForceAttemptHTTP2 = true
 	switch {
 	case whole:
-		tr.Proxy = http.ProxyURL(p.url())
-		tr.DialContext = p.reach
+		via := *p
+		u := via.url()
+		u.Scheme = "http" // reach speaks the TLS of an HTTPS one
+		tr.Proxy = http.ProxyURL(u)
+		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return s.reach(ctx, via) }
 	case p != nil:
 		tr.DialContext = s.through(*p)
 	default:

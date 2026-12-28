@@ -52,6 +52,7 @@ var core = []string{
 	"update",
 	"owned",
 	"varfont",
+	"xz",
 }
 
 // forbidden are imports the core must not take: OS-specific APIs, process

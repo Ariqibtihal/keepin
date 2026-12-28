@@ -3,6 +3,7 @@
 *.exe binary
 *.png binary
 *.jpg binary
+*.xz binary
 # Publisher files checked byte for byte (signatures, checksum lists).
 internal/components/testdata/** -text
 internal/components/keys/** -text

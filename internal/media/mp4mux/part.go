@@ -111,7 +111,7 @@ func (t *track) clock() (clock, error) {
 	c := clock{base: t.at.Seconds() + e.delay, zero: e.start - int64(t.origin), scale: float64(t.timescale)}
 	c.start, c.end = max(c.zero, 0), int64(presentationEnd(t))
 	if e.lasts > 0 {
-		c.end = min(c.end, c.start+int64(math.Round(e.lasts*c.scale)))
+		c.end = min(c.end, c.zero+int64(math.Round(e.lasts*c.scale)))
 	}
 	return c, nil
 }
@@ -153,6 +153,11 @@ func (t *track) cut(part clip.Range, lead time.Duration) (*planTrack, time.Durat
 		first = 0
 	case t.handler == "soun" && first > 0:
 		first-- // a decoder of AAC needs the frame before to start clean
+	}
+	// The sound before the part is for players that know no edit list: it is
+	// kept as far as the file's spans go, which were chosen for the part.
+	for t.handler == "soun" && t.samples[first].off < 0 && first < len(t.samples)-1 && dts[first+1] <= lo {
+		first++
 	}
 	last = max(last, first)
 	at := lo - dts[first]
@@ -311,7 +316,13 @@ func Plan(ctx context.Context, read func(ctx context.Context, off, n int64) ([]b
 			if err != nil {
 				return clip.Piece{}, fmt.Errorf("%w: %v", ErrNoIndex, err)
 			}
-			return planSegments(moov, box.(*mp4.SidxBox), head, w.size, want)
+			idx := box.(*mp4.SidxBox)
+			if whole, err := w.indexed(idx); err != nil {
+				return clip.Piece{}, err
+			} else if !whole {
+				return clip.Piece{}, ErrNoIndex
+			}
+			return planSegments(moov, idx, head, w.size, want)
 		case typ == "moov", typ == "sidx", typ == "moof", typ == "mdat" && moov != nil:
 			return clip.Piece{}, ErrNoIndex
 		}
@@ -349,6 +360,29 @@ func (w *window) at(off, n int64) ([]byte, error) {
 	}
 	b := w.b[off-w.off:]
 	return b[:min(n, int64(len(b)))], nil
+}
+
+// indexed reports an index of all segments: some files have one before each
+// segment, of that one alone, which tells neither where the others are nor
+// when the media ends.
+func (w *window) indexed(idx *mp4.SidxBox) (bool, error) {
+	end, lasts := int64(idx.AnchorPoint), uint64(0)
+	for _, r := range idx.SidxRefs {
+		end += int64(r.ReferencedSize)
+		lasts += uint64(r.SubSegmentDuration)
+	}
+	if lasts == 0 || end <= 0 || end > w.size {
+		return false, nil
+	}
+	b, err := w.at(end, 8)
+	if err != nil || len(b) < 8 {
+		return err == nil, err
+	}
+	switch string(b[4:]) {
+	case "sidx", "styp", "moof", "emsg", "prft":
+		return false, nil
+	}
+	return true, nil
 }
 
 // planSegments picks the segments of a fragmented source that hold the part.
@@ -391,6 +425,9 @@ func planSegments(moov *mp4.MoovBox, idx *mp4.SidxBox, head []byte, size int64, 
 			end = pos
 		}
 		over = over || at >= want.To.Seconds()
+	}
+	if e.lasts > 0 {
+		at = min(at, e.delay+e.lasts) // the edit list ends before the media does
 	}
 	last := time.Duration(at * float64(time.Second))
 	switch {

@@ -140,6 +140,14 @@ func Reader(r io.ReadSeeker, want Expect) (*Report, error) {
 		if t.Handler != "vide" && t.Handler != "soun" {
 			continue
 		}
+		// One sync sample over a long video is the sign of lost sync flags,
+		// which players such as WhatsApp's cannot seek. A single key frame is
+		// valid in a short clip (x264's default GOP is 250 frames, 10 s at
+		// 25 fps), so only a video far longer than any GOP is refused. A part
+		// can lie between two key frames of a source that has few.
+		if t.Handler == "vide" && !want.Part && t.SyncCount <= 1 && t.Duration > maxSingleSync && t.Samples > 30 {
+			return rep, invalid("video track %d has only %d sync sample(s) over %v", t.ID, t.SyncCount, t.Duration.Round(time.Millisecond))
+		}
 		rep.Tracks = append(rep.Tracks, t)
 		longest = max(longest, tkhdDur)
 	}
@@ -348,13 +356,6 @@ func checkTrak(trak *mp4.TrakBox, movieTS uint32, mdatStart, mdatEnd int64) (Tra
 	t.Duration = dur(tkhdDur, movieTS)
 	t.Start = start
 	t.End = start + time.Duration(float64(lastPT-firstPT)/float64(mdhd.Timescale)*float64(time.Second))
-	// One sync sample over a long video is the sign of lost sync flags,
-	// which players such as WhatsApp's cannot seek. A single key frame is
-	// valid in a short clip (x264's default GOP is 250 frames, 10 s at
-	// 25 fps), so only a video far longer than any GOP is refused.
-	if t.Handler == "vide" && t.SyncCount <= 1 && t.Duration > maxSingleSync && t.Samples > 30 {
-		return t, 0, invalid("video track %d has only %d sync sample(s) over %v", t.ID, t.SyncCount, t.Duration.Round(time.Millisecond))
-	}
 	return t, tkhdDur, nil
 }
 
@@ -445,7 +446,9 @@ func expect(rep *Report, want Expect) error {
 	if want.Part {
 		for _, t := range rep.Tracks {
 			tol := tolerance(t.Duration)
-			if t.Handler == "vide" && t.Start > tol {
+			// Without an edit list, frames shown out of order begin some
+			// frames late in the source itself.
+			if t.Handler == "vide" && t.Start > max(tol, 500*time.Millisecond) {
 				return invalid("the picture begins %v into the part", t.Start.Round(time.Millisecond))
 			}
 			if t.End < t.Duration-tol {

@@ -3,6 +3,7 @@ package mp4mux
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -336,5 +337,95 @@ func TestJoinKeepsTheRequestsFew(t *testing.T) {
 		if _, ok := clip.Local(got, i*300_000, 1_000); !ok {
 			t.Fatalf("run %d is lost", i)
 		}
+	}
+}
+
+// The sound asked for by its spans may begin later than the picture's key
+// frame: it is kept from where it is there, and what the part holds is not
+// touched by that.
+func TestSoundKeptAsFarAsItGoes(t *testing.T) {
+	v := mp4test.Track{Video: true, Timescale: 90000, Samples: 1800, Dur: 3000, GOP: 900, SampleSize: 50, PerFragment: 60} // a key frame every 30 s
+	a := audioTrack()
+	a.Samples, a.SampleSize, a.Edits = 2584, 3000, nil
+	vp := write(t, "v.mp4", func(p string) error { return mp4test.WriteFragmented(p, v) })
+	as := remote(t, write(t, "a.m4a", func(p string) error { return mp4test.WriteProgressive(p, false, a) }))
+	part := clip.Range{From: sec(55), To: sec(57)}
+	ai, _ := as.fetch(t, Want{Range: part, Lead: sec(45), Audio: true})
+	out := filepath.Join(t.TempDir(), "o.mp4")
+	if _, err := Part(context.Background(), []Input{{Path: vp}, ai}, out, part, Options{Video: true, Audio: true}); err != nil {
+		t.Fatal(err)
+	}
+	checkPart(t, out, []mp4test.Track{v, a}, part)
+	// Sound missing inside the part is still an error.
+	if _, err := Part(context.Background(), []Input{{Path: vp}, ai}, filepath.Join(t.TempDir(), "o.mp4"),
+		clip.Range{From: sec(30), To: sec(57)}, Options{Video: true, Audio: true}); !errors.Is(err, ErrInput) {
+		t.Errorf("sound missing in the part: %v", err)
+	}
+}
+
+// An index before each segment, of that one alone, tells neither where the
+// part is nor that it lies outside.
+func TestAnIndexOfOneSegmentIsNone(t *testing.T) {
+	v := pictures()
+	raw := remote(t, write(t, "v.mp4", func(p string) error { return mp4test.WriteFragmented(p, v) })).data
+	long := uint32(v.PerFragment) * v.Dur
+	var each, first bytes.Buffer
+	for pos, n, i := 0, 0, 0; pos < len(raw); pos += n {
+		n = int(binary.BigEndian.Uint32(raw[pos:]))
+		if string(raw[pos+4:pos+8]) == "moof" {
+			idx := &mp4.SidxBox{Version: 1, ReferenceID: 1, Timescale: v.Timescale, EarliestPresentationTime: uint64(i) * uint64(long), SidxRefs: []mp4.SidxRef{{
+				ReferencedSize: uint32(n) + binary.BigEndian.Uint32(raw[pos+n:]), SubSegmentDuration: long, StartsWithSAP: 1, SAPType: 1}}}
+			if err := idx.Encode(&each); err != nil {
+				t.Fatal(err)
+			}
+			if i == 0 {
+				idx.Encode(&first)
+			}
+			i++
+		}
+		each.Write(raw[pos : pos+n])
+		first.Write(raw[pos : pos+n])
+	}
+	timeless := bytes.Clone(remote(t, write(t, "i.mp4", func(p string) error { return mp4test.WriteIndexed(p, v, true) })).data)
+	at := bytes.Index(timeless, []byte("sidx")) + 4 + 28
+	refs := int(binary.BigEndian.Uint16(timeless[at+2:]))
+	for i := range refs {
+		copy(timeless[at+4+12*i+4:], []byte{0, 0, 0, 0})
+	}
+	for name, data := range map[string][]byte{"each": each.Bytes(), "the first only": first.Bytes(), "no lengths": timeless} {
+		for _, part := range []clip.Range{{From: 0, To: sec(3)}, {From: sec(2.5), To: sec(3.5)}} {
+			if _, err := Plan(context.Background(), (&source{data: data}).read, Want{Range: part, Video: true}); !errors.Is(err, ErrNoIndex) {
+				t.Errorf("%s, %v: %v", name, part, err)
+			}
+		}
+	}
+	// What else stands after the last segment is no matter.
+	whole := remote(t, write(t, "w.mp4", func(p string) error { return mp4test.WriteIndexed(p, v, true) })).data
+	whole = append(whole, 0, 0, 0, 8, 'm', 'f', 'r', 'a')
+	if _, err := Plan(context.Background(), (&source{data: whole}).read, Want{Range: clip.Range{From: 0, To: sec(1)}, Video: true}); err != nil {
+		t.Errorf("a box after the media: %v", err)
+	}
+}
+
+// Media that its edit list leaves out at the end stays out of a part, had
+// alone or cut from the whole file.
+func TestPartEndsWithTheEditList(t *testing.T) {
+	v := pictures()
+	v.Edits = []mp4.ElstEntry{{SegmentDuration: 3200, MediaTime: 6000, MediaRateInteger: 1}} // of 4 s
+	s := remote(t, write(t, "v.mp4", func(p string) error { return mp4test.WriteIndexed(p, v, true) }))
+	part := clip.Range{From: sec(2.5), To: sec(4)}
+	in, p := s.fetch(t, Want{Range: part, Video: true})
+	if p.Video != sec(3.2) {
+		t.Errorf("the picture ends at %v", p.Video)
+	}
+	for _, in := range []Input{in, {Path: s.path}} {
+		out := filepath.Join(t.TempDir(), "o.mp4")
+		if _, err := Part(context.Background(), []Input{in}, out, part, Options{Video: true}); err != nil {
+			t.Fatal(err)
+		}
+		checkPart(t, out, []mp4test.Track{v}, part)
+	}
+	if _, err := Plan(context.Background(), s.read, Want{Range: clip.Range{From: sec(3.4), To: sec(4)}, Video: true}); !errors.Is(err, ErrOutside) {
+		t.Errorf("a part of what is left out: %v", err)
 	}
 }

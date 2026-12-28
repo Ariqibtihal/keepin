@@ -408,9 +408,13 @@ func (s *source) write(ctx context.Context, f io.ReaderAt, w io.Writer, part cli
 		return ErrOutside
 	}
 	hidden := max(part.From-shown(kept[0]), delay)
-	if hidden > time.Second || shown(kept[0]) > part.From {
+	// Sound that begins later than the part, or less before it than the
+	// decoder's delay, keeps its distance.
+	late := hidden - (part.From - shown(kept[0]))
+	if hidden > time.Second || late > time.Second {
 		return invalid("the sound before the part is missing")
 	}
+	zero := kept[0].at - int64(late)/scale // the source's time of the new one's 0
 
 	newHead := bytes.Clone(head)
 	binary.LittleEndian.PutUint16(newHead[10:], uint16(math.Round(hidden.Seconds()*48000)))
@@ -444,7 +448,7 @@ func (s *source) write(ctx context.Context, f io.ReaderAt, w io.Writer, part cli
 		}
 		clusters[n-1] = append(clusters[n-1], b)
 	}
-	stamp := func(c []block) []byte { return put(idTimestamp, number(c[0].at-kept[0].at)) }
+	stamp := func(c []block) []byte { return put(idTimestamp, number(c[0].at-zero)) }
 	sizes := make([]int64, len(clusters))
 	for i, c := range clusters {
 		sizes[i] = int64(len(stamp(c)))
@@ -456,7 +460,7 @@ func (s *source) write(ctx context.Context, f io.ReaderAt, w io.Writer, part cli
 		var body []byte
 		for i, c := range clusters {
 			pos := slices.Concat(put(idCueTrack, no), put(idCueCluster, number(at)))
-			body = append(body, put(idCuePoint, append(put(idCueTime, number(c[0].at-kept[0].at)), put(idCuePositions, pos)...))...)
+			body = append(body, put(idCuePoint, append(put(idCueTime, number(c[0].at-zero)), put(idCuePositions, pos)...))...)
 			at += int64(len(open(idCluster, 0))) + sizes[i]
 		}
 		return put(idCues, body)

@@ -273,6 +273,7 @@ class KeepinPlugin : MyGoPlugin {
         val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
         val (collection, folder) = when {
             mime.startsWith("video/") -> MediaStore.Video.Media.getContentUri(volume) to Environment.DIRECTORY_MOVIES
+            mime.startsWith("image/") -> MediaStore.Images.Media.getContentUri(volume) to Environment.DIRECTORY_PICTURES
             mime.startsWith("audio/") -> MediaStore.Audio.Media.getContentUri(volume) to Environment.DIRECTORY_MUSIC
             else -> MediaStore.Downloads.getContentUri(volume) to Environment.DIRECTORY_DOWNLOADS
         }

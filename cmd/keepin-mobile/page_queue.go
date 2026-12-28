@@ -100,7 +100,11 @@ func about(j jobs.Job) string {
 		if j.Option.Kind == planner.Video && j.Option.Class > 0 {
 			parts = append(parts, planner.ClassLabel(j.Option.Class))
 		}
-		parts = append(parts, strings.ToUpper(string(j.Option.Container)))
+		if j.Option.Kind == planner.Photo {
+			parts = append(parts, kui.PhotosName(lang(), j.Option))
+		} else {
+			parts = append(parts, strings.ToUpper(string(j.Option.Container)))
+		}
 	}
 	return strings.Join(parts, " · ")
 }
@@ -114,6 +118,9 @@ func figures(j jobs.Job) (bytes, pace string) {
 	bytes = size(j.Done)
 	if j.Total > 0 {
 		bytes += " / " + size(j.Total)
+	}
+	if files := partsText(j); files != "" {
+		bytes += " · " + files
 	}
 	if j.State != jobs.Downloading {
 		return bytes, ""
@@ -136,6 +143,9 @@ func jobMedia(j jobs.Job) string {
 }
 
 func jobIcon(j jobs.Job) *ui.SVG {
+	if j.HasOption && j.Option.Kind == planner.Photo {
+		return iconGallery
+	}
 	if j.HasOption && j.Option.Kind == planner.Audio {
 		return iconMusic
 	}
@@ -154,7 +164,7 @@ func (a *app) progress(id int) {
 
 // moved tells that there is something to show of a transfer.
 func moved(j jobs.Job) bool {
-	return j.State.Busy() || j.Total > 0 && j.Done > 0 && !j.State.Finished()
+	return j.State.Busy() || (j.Total > 0 && j.Done > 0 || j.FilesDone > 0) && !j.State.Finished()
 }
 
 // share is what is done of the step a job is at, or -1 while unknown.
@@ -251,7 +261,11 @@ func (a *app) jobActions(j jobs.Job) {
 		switch {
 		case j.State == jobs.Done:
 			// Its file, unless the user deleted it meanwhile.
-			act("secondary", iconPlay, tr("Putar", "Play"), func() { a.playHere(a.saved(j)) })
+			ic, show := iconPlay, tr("Putar", "Play")
+			if j.Option.Kind == planner.Photo {
+				ic, show = iconGallery, tr("Lihat", "Show")
+			}
+			act("secondary", ic, show, func() { a.playHere(a.saved(j)) })
 			act("ghost", nil, tr("Hapus dari antrean", "Remove from the queue"), func() { q.Remove(id) })
 			return
 		case j.State == jobs.Downloading && j.Pausable, j.State == jobs.Waiting, j.State == jobs.Looking:

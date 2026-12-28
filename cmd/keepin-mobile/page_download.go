@@ -244,7 +244,11 @@ func (a *app) preview(r *engine.Lookup) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() { tells(3) })
 		}
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
-		a.formats(r)
+		if p := ui.Untrack(a.photos.Get); p != nil {
+			a.photoChoice(p, r.Options)
+		} else {
+			a.formats(r)
+		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.TextColor(s.Palette.TextMuted)).Children(func() {
 			glyph(kui.IconFolder, 18)
 			ui.Text(func() string {
@@ -256,8 +260,11 @@ func (a *app) preview(r *engine.Lookup) {
 				ui.Text(tr("Ubah", "Change")).Style(font(sizeMeta), s.FontWeight(s.Semibold))
 			})
 		})
-		button("primary", kui.IconDownload, func() string {
+		disabled(button("primary", kui.IconDownload, func() string {
 			opt := r.Options[a.selected.Get()]
+			if opt.Kind == planner.Photo {
+				return tr("Unduh foto", "Download photos")
+			}
 			if opt.NoAudio {
 				return tr("Unduh tanpa suara", "Download without sound")
 			}
@@ -265,7 +272,7 @@ func (a *app) preview(r *engine.Lookup) {
 				return tr("Unduh audio", "Download audio")
 			}
 			return tr("Unduh video", "Download video")
-		}, a.download).Style(s.Width(s.Fill))
+		}, a.download).Style(s.Width(s.Fill)), func() bool { _, ok := a.chosen(r.Options); return !ok })
 	})
 }
 
@@ -380,6 +387,9 @@ func optionLabel(opt planner.Option) string {
 // optionLine is the line of the format chosen, below the choices.
 func optionLine(opt planner.Option) string {
 	label := opt.Label()
+	if opt.Kind == planner.Photo {
+		label = kui.PhotosName(lang(), opt)
+	}
 	if opt.Container == planner.MP3 {
 		label = "MP3" // its codec has the same name
 	}
@@ -541,6 +551,9 @@ func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick fu
 // said by the line under the tiles, and by the tile's label.
 func choice(opt planner.Option, side float32, texts *[]ui.Element, chosen func() bool, pick func()) ui.Element {
 	head := strings.ToUpper(string(opt.Container))
+	if opt.Kind == planner.Photo {
+		head = kui.PhotosName(lang(), opt)
+	}
 	if opt.Kind == planner.Video {
 		head = planner.ClassLabel(opt.Class)
 		if _, short, ok := strings.Cut(head, "("); ok {

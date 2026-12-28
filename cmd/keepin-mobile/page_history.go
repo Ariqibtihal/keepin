@@ -162,6 +162,9 @@ func (a *app) filters(rows func() []row, platform *ui.Signal[string]) {
 }
 
 func rowIcon(r row) *ui.SVG {
+	if r.photo() {
+		return iconGallery
+	}
 	if r.audio() {
 		return iconMusic
 	}
@@ -252,8 +255,12 @@ func (a *app) actions(r row) {
 			ui.Text(strings.Join(facts, " · ")).Style(mutedText())
 		})
 		if r.Name != "" {
-			a.sheet.action(iconPlay, tr("Putar", "Play"), "", false, func() { a.playHere(r) })
-			if a.player.open != nil {
+			if r.photo() {
+				a.sheet.action(iconGallery, tr("Lihat", "Show"), "", false, func() { a.playHere(r) })
+			} else {
+				a.sheet.action(iconPlay, tr("Putar", "Play"), "", false, func() { a.playHere(r) })
+			}
+			if a.player.open != nil && len(r.names()) == 1 {
 				a.sheet.action(iconVideo, i18n.T(lang(), "preview.play.other"), "", false, func() { a.play(r) })
 			}
 			if r.audio() {
@@ -282,11 +289,8 @@ func (a *app) actions(r row) {
 		}
 		if r.Name != "" {
 			a.sheet.action(iconTrash, tr("Hapus file", "Delete the file"), tr("Menghapus media dari Keepin", "Deletes the media from Keepin"), true, func() {
-				stays := tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di galeri tetap ada.", "The file is deleted from Keepin for good. Copies in the gallery stay.")
-				if r.audio() {
-					stays = tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di Musik tetap ada.", "The file is deleted from Keepin for good. Copies in Music stay.")
-				}
-				a.sheet.ask(tr("Hapus file ini?", "Delete this file?"), stays,
+				head, stays := removeWords(r)
+				a.sheet.ask(head, stays,
 					tr("Ya, hapus", "Yes, delete"), func() { a.deleteFile(r) })
 			})
 		}

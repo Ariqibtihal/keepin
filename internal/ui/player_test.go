@@ -60,7 +60,7 @@ func TestSavedVideoPlaysInThePreview(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.until("playing", func() bool { return h.has("Jeda") && h.tt.HasText("00:00 / 01:30") })
-		if len(opened) != 1 || opened[0] != `C:\x\Kelas keramik.mp4` {
+		if len(opened) != 1 || opened[0] != onDisk(`C:\x\Kelas keramik.mp4`) {
 			t.Fatal("opened", opened)
 		}
 		f.at.Set(42 * time.Second)

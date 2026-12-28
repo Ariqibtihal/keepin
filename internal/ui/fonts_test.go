@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -124,6 +125,9 @@ func TestCutWeights(t *testing.T) {
 			family := fmt.Sprintf("%s Cut %d", face.family, w)
 			if err := ui.RegisterFont(all[i], family); err != nil {
 				t.Fatal(err)
+			}
+			if runtime.GOOS != "windows" {
+				continue // DirectWrite is what they are measured by
 			}
 			for _, text := range []string{pangram, "ÅéğßñÇœ—“&@%", "Привет, мир"} {
 				if f == settings.FontAtkinson && text[0] == "П"[0] {

@@ -84,6 +84,14 @@ type Backdrop struct {
 	X    int `json:"x,omitempty"`
 	Y    int `json:"y,omitempty"`
 	Zoom int `json:"zoom,omitempty"`
+	// Speed, Force and Often are how fast it moves, how far, and how close
+	// together its waves are, each from -100 to 100 around how it is made to be.
+	// The waves' height and number are those of a still one, too.
+	Speed int `json:"speed,omitempty"`
+	Force int `json:"force,omitempty"`
+	Often int `json:"often,omitempty"`
+	// Always has it move on while the user does nothing.
+	Always bool `json:"always,omitempty"`
 }
 
 // ClearDefault is how clearly a backdrop shows at first.
@@ -98,6 +106,9 @@ func (b Backdrop) normal() Backdrop {
 	}
 	b.Clear, b.Blur = min(max(b.Clear, 0), 100), min(max(b.Blur, 0), 100)
 	b.X, b.Y, b.Zoom = min(max(b.X, -500), 500), min(max(b.Y, -500), 500), min(max(b.Zoom, 0), MaxZoom)
+	for _, v := range []*int{&b.Speed, &b.Force, &b.Often} {
+		*v = min(max(*v, -100), 100)
+	}
 	if b.Mix != "" && !knownTint(b.Mix) {
 		b.Mix = ""
 	}

@@ -34,6 +34,8 @@ type Look struct {
 	// whose parts are for a mouse. Switch draws a switch; nil is MyGo's.
 	Scale  float32
 	Switch func(on *ui.Signal[bool], name string)
+	// Preview shows the background among its choices, where they lie over it.
+	Preview bool
 }
 
 // size is a size of text, for the device.
@@ -216,7 +218,7 @@ func BackdropChooser(l Look) {
 					m := rgbOf(colorsOf(tint).primary[side])
 					mix = &m
 				}
-				return ui.NewBitmap(smallBackdrop(kind, t, mix))
+				return ui.NewBitmap(smallBackdrop(kind, t, mix, shapeOf(now())))
 			})
 			ui.Image(func() ui.ImageSource { return small.Get() }).Fit(ui.Cover).Style(frame).AccessHidden(true)
 		}
@@ -231,8 +233,33 @@ func BackdropChooser(l Look) {
 		})
 		picture := func() bool { return now().Kind == settings.BackdropPicture }
 		ui.Show(func() bool { return picture() && l.Picture != nil }, func() { backdropEditor(l, at, save) })
+		kind := func() string { return now().Kind }
+		ui.Show(func() bool { return !picture() && l.Preview }, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(136), s.NoShrink(true), s.Radius(18), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(controlEdge), s.Background(s.Palette.Background)).
+				AccessHidden(true).Children(func() {
+				BackdropLayer(BackdropOptions{Kind: now, Tint: l.Tint, Picture: func() []byte { return nil }, Version: func() int { return 0 }, Within: true})
+			})
+		})
 		lookSwitch(l, "settings.backdrop.move", func() bool { return now().Moves }, func(on bool) {
 			l.Change(func(st *settings.Settings) { st.Backdrop.Moves = on && st.Backdrop.Kind != settings.BackdropNone })
+		})
+		moves := func() bool { return now().Moves }
+		waves := func() bool { return kind() == settings.BackdropWaves }
+		ui.Show(moves, func() {
+			lookSwitch(l, "settings.backdrop.always", func() bool { return now().Always }, func(on bool) {
+				l.Change(func(st *settings.Settings) { st.Backdrop.Always = on })
+			})
+			lookSlider(l, "settings.backdrop.speed", at.speed, -100, 100, 10, nil, save)
+		})
+		ui.Show(waves, func() {
+			lookSlider(l, "settings.backdrop.often", at.often, -100, 100, 10, nil, save)
+			lookSlider(l, "settings.backdrop.height", at.force, -100, 100, 10, nil, save)
+		})
+		ui.Show(func() bool { return moves() && !waves() }, func() { lookSlider(l, "settings.backdrop.force", at.force, -100, 100, 10, nil, save) })
+		ui.Show(func() bool { b := now(); return b.Speed != 0 || b.Force != 0 || b.Often != 0 }, func() {
+			button("secondary", nil, l.t("settings.backdrop.reset"), func() {
+				l.Change(func(st *settings.Settings) { st.Backdrop.Speed, st.Backdrop.Force, st.Backdrop.Often = 0, 0, 0 })
+			}).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
 		})
 		lookSlider(l, "settings.backdrop.clear", at.clear, 0, 100, 5, nil, save)
 		ui.Show(func() bool { return !picture() }, func() { mixChooser(l) })
@@ -274,10 +301,10 @@ func ShowPicture(st *settings.Settings) {
 
 // smallBackdrop draws a kind of backdrop for its card, in the colors of t and
 // that of mix.
-func smallBackdrop(kind string, t *ui.Theme, mix *rgb) *image.RGBA {
+func smallBackdrop(kind string, t *ui.Theme, mix *rgb, v shape) *image.RGBA {
 	of := func(c s.Color) rgb { return rgb{float64(c.R), float64(c.G), float64(c.B)} }
 	out := image.NewRGBA(image.Rect(0, 0, 150, 78))
-	pattern(out, kind, paintsOf(of(t.Background), of(t.Accent), mix, t.Dark), 0)
+	pattern(out, kind, paintsOf(of(t.Background), of(t.Accent), mix, t.Dark), v, 0)
 	return out
 }
 
@@ -349,7 +376,13 @@ func lookSlider(l Look, key string, value *ui.Signal[float64], lo, hi, step floa
 			th := p.Theme()
 			if track == nil {
 				p.Fill(ui.Rect{X: r.X, Y: y - 2, W: r.W, H: 4}, th.BorderStrong.Alpha(0.5), 2)
-				p.Fill(ui.Rect{X: r.X, Y: y - 2, W: x - r.X + knob/2, H: 4}, th.Accent, 2)
+				from, to := r.X, x+knob/2
+				if lo < 0 { // more or less than what is in the middle
+					mid := r.X + r.W/2
+					from, to = min(mid, to), max(mid, to)
+					p.Fill(ui.Rect{X: mid - 1, Y: y - 6, W: 2, H: 12}, th.BorderStrong, 1)
+				}
+				p.Fill(ui.Rect{X: from, Y: y - 2, W: to - from, H: 4}, th.Accent, 2)
 			} else {
 				const parts = 48
 				w := r.W / parts

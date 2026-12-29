@@ -54,6 +54,9 @@ func TestLookIsKeptAndChecked(t *testing.T) {
 			t.Errorf("%s: %q, %q, %+v", c.name, s.Tint, s.DarkTint(), s.Backdrop)
 		}
 	}
+	if b := (Backdrop{Kind: BackdropWaves, Speed: 900, Force: -900, Often: 30}).normal(); b.Speed != 100 || b.Force != -100 || b.Often != 30 {
+		t.Errorf("out of range: %+v", b)
+	}
 	if _, err := st.Update(func(s *Settings) { s.Glass, s.Backdrop = true, Backdrop{Kind: BackdropWaves, Clear: 50, Moves: true} }); err != nil {
 		t.Fatal(err)
 	}

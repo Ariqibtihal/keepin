@@ -243,8 +243,11 @@ func TestSwipeShots(t *testing.T) {
 }
 
 // A row stays with a finger that sets off near its end, which the row leaves on
-// its way, and stays aside as well as one flicked.
+// its way, and stays aside as well as one flicked. Keepin changes MyGo for it.
 func TestSlowSwipeStays(t *testing.T) {
+	if os.Getenv("KEEPIN_PATCHED_MYGO") == "" {
+		t.Skip("run go run ./cmd/keepin-mobile/patched go test ./cmd/keepin-mobile")
+	}
 	a, tt := scrollApp(t)
 	openAt(a, tt, pageHistory)
 	r, _ := tt.Find(swipedTitle)

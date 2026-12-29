@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,26 +72,25 @@ func TestNothingMissingAroundASheet(t *testing.T) {
 		shows(tt, pageSettings, a)
 		tt.Scroll(ui.Point{X: 200, Y: 300}, 0, 200)
 		for _, open := range []func(){a.askTint, a.askBackdrop, func() { a.sheet.ask("Yakin?", "Tidak bisa dibatalkan.", "Ya", func() {}) }} {
-			var was, now image.Image
-			settle := func() { // the drawings are made off the window's thread
-				for range 30 {
-					time.Sleep(5 * time.Millisecond)
-					tt.Frame()
-				}
+			// The drawings are made off the window's thread.
+			steady := func() (img *image.RGBA) {
+				t.Helper()
+				until(t, tt, "all drawn", func() bool {
+					was := img
+					for range 40 {
+						time.Sleep(5 * time.Millisecond)
+						tt.Frame()
+					}
+					img = tt.Image()
+					return was != nil && slices.Equal(was.Pix, img.Pix)
+				})
+				return img
 			}
-			settle()
 			open()
-			until(t, tt, "the sheet standing", func() bool {
-				tt.Advance(50 * time.Millisecond)
-				settle()
-				if a.sheet.top.Peek() == 0 {
-					was = tt.Image()
-					return false
-				}
-				tt.Frame()
-				now = tt.Image()
-				return true
-			})
+			until(t, tt, "the sheet standing", func() bool { tt.Advance(50 * time.Millisecond); return a.sheet.top.Peek() != 0 })
+			now := steady()
+			a.sheet.top.Set(0) // as while it moves: all is drawn
+			was := steady()
 			b := was.Bounds()
 			differ := 0
 			for y := b.Min.Y; y < b.Max.Y; y++ {

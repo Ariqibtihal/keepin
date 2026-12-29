@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	website  = "https://keepin.my.id"
+	website  = "https://keepin.my.id/beta/"
 	releases = "https://github.com/fraxzu/keepin/releases"
 	source   = "https://github.com/fraxzu/keepin"
 	notices  = source + "/blob/main/THIRD_PARTY_NOTICES.md"
@@ -506,7 +506,7 @@ func (a *app) aboutKeepin() {
 			})
 		})
 		rule()
-		press("keepin.my.id", fixed(tr("Situs Keepin", "Keepin's website")), false, a.open(website))
+		press("keepin.my.id/beta", fixed(tr("Situs Keepin", "Keepin's website")), false, a.open(website))
 		rule()
 		press(tr("Lisensi", "License"), fixed(tr("MIT atau GPL-3.0, sesuai pilihanmu", "MIT or GPL-3.0, at your option")), false, func() {
 			a.sheet.show(tr("Lisensi", "License"), func() {

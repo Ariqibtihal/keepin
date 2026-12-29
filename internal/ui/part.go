@@ -275,11 +275,21 @@ func (p *Part) field(look PartLook, k int, text *ui.Signal[string], label func()
 		_, ok := clip.Parse(v)
 		return !ok && strings.TrimSpace(v) != ""
 	}
-	ui.Column().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Gap(4), s.MaxWidth(180)).Children(func() {
+	var place ui.Element
+	place = ui.Column().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Gap(4), s.MaxWidth(180))
+	if look.Touch {
+		place.Focusable().FocusRing(false)
+	}
+	place.Children(func() {
 		ui.Text(label).Style(look.Meta).AccessHidden(true)
 		focused := ui.NewSignal(false)
 		in := ui.TextInputBase(text).Autocorrect(false).Capitalize(ui.CapitalizeNone).ReturnKey(ui.ReturnDone).MaxLength(16).
-			OnChange(p.typed).OnSubmit(func() { p.tidy(k) })
+			OnChange(p.typed).OnSubmit(func() {
+			p.tidy(k)
+			if look.Touch {
+				place.Focus() // the keyboard goes, which lies over what comes next
+			}
+		})
 		if look.Touch {
 			// Digits and a point: 1.20 reads as 1:20 does.
 			in.Keyboard(ui.KeyboardDecimal)

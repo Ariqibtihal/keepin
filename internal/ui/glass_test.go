@@ -48,7 +48,7 @@ func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 			at := func(img *image.RGBA, k int) rgb {
 				return rgb{float64(img.Pix[k]), float64(img.Pix[k+1]), float64(img.Pix[k+2])}
 			}
-			w := drawnFor{Backdrop: settings.Backdrop{Clear: 100, Moves: true, Mix: mixes[len(tint)%len(mixes)]}, tint: tint, dark: dark, tall: true}
+			w := drawnFor{Backdrop: settings.Backdrop{Clear: 100, Moves: true, Mix: mixes[len(tint)%len(mixes)], Force: len(tint) % 2 * 100}, tint: tint, dark: dark, tall: true}
 			for _, kind := range []string{settings.BackdropGlow, settings.BackdropFade} {
 				var before *image.RGBA
 				for n := 0; n <= moveFrames; n += 4 {
@@ -79,9 +79,12 @@ func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 func TestMovingBackdropCovers(t *testing.T) {
 	for sec := 0.0; sec < 3600; sec += 0.7 {
 		d := time.Duration(sec * float64(time.Second))
-		x, y := drift(d)
-		if far := float32(driftScale-1) / 2; x < -far || x > far || y < -far || y > far {
-			t.Fatalf("after %v the picture is %.3f, %.3f off", d, x, y)
+		for _, force := range []int{-100, 0, 100} {
+			v := shapeOf(settings.Backdrop{Force: force})
+			x, y := v.drift(d)
+			if far := float32(driftRoom*v.force) / 2; x < -far || x > far || y < -far || y > far {
+				t.Fatalf("after %v the picture is %.3f, %.3f off", d, x, y)
+			}
 		}
 		for n := range waveCount {
 			if x, _ := waveAt(n, d); x < 0 || x > 1 {
@@ -134,6 +137,89 @@ func TestBackdropMoves(t *testing.T) {
 			}
 			tt.Close()
 		}
+	}
+}
+
+// However high and close together a user has the waves, they hide what is behind
+// them from one side of the page to the other.
+func TestWavesOfEveryShapeCover(t *testing.T) {
+	defer func(was func(*ui.Painter) bool) { drawnByGPU = was }(drawnByGPU)
+	drawnByGPU = func(*ui.Painter) bool { return true }
+	for _, size := range [][2]float32{{200, 420}, {600, 300}} {
+		for _, force := range []int{-100, 0, 100} {
+			for _, often := range []int{-100, 0, 40, 100} {
+				b := settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100, Moves: true, Force: force, Often: often, Speed: 100}
+				tt := ui.NewTester(func() {
+					ui.ZStack().Style(fill).Children(func() {
+						BackdropLayer(BackdropOptions{Kind: func() settings.Backdrop { return b }, Tint: func(bool) string { return "candy" }, Version: func() int { return 0 }})
+					})
+				}, size[0], size[1])
+				plain := tt.Image()
+				for end := time.Now().Add(10 * time.Second); differ(plain, tt.Image()) < 1000; time.Sleep(5 * time.Millisecond) {
+					if tt.Frame(); time.Now().After(end) {
+						t.Fatal("nothing shows")
+					}
+				}
+				back := waveColors(drawnFor{Backdrop: b, tint: "candy"}).RGBAAt(0, 0)
+				for range 12 {
+					for range 30 {
+						tt.Advance(100 * time.Millisecond)
+					}
+					img, bare := tt.Image(), 0
+					for y := img.Rect.Dy() * 45 / 100; y < img.Rect.Dy(); y++ {
+						for x := range img.Rect.Dx() {
+							if c := img.RGBAAt(x, y); near(c.R, back.R) && near(c.G, back.G) && near(c.B, back.B) {
+								bare++
+							}
+						}
+					}
+					if bare > 0 {
+						t.Fatalf("%v, force %d, often %d: %d pixels are bare", size, force, often, bare)
+					}
+				}
+				tt.Close()
+			}
+		}
+	}
+}
+
+func near(a, b uint8) bool { return max(a, b)-min(a, b) <= 1 }
+
+// Told to, it moves on while the user does nothing, and as fast as it is told.
+func TestBackdropMovesOnAndFaster(t *testing.T) {
+	defer func(was func(*ui.Painter) bool) { drawnByGPU = was }(drawnByGPU)
+	drawnByGPU = func(*ui.Painter) bool { return true }
+	b := ui.NewSignal(settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100, Moves: true})
+	tt := ui.NewTester(func() {
+		ui.ZStack().Style(fill).Children(func() {
+			BackdropLayer(BackdropOptions{Kind: b.Get, Tint: func(bool) string { return "candy" }, Version: func() int { return 0 }, Stir: &Stirrer{}})
+		})
+	}, 200, 300)
+	defer tt.Close()
+	pass := func(d time.Duration) *image.RGBA {
+		for ; d > 0; d -= 50 * time.Millisecond {
+			tt.Advance(50 * time.Millisecond)
+		}
+		return tt.Image()
+	}
+	plain := tt.Image()
+	for end := time.Now().Add(10 * time.Second); differ(plain, tt.Image()) < 1000; time.Sleep(5 * time.Millisecond) {
+		if tt.Frame(); time.Now().After(end) {
+			t.Fatal("nothing shows")
+		}
+	}
+	still := pass(stirFor + 8*easeTo)
+	if n := differ(still, pass(2*time.Second)); n > 0 {
+		t.Fatalf("%d pixels changed at rest", n)
+	}
+	how := func(speed int) int {
+		b.Set(settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100, Moves: true, Always: true, Speed: speed})
+		from := pass(20 * time.Second)
+		return differ(from, pass(500*time.Millisecond))
+	}
+	slow, plainly, fast := how(-100), how(0), how(100)
+	if slow >= plainly || plainly >= fast || plainly < 20 {
+		t.Errorf("in half a second %d, %d and %d pixels changed", slow, plainly, fast)
 	}
 }
 

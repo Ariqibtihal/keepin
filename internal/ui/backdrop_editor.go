@@ -61,11 +61,13 @@ func dragged(at, moved, whole, shown float64) float64 {
 	return min(max(at-moved*shown/rest*1000, -500), 500)
 }
 
-// placing are the settings of a picture as the editor moves them.
-type placing struct{ x, y, zoom, clear, blur *ui.Signal[float64] }
+// placing are the settings of a background as the sliders and the editor of a
+// picture move them.
+type placing struct{ x, y, zoom, clear, blur, speed, force, often *ui.Signal[float64] }
 
 func newPlacing() placing {
-	return placing{ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0)}
+	return placing{ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0),
+		ui.NewSignal(0.0), ui.NewSignal(0.0), ui.NewSignal(0.0)}
 }
 
 func (p placing) set(b settings.Backdrop) {
@@ -74,12 +76,16 @@ func (p placing) set(b settings.Backdrop) {
 	p.zoom.Set(float64(b.Zoom))
 	p.clear.Set(float64(b.Clear))
 	p.blur.Set(float64(b.Blur))
+	p.speed.Set(float64(b.Speed))
+	p.force.Set(float64(b.Force))
+	p.often.Set(float64(b.Often))
 }
 
 // into puts them into b, read with get.
 func (p placing) into(b *settings.Backdrop, get func(*ui.Signal[float64]) float64) {
 	at := func(v *ui.Signal[float64]) int { return int(math.Round(get(v))) }
 	b.X, b.Y, b.Zoom, b.Clear, b.Blur = at(p.x), at(p.y), at(p.zoom), at(p.clear), at(p.blur)
+	b.Speed, b.Force, b.Often = at(p.speed), at(p.force), at(p.often)
 }
 
 // editorLong is the longer side of the editor's small window.

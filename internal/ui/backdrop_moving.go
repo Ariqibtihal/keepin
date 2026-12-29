@@ -30,9 +30,24 @@ const (
 	// moveFrames are the frames of a glow or a fade, each moveStep long.
 	moveFrames = 10
 	moveStep   = 5 * time.Second
-	// driftScale is how much larger than the window a drifting picture is.
-	driftScale = 1.1
+	// driftRoom is how much larger than the window a drifting picture is.
+	driftRoom = 0.1
 )
+
+// shape is how a user has a backdrop move: how far, and how close together its
+// waves are, both times what they are made to be.
+type shape struct{ force, often float64 }
+
+func shapeOf(b settings.Backdrop) shape {
+	v := shape{1 + 1.4*float64(b.Force)/100, math.Pow(3, float64(b.Often)/100)}
+	if b.Force < 0 {
+		v.force = 1 + 0.85*float64(b.Force)/100
+	}
+	return v
+}
+
+// paceOf is how fast b moves, times what it is made to: a fifth to five times.
+func paceOf(b settings.Backdrop) float64 { return math.Pow(5, float64(b.Speed)/100) }
 
 const (
 	// stirFor is how long it moves on after the user did something, and
@@ -62,6 +77,7 @@ const waveCount = 5
 // then covers it with one image: the waves lie over each other, and to paint each
 // over the whole window took a phone's GPU more time than it has for a frame.
 type moving struct {
+	shape  shape
 	frames []*ui.Bitmap
 	back   s.Color // behind the waves
 	waves  []wave
@@ -93,15 +109,19 @@ func waveTop(n int) float64 { return 0.30 + 0.16*float64(n) }
 
 const waveRise = 0.045
 
+// wavePeriods is how many periods a crest needs, to reach across a page and one
+// further, which it moves by.
+func (v shape) wavePeriods() int { return max(int(math.Ceil(v.often/1.4))+1, 2) }
+
 // drawMoving draws w, own being the user's picture.
 func drawMoving(w drawnFor, own image.Image) *moving {
 	switch w.Kind {
 	case settings.BackdropPicture:
-		return &moving{photo: ui.NewBitmap(drawBackdrop(w, own))}
+		return &moving{shape: shapeOf(w.Backdrop), photo: ui.NewBitmap(drawBackdrop(w, own))}
 	case settings.BackdropWaves:
 		return drawWaves(w)
 	}
-	m := &moving{}
+	m := &moving{shape: shapeOf(w.Backdrop)}
 	for n := range moveFrames {
 		w.turn = float64(n) / moveFrames
 		m.frames = append(m.frames, ui.NewBitmap(drawBackdrop(w, nil)))
@@ -112,14 +132,16 @@ func drawMoving(w drawnFor, own image.Image) *moving {
 func drawWaves(w drawnFor) *moving {
 	colors := waveColors(w)
 	at := func(n int) s.Color { c := colors.RGBAAt(n, 0); return s.RGB(c.R, c.G, c.B) }
-	m := &moving{back: at(0)}
-	const period, height = 512, 64
+	m := &moving{shape: shapeOf(w.Backdrop), back: at(0)}
+	periods := m.shape.wavePeriods()
+	period, height := int(512/max(m.shape.often, 1)), int(64*max(m.shape.force, 1))
+	half := float64(height) / 2
 	for n := range waveCount {
 		c := colors.RGBAAt(2*n+1, 0)
-		crest := image.NewNRGBA(image.Rect(0, 0, 2*period, height))
-		for x := range 2 * period {
-			a := float64(x) / period * 2 * math.Pi
-			top := height/2 + (height/2-2)*(0.72*math.Sin(a+float64(n)*1.9)+0.28*math.Sin(2*a+float64(n)*0.7))
+		crest := image.NewNRGBA(image.Rect(0, 0, periods*period, height))
+		for x := range periods * period {
+			a := float64(x) / float64(period) * 2 * math.Pi
+			top := half + (half-2)*(0.72*math.Sin(a+float64(n)*1.9)+0.28*math.Sin(2*a+float64(n)*0.7))
 			for y := range height {
 				crest.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, level(255 * min(max(float64(y)-top+0.5, 0), 1))})
 			}
@@ -154,8 +176,8 @@ func (m *moving) paint(p *ui.Painter, r ui.Rect, t time.Duration) {
 	}
 	if m.photo != nil {
 		p.Clip(r, 0, func() {
-			x, y := drift(t)
-			at := covering(m.photo, r, driftScale)
+			x, y := m.shape.drift(t)
+			at := covering(m.photo, r, float32(1+driftRoom*m.shape.force))
 			// Moved, not placed: the edges of what is placed lie on whole pixels,
 			// from one to the next of which something this slow would jump.
 			p.Transform(ui.Matrix{A: 1, D: 1, X: x * r.W, Y: y * r.H}, func() { p.ImageRegion(m.photo, ui.Rect{}, at) })
@@ -193,23 +215,26 @@ func (m *moving) scene(p *ui.Painter, r ui.Rect, t time.Duration) {
 
 func (m *moving) paintWaves(p *ui.Painter, r ui.Rect, t time.Duration) {
 	p.Fill(r, m.back, 0)
-	period := max(r.W*1.4, r.H*0.7)
-	high := r.H * waveRise * 2
+	period := max(r.W*1.4, r.H*0.7) / float32(m.shape.often)
+	wide := period * float32(m.shape.wavePeriods())
+	rise := float32(waveRise * m.shape.force)
+	high := r.H * rise * 2
 	for n, w := range m.waves {
 		x, y := waveAt(n, t)
+		y *= float32(m.shape.force)
 		top := r.Y + r.H*float32(waveTop(n)) - high/2
 		// As far down as the next one can leave bare.
 		end := r.Y + r.H*1.02
 		if n+1 < len(m.waves) {
-			end = r.Y + r.H*float32(waveTop(n+1)+waveRise+0.02)
+			end = r.Y + r.H*(float32(waveTop(n+1))+rise+0.02*max(float32(m.shape.force), 1))
 		}
 		p.Transform(ui.Matrix{A: 1, D: 1, X: -x * period, Y: y * r.H}, func() {
-			p.ImageRegion(w.crest, ui.Rect{}, ui.Rect{X: r.X, Y: top, W: 2 * period, H: high})
+			p.ImageRegion(w.crest, ui.Rect{}, ui.Rect{X: r.X, Y: top, W: wide, H: high})
 			// From within the crest's last lines, which are full, so that no line of
 			// what is behind shows between the two.
 			below, light := top+high-1, r.H*waveLight
-			p.FillGradient(ui.Rect{X: r.X, Y: below, W: 2 * period, H: light + 1}, ui.LinearGradient{Angle: 180, From: w.lit, To: w.base}, 0)
-			p.Fill(ui.Rect{X: r.X, Y: below + light, W: 2 * period, H: max(end-below-light, 1)}, w.base, 0)
+			p.FillGradient(ui.Rect{X: r.X, Y: below, W: wide, H: light + 1}, ui.LinearGradient{Angle: 180, From: w.lit, To: w.base}, 0)
+			p.Fill(ui.Rect{X: r.X, Y: below + light, W: wide, H: max(end-below-light, 1)}, w.base, 0)
 		})
 	}
 }
@@ -227,8 +252,8 @@ func waveAt(n int, t time.Duration) (x, y float32) {
 
 // drift is how far a picture has gone after t, of the window: never so far that
 // its edge shows.
-func drift(t time.Duration) (x, y float32) {
-	const most = (driftScale - 1) / 2 * 0.95
+func (v shape) drift(t time.Duration) (x, y float32) {
+	most := driftRoom * v.force / 2 * 0.95
 	sec := t.Seconds() * 2 * math.Pi
 	return float32(most * math.Sin(sec/43)), float32(most * math.Sin(sec/61))
 }
@@ -253,11 +278,12 @@ var drawnByGPU = (*ui.Painter).Accelerated
 // moveLayer paints m, which goes on from where it was after a rest: rest says
 // when something lies over it or the device saves power, nil never. Without a
 // stirrer it never comes to rest by itself.
-func moveLayer(m *moving, rest func() bool, stir *Stirrer) {
+func moveLayer(m *moving, o BackdropOptions, gone *time.Duration) {
+	rest, stir := o.Rest, o.Stir
 	c := ui.Current()
 	var last, until time.Time
-	var gone time.Duration
 	speed, resting := 0.0, false
+	pace, always := 1.0, false
 	var layer ui.Element
 	wake := func() {
 		until = c.Now().Add(stirFor)
@@ -275,7 +301,13 @@ func moveLayer(m *moving, rest func() bool, stir *Stirrer) {
 			}
 		})
 	}
-	ui.Box().Ref(&layer).Style(behind()).PassThrough(true).AccessHidden(true).
+	ui.Effect(func() {
+		b := o.Kind()
+		if pace, always = paceOf(b), b.Always; always {
+			wake()
+		}
+	})
+	ui.Box().Ref(&layer).Style(o.place()).PassThrough(true).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			if p.ReduceMotion() || !drawnByGPU(p) {
 				m.paint(p, r, 0)
@@ -283,7 +315,7 @@ func moveLayer(m *moving, rest func() bool, stir *Stirrer) {
 			}
 			if resting {
 				last = time.Time{}
-				m.paint(p, r, gone)
+				m.paint(p, r, *gone)
 				return
 			}
 			now := p.Now()
@@ -293,21 +325,21 @@ func moveLayer(m *moving, rest func() bool, stir *Stirrer) {
 			if !last.IsZero() { // out of sight it was not painted, and did not move
 				step := min(now.Sub(last), 100*time.Millisecond)
 				to, ease := 1.0, easeFrom
-				if stir != nil && now.After(until) {
+				if stir != nil && !always && now.After(until) {
 					to, ease = 0, easeTo
 				}
 				speed += (to - speed) * (1 - math.Exp(-step.Seconds()/ease.Seconds()))
-				gone += time.Duration(float64(step) * speed)
+				*gone += time.Duration(float64(step) * speed * pace)
 				if to == 0 && speed < 0.02 {
 					speed, last = 0, time.Time{}
-					m.paint(p, r, gone)
+					m.paint(p, r, *gone)
 					return
 				}
 			}
 			last = now
-			m.paint(p, r, gone)
-			if len(m.frames) > 0 {
-				p.RepaintAfter(time.Second / 15) // it changes by a shade or two in a tenth of a second
+			m.paint(p, r, *gone)
+			if len(m.frames) > 0 && pace < 3 {
+				p.RepaintAfter(time.Duration(float64(time.Second) / 15 / max(pace, 1))) // it changes by a shade or two in a tenth of a second
 			} else {
 				p.AnimationFrame()
 			}

@@ -73,6 +73,13 @@ func TestPartOfAVideo(t *testing.T) {
 		t.Fatalf("queued a part that ends before it starts: %q", tt.Texts())
 	}
 	write(t, tt, "Selesai", "2.05") // a number pad has no colon
+	typing := func() bool { n, ok := tt.AccessByRole(ui.RoleTextField, "Selesai"); return ok && n.Focused }
+	if !typing() {
+		t.Fatal("no field to type in")
+	}
+	if tt.Key(0, ui.KeyEnter); typing() {
+		t.Error("the number pad stays over what comes next")
+	}
 	if !tt.HasText("Panjang 0:25 · ≈") {
 		t.Errorf("no length and size: %q", tt.Texts())
 	}

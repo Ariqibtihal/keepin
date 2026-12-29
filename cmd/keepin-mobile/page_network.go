@@ -208,9 +208,14 @@ func (a *app) pickOne(label string, values []string, name func(string) string, n
 
 // networkField is a text field under its name, with a note, "" for none.
 func networkField(f *kui.NetworkForm, label, note string, value *ui.Signal[string], use func(), more func(*ui.TextInputElement)) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	var place ui.Element
+	place = ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Focusable().FocusRing(false)
+	place.Children(func() {
 		name := ui.Text(f.Text(label)()).Style(font(14), s.FontWeight(s.Medium))
-		in := ui.TextInputBase(value).Autocorrect(false).Capitalize(ui.CapitalizeNone).ReturnKey(ui.ReturnDone).OnChange(f.Typed).OnSubmit(use)
+		in := ui.TextInputBase(value).Autocorrect(false).Capitalize(ui.CapitalizeNone).ReturnKey(ui.ReturnDone).OnChange(f.Typed).OnSubmit(func() {
+			place.Focus() // the keyboard goes, which lies over what it says
+			use()
+		})
 		if more != nil {
 			more(in)
 		}

@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"log"
 	"math"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -38,6 +39,8 @@ type BackdropOptions struct {
 	Rest func() bool
 	// Stir tells it of what the user does; without one it moves on and on.
 	Stir *Stirrer
+	// Within has it fill what it is in, as a preview, not the window.
+	Within bool
 }
 
 // drawnFor is what a bitmap was drawn for.
@@ -76,11 +79,15 @@ func BackdropLayer(o BackdropOptions) {
 		if b.Kind == settings.BackdropNone {
 			return drawnFor{}
 		}
+		b.Speed, b.Always = 0, false // not drawn
 		size, dark := c.Size().Get(), c.Theme().Dark
 		w := drawnFor{Backdrop: b, tint: o.Tint(dark), dark: dark, version: o.Version()}
 		if b.Kind != settings.BackdropPicture {
 			w.Blur, w.version, w.tall = 0, 0, size.Height > size.Width
 			w.X, w.Y, w.Zoom = 0, 0, 0
+			if b.Kind != settings.BackdropWaves {
+				w.Often = 0
+			}
 		} else if w.Mix = ""; size.Width > 0 && size.Height > 0 {
 			w.ratio = math.Round(float64(size.Width/size.Height)*20) / 20 // not anew for each step of a window made larger
 		}
@@ -88,6 +95,7 @@ func BackdropLayer(o BackdropOptions) {
 	})
 	var last drawnFor
 	turn := 0
+	var gone time.Duration // how far it has moved, also as it is drawn anew
 	ui.Effect(func() {
 		w := want.Get()
 		turn++
@@ -124,18 +132,21 @@ func BackdropLayer(o BackdropOptions) {
 	ui.OnCleanup(func() { turn++ })
 	ui.Show(func() bool { return drawn.Get() != nil }, func() {
 		ui.Image(func() ui.ImageSource { return drawn.Get() }).Fit(ui.Cover).
-			Style(behind()).PassThrough(true).AccessHidden(true)
+			Style(o.place()).PassThrough(true).AccessHidden(true)
 	})
 	ui.DynamicOn(moves.Get, func(m *moving) {
 		if m != nil {
-			moveLayer(m, o.Rest, o.Stir)
+			moveLayer(m, o, &gone)
 		}
 	})
 }
 
-// behind is the place of the layer: the whole page, and past its sides, where a
-// phone on its side has a camera or its own bar.
-func behind() s.Attr {
+// place is that of the layer: the whole page, and past its sides, where a phone
+// on its side has a camera or its own bar.
+func (o BackdropOptions) place() s.Attr {
+	if o.Within {
+		return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0))
+	}
 	safe := ui.Current().SafeArea()
 	return s.Dynamic(func() s.Attr {
 		in := safe.Get()
@@ -179,7 +190,7 @@ func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
 			width, height = width/3, height/3
 		}
 		out = image.NewRGBA(image.Rect(0, 0, width, height))
-		pattern(out, w.Kind, w.paints(), w.turn)
+		pattern(out, w.Kind, w.paints(), shapeOf(w.Backdrop), w.turn)
 	}
 	legible(out, c, i, clear)
 	return out
@@ -255,7 +266,7 @@ func (p paints) waveOf(n int) (lit, base rgb) {
 const waveLight = 0.11
 
 // pattern draws a kind in p, as it is after turn of its way round.
-func pattern(out *image.RGBA, kind string, p paints, turn float64) {
+func pattern(out *image.RGBA, kind string, p paints, v shape, turn float64) {
 	w, h := float64(out.Rect.Dx()), float64(out.Rect.Dy())
 	side := math.Max(w, h)
 	glow := func(x, y, cx, cy, r float64) float64 {
@@ -263,7 +274,9 @@ func pattern(out *image.RGBA, kind string, p paints, turn float64) {
 		return math.Exp(-d * d * 2.5)
 	}
 	// sway is where something is on its way, from where it is at rest.
-	sway := func(far, at float64) float64 { return far * (math.Sin(2*math.Pi*(turn+at)) - math.Sin(2*math.Pi*at)) }
+	sway := func(far, at float64) float64 {
+		return far * v.force * (math.Sin(2*math.Pi*(turn+at)) - math.Sin(2*math.Pi*at))
+	}
 	ax, ay := 0.05+sway(0.13, 0.05), 0.02+sway(0.09, 0.3)
 	bx, by := 1+sway(0.12, 0.55), 0.45+sway(0.15, 0.1)
 	cx, cy := 0.2+sway(0.17, 0.8), 1.05+sway(0.08, 0.45)
@@ -297,7 +310,7 @@ func pattern(out *image.RGBA, kind string, p paints, turn float64) {
 			case settings.BackdropWaves:
 				for n, wave := range waves {
 					k := float64(n)
-					top := h*waveTop(n) + h*waveRise*math.Sin(fx/w*(3.2+0.7*k)+k*1.9)
+					top := h*waveTop(n) + h*waveRise*v.force*math.Sin(fx/w*(3.2+0.7*k)*v.often+k*1.9)
 					if fy > top-0.5 {
 						// One pixel wide, so that the edge is not a stair.
 						c = c.mix(wave.lit.mix(wave.base, min((fy-top)/(waveLight*h), 1)), min(fy-top+0.5, 1))

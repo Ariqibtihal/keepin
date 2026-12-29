@@ -36,6 +36,9 @@ keeps every version there listed here.
   a picture drifts. It rests while Keepin is out of sight, for who asks the system
   for less motion, and where no graphics card draws the window; on Android also
   while the phone saves its battery and while a video plays.
+- How a background moves is yours to set: its speed, how far it goes, how high
+  and how close together the waves are, and whether it goes on while you do
+  nothing. On Android a preview shows it among the choices.
 - *Glaze*: a clear look. The background shows through the cards, light
   runs along their edges, and on Android the menu bar floats over the page, which
   bends as it passes below.

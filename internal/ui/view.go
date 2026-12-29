@@ -45,6 +45,10 @@ func View(d Deps, onReady func(*App), onQuit func()) func() {
 				d.Appearance(theme) // the title bar and menus follow too
 			}
 			light, dark := Theme(m.shownTint.Get(), false), Theme(m.shownDark.Get(), true)
+			if m.backdrop.Get().Kind == settings.BackdropPicture {
+				WithPhoto(light)
+				WithPhoto(dark)
+			}
 			if m.glass.Get() {
 				WithGlass(light)
 				WithGlass(dark)

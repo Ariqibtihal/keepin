@@ -60,6 +60,10 @@ func TestLookIsKeptAndChecked(t *testing.T) {
 	if s, err := (&Store{Path: path}).Load(); err != nil || !s.Glass || s.Backdrop != (Backdrop{Kind: BackdropWaves, Clear: 50, Moves: true}) {
 		t.Errorf("glass %v, %+v, %v", s.Glass, s.Backdrop, err)
 	}
+	odd := Settings{Backdrop: Backdrop{Kind: BackdropPicture, X: -9000, Y: 700, Zoom: 5000, Mix: "plaid"}}.Normalize().Backdrop
+	if odd != (Backdrop{Kind: BackdropPicture, X: -500, Y: 500, Zoom: MaxZoom}) {
+		t.Errorf("out of range: %+v", odd)
+	}
 	var s Settings
 	s.Tint = "sea"
 	s.SetDarkTint(TintKeepin)

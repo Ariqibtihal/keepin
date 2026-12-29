@@ -24,6 +24,7 @@ func readable(a, b rgb) float64 {
 // frames too, and through glass, in every theme.
 func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 	t.Parallel()
+	mixes := []string{"", "chili", "neon", "turmeric", "candy", "sea"}
 	for _, tint := range append(settings.Tints(), "own:60:100", "own:240:100", hueTint(120)) {
 		for i, dark := range []bool{false, true} {
 			c := colorsOf(tint)
@@ -47,7 +48,7 @@ func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 			at := func(img *image.RGBA, k int) rgb {
 				return rgb{float64(img.Pix[k]), float64(img.Pix[k+1]), float64(img.Pix[k+2])}
 			}
-			w := drawnFor{Backdrop: settings.Backdrop{Clear: 100, Moves: true}, tint: tint, dark: dark, tall: true}
+			w := drawnFor{Backdrop: settings.Backdrop{Clear: 100, Moves: true, Mix: mixes[len(tint)%len(mixes)]}, tint: tint, dark: dark, tall: true}
 			for _, kind := range []string{settings.BackdropGlow, settings.BackdropFade} {
 				var before *image.RGBA
 				for n := 0; n <= moveFrames; n += 4 {
@@ -64,10 +65,10 @@ func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 			}
 			w.Kind = settings.BackdropWaves
 			waves := waveColors(w)
-			for n := range waveCount + 1 {
+			for n := range 2*waveCount + 1 {
 				look("waves", at(waves, 4*n))
-				if n > 0 {
-					look("the edge of a wave", at(waves, 4*n-4).mix(at(waves, 4*n), 0.5))
+				for k := range n {
+					look("the edge of a wave", at(waves, 4*k).mix(at(waves, 4*n), 0.5))
 				}
 			}
 		}
@@ -259,7 +260,7 @@ func TestChooseGlass(t *testing.T) {
 		t.Errorf("waves became %+v", st.Backdrop)
 	}
 	st.Backdrop = settings.Backdrop{Kind: settings.BackdropPicture, Clear: 60}
-	if SetGlass(&st, true); st.Backdrop.Blur != glassBlur {
+	if SetGlass(&st, true); st.Backdrop.Blur != 0 || st.Backdrop.Clear != 60 {
 		t.Errorf("behind glass a picture is %+v", st.Backdrop)
 	}
 }

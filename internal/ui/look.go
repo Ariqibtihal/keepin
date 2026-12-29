@@ -23,6 +23,11 @@ type Look struct {
 	// offers none. HasPicture reports whether one is kept.
 	ChoosePicture func()
 	HasPicture    func() bool
+	// Picture is that picture as its file has it, asked for off the window's
+	// thread, Version changes with it, and Tint is the tint shown.
+	Picture func() []byte
+	Version func() int
+	Tint    func(dark bool) string
 	// Columns is how many cards stand beside each other.
 	Columns func() int
 	// Scale makes the texts larger, as the phone is set to; 0 is a computer,
@@ -170,11 +175,10 @@ func BackdropChooser(l Look) {
 		}
 	}
 	now := func() settings.Backdrop { return l.Settings().Backdrop }
-	clear, blur := ui.NewSignal(0.0), ui.NewSignal(0.0)
+	at := newPlacing()
 	ui.Effect(func() {
 		if b := now(); b.Kind != settings.BackdropNone {
-			clear.Set(float64(b.Clear))
-			blur.Set(float64(b.Blur))
+			at.set(b)
 		}
 	})
 	cards(l, "settings.backdrop", len(order), func() int { return indexOf(order, now().Kind) }, func(i int) {
@@ -188,9 +192,6 @@ func BackdropChooser(l Look) {
 		}
 		l.Change(func(st *settings.Settings) {
 			st.Backdrop = withKind(st.Backdrop, order[i])
-			if order[i] == settings.BackdropPicture {
-				SetGlass(st, st.Glass)
-			}
 		})
 	}, func(i int) func() string {
 		return func() string { return BackdropName(l.Lang(), order[i]) }
@@ -206,7 +207,16 @@ func BackdropChooser(l Look) {
 		default:
 			small := ui.NewMemo(func() *ui.Bitmap {
 				t := c.Theme()
-				return ui.NewBitmap(smallBackdrop(kind, t))
+				var mix *rgb
+				if tint := now().Mix; tint != "" {
+					side := 0
+					if t.Dark {
+						side = 1
+					}
+					m := rgbOf(colorsOf(tint).primary[side])
+					mix = &m
+				}
+				return ui.NewBitmap(smallBackdrop(kind, t, mix))
 			})
 			ui.Image(func() ui.ImageSource { return small.Get() }).Fit(ui.Cover).Style(frame).AccessHidden(true)
 		}
@@ -215,16 +225,20 @@ func BackdropChooser(l Look) {
 		save := settled(func() {
 			l.Change(func(st *settings.Settings) {
 				if st.Backdrop.Kind != settings.BackdropNone {
-					st.Backdrop.Clear, st.Backdrop.Blur = int(clear.Peek()), int(blur.Peek())
+					at.into(&st.Backdrop, (*ui.Signal[float64]).Peek)
 				}
 			})
 		})
+		picture := func() bool { return now().Kind == settings.BackdropPicture }
+		ui.Show(func() bool { return picture() && l.Picture != nil }, func() { backdropEditor(l, at, save) })
 		lookSwitch(l, "settings.backdrop.move", func() bool { return now().Moves }, func(on bool) {
 			l.Change(func(st *settings.Settings) { st.Backdrop.Moves = on && st.Backdrop.Kind != settings.BackdropNone })
 		})
-		lookSlider(l, "settings.backdrop.clear", clear, 0, 100, 5, nil, save)
-		ui.Show(func() bool { return now().Kind == settings.BackdropPicture }, func() {
-			lookSlider(l, "settings.backdrop.blur", blur, 0, 100, 5, nil, save)
+		lookSlider(l, "settings.backdrop.clear", at.clear, 0, 100, 5, nil, save)
+		ui.Show(func() bool { return !picture() }, func() { mixChooser(l) })
+		ui.Show(picture, func() {
+			lookSlider(l, "settings.backdrop.zoom", at.zoom, 0, settings.MaxZoom, 5, nil, save)
+			lookSlider(l, "settings.backdrop.blur", at.blur, 0, 100, 5, nil, save)
 			if l.ChoosePicture != nil {
 				button("secondary", nil, l.t("settings.backdrop.change"), l.ChoosePicture).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
 			}
@@ -251,17 +265,19 @@ func withKind(b settings.Backdrop, kind string) settings.Backdrop {
 	return b
 }
 
-// ShowPicture has the settings show the picture that was just kept.
+// ShowPicture has the settings show the picture that was just kept as it is,
+// from its middle.
 func ShowPicture(st *settings.Settings) {
 	st.Backdrop = withKind(st.Backdrop, settings.BackdropPicture)
-	SetGlass(st, st.Glass)
+	st.Backdrop.X, st.Backdrop.Y, st.Backdrop.Zoom, st.Backdrop.Blur, st.Backdrop.Clear = 0, 0, 0, 0, 100
 }
 
-// smallBackdrop draws a kind of backdrop for its card, in the colors of t.
-func smallBackdrop(kind string, t *ui.Theme) *image.RGBA {
+// smallBackdrop draws a kind of backdrop for its card, in the colors of t and
+// that of mix.
+func smallBackdrop(kind string, t *ui.Theme, mix *rgb) *image.RGBA {
 	of := func(c s.Color) rgb { return rgb{float64(c.R), float64(c.G), float64(c.B)} }
 	out := image.NewRGBA(image.Rect(0, 0, 150, 78))
-	pattern(out, kind, of(t.Background), of(t.Accent), 0)
+	pattern(out, kind, paintsOf(of(t.Background), of(t.Accent), mix, t.Dark), 0)
 	return out
 }
 

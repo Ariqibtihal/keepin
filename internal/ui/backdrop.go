@@ -19,6 +19,9 @@ import (
 // puts that down. Texts lie on it, so each of its pixels gives way to the
 // theme's background as far as they need to be read (legible).
 
+// PictureSide is the longer side of the picture kept, of which a part may show.
+const PictureSide = 2048
+
 // BackdropSide is the longer side of the bitmap, in pixels: enough for a photo
 // that others are read on.
 const BackdropSide = 1280
@@ -46,16 +49,17 @@ type drawnFor struct {
 	// turn is how far a moving one has gone round, from 0 to 1: that of a still
 	// one is 0.
 	turn float64
+	// ratio is how many times as wide as high the window is, which a picture is
+	// cut to; 0 leaves it whole.
+	ratio float64
 }
 
-// colors are those of w's theme, the index of its mode in them, and from which
-// to which a pattern goes.
-func (w drawnFor) colors() (c colors, i int, bg, main rgb) {
+// colors are those of w's theme, and the index of its mode in them.
+func (w drawnFor) colors() (c colors, i int) {
 	if w.dark {
 		i = 1
 	}
-	c = colorsOf(w.tint)
-	return c, i, rgbOf(c.background[i]), rgbOf(c.primary[i])
+	return colorsOf(w.tint), i
 }
 
 // BackdropLayer lies behind what comes after it in a stack. It takes no press,
@@ -76,6 +80,9 @@ func BackdropLayer(o BackdropOptions) {
 		w := drawnFor{Backdrop: b, tint: o.Tint(dark), dark: dark, version: o.Version()}
 		if b.Kind != settings.BackdropPicture {
 			w.Blur, w.version, w.tall = 0, 0, size.Height > size.Width
+			w.X, w.Y, w.Zoom = 0, 0, 0
+		} else if w.Mix = ""; size.Width > 0 && size.Height > 0 {
+			w.ratio = math.Round(float64(size.Width/size.Height)*20) / 20 // not anew for each step of a window made larger
 		}
 		return w
 	})
@@ -132,23 +139,27 @@ func KeepBackdrop(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pictures.Encode(pictures.Blurred(pictures.Fit(img, BackdropSide), 0)), nil
+	return pictures.Encode(pictures.Blurred(pictures.Fit(img, PictureSide), 0)), nil
 }
 
 // drawBackdrop draws w, own being the user's picture.
 func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
-	c, i, bg, main := w.colors()
+	c, i := w.colors()
 	var out *image.RGBA
 	clear := float64(w.Clear) / 100
 	if w.Kind == settings.BackdropPicture {
-		img := own
-		radius := float64(w.Blur) / 100 * 48
+		b := own.Bounds()
+		img := pictures.Fit(cropped(own, cropOf(b.Dx(), b.Dy(), w.ratio, w.Backdrop)), BackdropSide)
+		side := float64(max(img.Bounds().Dx(), img.Bounds().Dy()))
+		radius := float64(w.Blur) / 100 * 48 * side / BackdropSide
 		if radius > 12 { // nothing small is left to see
-			img = pictures.Fit(img, BackdropSide/2)
+			img = pictures.Fit(img, int(side/2))
 			radius /= 2
 		}
 		out = pictures.Blurred(img, int(math.Round(radius)))
-		clear = 0.2 + 0.8*clear
+		tone(out, c, i)
+		faded(out, rgbOf(c.background[i]), clear)
+		return out
 	} else {
 		width, height := 900, 600
 		if w.tall {
@@ -158,7 +169,7 @@ func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
 			width, height = width/3, height/3
 		}
 		out = image.NewRGBA(image.Rect(0, 0, width, height))
-		pattern(out, w.Kind, bg, main, w.turn)
+		pattern(out, w.Kind, w.paints(), w.turn)
 	}
 	legible(out, c, i, clear)
 	return out
@@ -178,13 +189,63 @@ func (a rgb) mix(b rgb, t float64) rgb {
 	return a
 }
 
-// patternShare is how far a pattern goes to the theme's main color, and
-// waveDepth how much of that each wave adds.
-const patternShare, waveDepth = 0.5, 0.17
+// paints are the colors a pattern is drawn in: what it stands on, the theme's own
+// and one beside it.
+type paints struct{ bg, own, other rgb }
 
-// pattern draws a kind in the theme's colors, from its background to its main
-// one, as it is after turn of its way round.
-func pattern(out *image.RGBA, kind string, bg, main rgb, turn float64) {
+// paints are those of w: beside the theme's color that of the tint mixed in, or
+// one a few steps round the color wheel.
+func (w drawnFor) paints() paints {
+	c := colorsOf(w.tint)
+	i := 0
+	if w.dark {
+		i = 1
+	}
+	var mix *rgb
+	if w.Mix != "" {
+		m := rgbOf(colorsOf(w.Mix).primary[i])
+		mix = &m
+	}
+	return paintsOf(rgbOf(c.background[i]), rgbOf(c.primary[i]), mix, w.dark)
+}
+
+func paintsOf(bg, main rgb, mix *rgb, dark bool) paints {
+	p := paints{bg: bg, own: deep(main, dark, 0), other: deep(main, dark, 38)}
+	if mix != nil {
+		p.other = deep(*mix, dark, 0)
+	}
+	return p
+}
+
+// deep is a color of the hue of c, turned, that a background shows as strongly as
+// the texts on it allow: full, and as dark or light as they need it. The theme's
+// main colors are made to stand out from the background, and next to nothing of
+// them was left once texts could be read on them.
+func deep(c rgb, dark bool, turn float64) rgb {
+	_, a, b := pictures.OKLab(c[0]/255, c[1]/255, c[2]/255)
+	chroma, hue := math.Hypot(a, b), math.Atan2(b, a)*180/math.Pi+turn
+	if chroma < 0.02 { // a gray: a breath of warmth
+		chroma, hue = 0.025, 70+turn
+	}
+	if dark {
+		return rgbOf(oklch(0.40, min(chroma*1.7, 0.19), hue))
+	}
+	return rgbOf(oklch(0.86, min(chroma*1.1, 0.12), hue))
+}
+
+// waveOf are the colors of wave n: at its crest, where light falls on it, and
+// further down.
+func (p paints) waveOf(n int) (lit, base rgb) {
+	far := float64(n) / (waveCount - 1)
+	base = p.bg.mix(p.own.mix(p.other, far), 0.38+0.62*far)
+	return base.mix(p.other.mix(p.own, far), 0.35).mix(rgb{255, 255, 255}, 0.05), base
+}
+
+// waveLight is how far down light reaches in a wave, of the height.
+const waveLight = 0.11
+
+// pattern draws a kind in p, as it is after turn of its way round.
+func pattern(out *image.RGBA, kind string, p paints, turn float64) {
 	w, h := float64(out.Rect.Dx()), float64(out.Rect.Dy())
 	side := math.Max(w, h)
 	glow := func(x, y, cx, cy, r float64) float64 {
@@ -197,26 +258,42 @@ func pattern(out *image.RGBA, kind string, bg, main rgb, turn float64) {
 	bx, by := 1+sway(0.12, 0.55), 0.45+sway(0.15, 0.1)
 	cx, cy := 0.2+sway(0.17, 0.8), 1.05+sway(0.08, 0.45)
 	slope := 0.35 + sway(0.45, 0)
+	between := p.own.mix(p.other, 0.5)
+	type shades struct{ lit, base rgb }
+	var waves [waveCount]shades
+	for n := range waves {
+		waves[n].lit, waves[n].base = p.waveOf(n)
+	}
 	for y := range out.Rect.Dy() {
 		fy := float64(y)
 		for x := range out.Rect.Dx() {
 			fx := float64(x)
-			t := 0.0
+			c := p.bg
 			switch kind {
 			case settings.BackdropGlow:
-				t = 0.85*glow(fx, fy, ax, ay, 0.42) + 0.6*glow(fx, fy, bx, by, 0.36) + 0.7*glow(fx, fy, cx, cy, 0.40)
+				one, two, three := glow(fx, fy, ax, ay, 0.46), 0.9*glow(fx, fy, bx, by, 0.40), 0.9*glow(fx, fy, cx, cy, 0.44)
+				all := one + two + three
+				for i := range c {
+					c[i] = (p.own[i]*one + p.other[i]*two + between[i]*three) / all
+				}
+				c = p.bg.mix(c, 1-math.Exp(-1.9*all))
 			case settings.BackdropFade:
 				// Counted from the side it falls away from, so that it begins at 0.
-				t = math.Pow((fy/h+fx/w*slope-min(slope, 0))/(1+math.Abs(slope)), 1.4)
+				t := (fy/h + fx/w*slope - min(slope, 0)) / (1 + math.Abs(slope))
+				const half = 0.55
+				if c = c.mix(p.own, math.Pow(min(t/half, 1), 1.3)); t > half {
+					c = c.mix(p.other, (t-half)/(1-half))
+				}
 			case settings.BackdropWaves:
-				for n := range waveCount {
+				for n, wave := range waves {
 					k := float64(n)
 					top := h*waveTop(n) + h*waveRise*math.Sin(fx/w*(3.2+0.7*k)+k*1.9)
-					// One pixel wide, so that the edge is not a stair.
-					t += waveDepth * min(max(fy-top+0.5, 0), 1)
+					if fy > top-0.5 {
+						// One pixel wide, so that the edge is not a stair.
+						c = c.mix(wave.lit.mix(wave.base, min((fy-top)/(waveLight*h), 1)), min(fy-top+0.5, 1))
+					}
 				}
 			}
-			c := bg.mix(main, min(t, 1)*patternShare)
 			// Wide fades of near colors show bands without a little noise.
 			noise := float64((x*13+y*7+x*y*3)%16)/16 - 0.5
 			out.SetRGBA(x, y, color.RGBA{level(c[0] + noise), level(c[1] + noise), level(c[2] + noise), 255})

@@ -77,16 +77,30 @@ type Backdrop struct {
 	Clear int    `json:"clear"`
 	Blur  int    `json:"blur,omitempty"`
 	Moves bool   `json:"moves,omitempty"`
+	// Mix is a tint whose color a drawn one has beside the theme's, "" for none.
+	Mix string `json:"mix,omitempty"`
+	// X and Y place a picture, from -500 to 500 of what of it is out of sight on
+	// either side, and Zoom is how many percent larger than needed it is.
+	X    int `json:"x,omitempty"`
+	Y    int `json:"y,omitempty"`
+	Zoom int `json:"zoom,omitempty"`
 }
 
 // ClearDefault is how clearly a backdrop shows at first.
-const ClearDefault = 60
+const ClearDefault = 75
+
+// MaxZoom is the largest Zoom of a Backdrop.
+const MaxZoom = 200
 
 func (b Backdrop) normal() Backdrop {
 	if b.Kind == BackdropNone || !slices.Contains(Backdrops(), b.Kind) {
 		return Backdrop{}
 	}
 	b.Clear, b.Blur = min(max(b.Clear, 0), 100), min(max(b.Blur, 0), 100)
+	b.X, b.Y, b.Zoom = min(max(b.X, -500), 500), min(max(b.Y, -500), 500), min(max(b.Zoom, 0), MaxZoom)
+	if b.Mix != "" && !knownTint(b.Mix) {
+		b.Mix = ""
+	}
 	return b
 }
 

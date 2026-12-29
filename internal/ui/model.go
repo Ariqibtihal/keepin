@@ -1258,7 +1258,12 @@ func (m *Model) look() settings.Settings {
 
 // chooser gives them what they need.
 func (m *Model) chooser(columns func() int) Look {
-	l := Look{Lang: m.lang.Get, Settings: m.look, Columns: columns, Change: func(fn func(*settings.Settings)) {
+	l := Look{Lang: m.lang.Get, Settings: m.look, Columns: columns, Version: m.backVersion.Get, Tint: func(dark bool) string {
+		if dark {
+			return m.shownDark.Get()
+		}
+		return m.shownTint.Get()
+	}, Change: func(fn func(*settings.Settings)) {
 		st := ui.Untrack(m.look)
 		fn(&st)
 		m.tint.Set(st.Tint)
@@ -1269,6 +1274,7 @@ func (m *Model) chooser(columns func() int) Look {
 	}}
 	if m.d.ChoosePicture != nil && m.d.Backdrop != nil {
 		l.HasPicture = func() bool { return len(m.d.Backdrop.Get()) > 0 }
+		l.Picture = m.d.Backdrop.Get
 		l.ChoosePicture = func() { m.choosePicture(l) }
 	}
 	return l

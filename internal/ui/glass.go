@@ -79,19 +79,10 @@ func NavFill(color func(*ui.Theme) s.Color) func() s.Color {
 	return throughGlass(func() s.Color { return color(c.Theme()) }, navShare)
 }
 
-// glassBlur is how blurred a picture is at first behind glass.
-const glassBlur = 40
-
 // SetGlass turns glass on or off. It needs something behind it: a glow that
-// moves where there was nothing, and of a sharp picture a softer one.
+// moves where there was nothing.
 func SetGlass(st *settings.Settings, on bool) {
-	if st.Glass = on; !on {
-		return
-	}
-	switch b := &st.Backdrop; {
-	case b.Kind == settings.BackdropNone:
-		*b = settings.Backdrop{Kind: settings.BackdropGlow, Clear: 90, Moves: true}
-	case b.Kind == settings.BackdropPicture && b.Blur < glassBlur:
-		b.Blur = glassBlur
+	if st.Glass = on; on && st.Backdrop.Kind == settings.BackdropNone {
+		st.Backdrop = settings.Backdrop{Kind: settings.BackdropGlow, Clear: 90, Moves: true}
 	}
 }

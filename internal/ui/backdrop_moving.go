@@ -57,17 +57,28 @@ const waveCount = 5
 
 // moving is what a moving backdrop puts down: the frames of a glow or a fade,
 // waves, or one picture.
+//
+// What is drawn is put together in a canvas far smaller than the window, which
+// then covers it with one image: the waves lie over each other, and to paint each
+// over the whole window took a phone's GPU more time than it has for a frame.
 type moving struct {
 	frames []*ui.Bitmap
 	back   s.Color // behind the waves
 	waves  []wave
 	photo  *ui.Bitmap
+
+	canvas *ui.Canvas
+	drawn  time.Duration // when what the canvas has is of
 }
 
-// wave is the crest of one, two of its periods wide, with its color below.
+// canvasSide is the longer side of the canvas, in pixels.
+const canvasSide = 960
+
+// wave is the crest of one, two of its periods wide, with its colors below: where
+// light falls on it, and further down.
 type wave struct {
-	crest *ui.Bitmap
-	color s.Color
+	crest     *ui.Bitmap
+	lit, base s.Color
 }
 
 // waveTop is where the crest of a wave lies at rest, and waveRise how far it
@@ -98,7 +109,7 @@ func drawWaves(w drawnFor) *moving {
 	m := &moving{back: at(0)}
 	const period, height = 512, 64
 	for n := range waveCount {
-		c := colors.RGBAAt(n+1, 0)
+		c := colors.RGBAAt(2*n+1, 0)
 		crest := image.NewNRGBA(image.Rect(0, 0, 2*period, height))
 		for x := range 2 * period {
 			a := float64(x) / period * 2 * math.Pi
@@ -107,19 +118,24 @@ func drawWaves(w drawnFor) *moving {
 				crest.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, level(255 * min(max(float64(y)-top+0.5, 0), 1))})
 			}
 		}
-		m.waves = append(m.waves, wave{ui.NewBitmap(crest), at(n + 1)})
+		m.waves = append(m.waves, wave{ui.NewBitmap(crest), at(2*n + 1), at(2*n + 2)})
 	}
 	return m
 }
 
-// waveColors are the colors before the first wave and below the crest of each,
-// one pixel each.
+// waveColors are the color before the first wave and the two of each, one pixel
+// each.
 func waveColors(w drawnFor) *image.RGBA {
-	c, i, bg, main := w.colors()
-	out := image.NewRGBA(image.Rect(0, 0, waveCount+1, 1))
-	for n := range waveCount + 1 {
-		p := bg.mix(main, waveDepth*float64(n)*patternShare)
-		out.SetRGBA(n, 0, color.RGBA{level(p[0]), level(p[1]), level(p[2]), 255})
+	c, i := w.colors()
+	p := w.paints()
+	all := []rgb{p.bg}
+	for n := range waveCount {
+		lit, base := p.waveOf(n)
+		all = append(all, lit, base)
+	}
+	out := image.NewRGBA(image.Rect(0, 0, len(all), 1))
+	for x, c := range all {
+		out.SetRGBA(x, 0, color.RGBA{level(c[0]), level(c[1]), level(c[2]), 255})
 	}
 	legible(out, c, i, float64(w.Clear)/100)
 	return out
@@ -130,23 +146,43 @@ func (m *moving) paint(p *ui.Painter, r ui.Rect, t time.Duration) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	p.Clip(r, 0, func() {
-		switch {
-		case m.photo != nil:
+	if m.photo != nil {
+		p.Clip(r, 0, func() {
 			x, y := drift(t)
 			at := covering(m.photo, r, driftScale)
 			// Moved, not placed: the edges of what is placed lie on whole pixels,
 			// from one to the next of which something this slow would jump.
 			p.Transform(ui.Matrix{A: 1, D: 1, X: x * r.W, Y: y * r.H}, func() { p.ImageRegion(m.photo, ui.Rect{}, at) })
-		case len(m.waves) > 0:
-			m.paintWaves(p, r, t)
-		case len(m.frames) > 0:
-			n, share := between(t, len(m.frames))
-			p.ImageRegion(m.frames[n], ui.Rect{}, covering(m.frames[n], r, 1))
-			next := m.frames[(n+1)%len(m.frames)]
-			p.ImageRegion(next, ui.Rect{}, covering(next, r, 1), ui.ImageOptions{Tint: s.RGBA(255, 255, 255, share)})
-		}
-	})
+		})
+		return
+	}
+	k := canvasSide / max(r.W, r.H)
+	w, h := max(int(r.W*k), 1), max(int(r.H*k), 1)
+	anew := m.canvas == nil
+	if !anew {
+		cw, ch := m.canvas.Size()
+		anew = cw != w || ch != h
+	}
+	if anew {
+		m.canvas = ui.NewCanvas(w, h)
+	}
+	if anew || t != m.drawn {
+		m.drawn = t
+		m.canvas.Draw(p, func(cp *ui.Painter) { m.scene(cp, ui.Rect{W: float32(w), H: float32(h)}, t) })
+	}
+	p.ImageRegion(m.canvas.Bitmap(), ui.Rect{}, r)
+}
+
+// scene paints what is drawn over r.
+func (m *moving) scene(p *ui.Painter, r ui.Rect, t time.Duration) {
+	if len(m.waves) > 0 {
+		m.paintWaves(p, r, t)
+		return
+	}
+	n, share := between(t, len(m.frames))
+	p.ImageRegion(m.frames[n], ui.Rect{}, covering(m.frames[n], r, 1))
+	next := m.frames[(n+1)%len(m.frames)]
+	p.ImageRegion(next, ui.Rect{}, covering(next, r, 1), ui.ImageOptions{Tint: s.RGBA(255, 255, 255, share)})
 }
 
 func (m *moving) paintWaves(p *ui.Painter, r ui.Rect, t time.Duration) {
@@ -156,11 +192,18 @@ func (m *moving) paintWaves(p *ui.Painter, r ui.Rect, t time.Duration) {
 	for n, w := range m.waves {
 		x, y := waveAt(n, t)
 		top := r.Y + r.H*float32(waveTop(n)) - high/2
+		// As far down as the next one can leave bare.
+		end := r.Y + r.H*1.02
+		if n+1 < len(m.waves) {
+			end = r.Y + r.H*float32(waveTop(n+1)+waveRise+0.02)
+		}
 		p.Transform(ui.Matrix{A: 1, D: 1, X: -x * period, Y: y * r.H}, func() {
 			p.ImageRegion(w.crest, ui.Rect{}, ui.Rect{X: r.X, Y: top, W: 2 * period, H: high})
 			// From within the crest's last lines, which are full, so that no line of
 			// what is behind shows between the two.
-			p.Fill(ui.Rect{X: r.X, Y: top + high - 1, W: 2 * period, H: r.H}, w.color, 0)
+			below, light := top+high-1, r.H*waveLight
+			p.FillGradient(ui.Rect{X: r.X, Y: below, W: 2 * period, H: light + 1}, ui.LinearGradient{Angle: 180, From: w.lit, To: w.base}, 0)
+			p.Fill(ui.Rect{X: r.X, Y: below + light, W: 2 * period, H: max(end-below-light, 1)}, w.base, 0)
 		})
 	}
 }

@@ -36,8 +36,11 @@ func TestBackdropsStayLegible(t *testing.T) {
 	for _, tint := range append(settings.Tints(), "own:60:100", "own:240:100", hueTint(120)) {
 		for i, dark := range []bool{false, true} {
 			c := colorsOf(tint)
-			texts := map[string]rgb{"text": rgbOf(c.text[i]), "muted": rgbOf(c.muted[i]), "error": rgbOf(colError[i])}
 			for _, kind := range settings.Backdrops()[1:] {
+				texts := map[string]rgb{"text": rgbOf(c.text[i]), "muted": rgbOf(c.muted[i]), "error": rgbOf(colError[i])}
+				if kind == settings.BackdropPicture { // errors show on cards and banners
+					texts = map[string]rgb{"text": rgbOf(c.text[i]), "muted": rgbOf(c.text[i]).mix(rgbOf(c.muted[i]), photoMuted)}
+				}
 				img := drawBackdrop(drawnFor{Backdrop: settings.Backdrop{Kind: kind, Clear: 100}, tint: tint, dark: dark, tall: true}, loud)
 				worst, same := map[string]float64{}, true
 				bg := rgbOf(c.background[i])
@@ -67,12 +70,12 @@ func TestBackdropsStayLegible(t *testing.T) {
 }
 
 func TestKeepBackdrop(t *testing.T) {
-	kept, err := KeepBackdrop(pictures.Encode(loudPicture(1600, 400)))
+	kept, err := KeepBackdrop(pictures.Encode(loudPicture(2400, 600)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	img, err := pictures.Decode(kept)
-	if err != nil || img.Bounds().Dx() != BackdropSide {
+	if err != nil || img.Bounds().Dx() != PictureSide {
 		t.Fatalf("%v, %v", img, err)
 	}
 	if _, err := KeepBackdrop([]byte("no picture")); err == nil {
@@ -113,4 +116,56 @@ func TestBackdropLayer(t *testing.T) {
 	wait("picture", func() bool { return at() != chili && reads == 1 })
 	b.Set(settings.Backdrop{})
 	wait("nothing", func() bool { return at() == none })
+}
+
+// A photo is to be seen: its tones keep their order and stay well apart.
+func TestPhotoKeepsItsTones(t *testing.T) {
+	ramp := image.NewRGBA(image.Rect(0, 0, 256, 1))
+	for x := range 256 {
+		ramp.SetRGBA(x, 0, color.RGBA{uint8(x), uint8(x), uint8(x), 255})
+	}
+	for _, tint := range []string{"keepin", "sea", "ink", "neon"} {
+		for _, dark := range []bool{false, true} {
+			img := drawBackdrop(drawnFor{Backdrop: settings.Backdrop{Kind: settings.BackdropPicture, Clear: 100}, tint: tint, dark: dark}, ramp)
+			v := func(x int) int { return int(img.Pix[4*x]) }
+			for x := 1; x < 256; x++ {
+				if v(x) < v(x-1) {
+					t.Fatalf("%s, dark %v: %d is darker than %d", tint, dark, x, x-1)
+				}
+			}
+			// From shadow to light, and between the tones of a face.
+			if v(240)-v(15) < 75 || v(200)-v(90) < 25 {
+				t.Errorf("%s, dark %v: shadow %d, 90 at %d, 200 at %d, light %d", tint, dark, v(15), v(90), v(200), v(240))
+			}
+		}
+	}
+}
+
+// What of a picture shows covers the window, stays inside the picture, and goes
+// where it is dragged.
+func TestCropOfAPicture(t *testing.T) {
+	for _, size := range [][2]int{{1600, 900}, {900, 1600}, {1000, 1000}, {7, 2000}} {
+		for _, ratio := range []float64{0.45, 1, 1.6} {
+			for _, b := range []settings.Backdrop{{}, {X: -500, Y: -500}, {X: 500, Y: 500, Zoom: 200}, {X: 130, Y: -70, Zoom: 60}} {
+				r := cropOf(size[0], size[1], ratio, b)
+				if !r.In(image.Rect(0, 0, size[0], size[1])) || r.Empty() {
+					t.Fatalf("%v in %v by %+v: %v", size, ratio, b, r)
+				}
+				if got := float64(r.Dx()) / float64(r.Dy()); size[0] > 100 && math.Abs(got-ratio) > 0.03 {
+					t.Errorf("%v in %v by %+v: %v is %.2f", size, ratio, b, r, got)
+				}
+			}
+		}
+	}
+	left, right := cropOf(1600, 900, 0.5, settings.Backdrop{X: -500}), cropOf(1600, 900, 0.5, settings.Backdrop{X: 500})
+	if left.Min.X != 0 || right.Max.X != 1600 {
+		t.Errorf("from %v to %v", left, right)
+	}
+	// Pulled to the right by half of what shows, more of its left is seen.
+	if at := dragged(0, 0.5, 1600, 450); at >= 0 || at < -500 {
+		t.Errorf("dragged to %v", at)
+	}
+	if at := dragged(120, 0.5, 450, 450); at != 120 {
+		t.Errorf("one that fits went to %v", at)
+	}
 }

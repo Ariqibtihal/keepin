@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
+	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
 )
 
@@ -97,6 +98,10 @@ func (a *app) view() {
 		ui.Effect(func() {
 			light, dark := kui.Theme(tint.Get()[0], false), kui.Theme(tint.Get()[1], true)
 			light.FontSize, dark.FontSize = sizeBody*l.scale, sizeBody*l.scale
+			if a.prefs.Get().Backdrop.Kind == settings.BackdropPicture {
+				kui.WithPhoto(light)
+				kui.WithPhoto(dark)
+			}
 			if a.prefs.Get().Glass {
 				kui.WithGlass(light)
 				kui.WithGlass(dark)

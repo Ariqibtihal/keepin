@@ -29,7 +29,9 @@ keeps every version there listed here.
 - Seventeen color themes in place of five, colors of your own from a hue and a
   strength, and other colors for the dark than for the light.
 - A background behind the pages: a glow, a gradient, waves, or a picture of your
-  own, as clear and as blurred as you like. Texts stay readable on every one.
+  own, as opaque as you like. Another color can be mixed into the drawn ones. A
+  picture is placed on a preview of the app: drag it, make it larger, blur it.
+  Texts stay readable on every one.
 - *Moving background*: the glow and the gradient change slowly, the waves run and
   a picture drifts. It rests while Keepin is out of sight, for who asks the system
   for less motion, and where no graphics card draws the window; on Android also

@@ -184,7 +184,7 @@ func TestChooseBackdrop(t *testing.T) {
 		d.Backdrop = kept
 		d.ChoosePicture = func() (string, error) { asked++; return path, fail }
 	})
-	if h.has("Kejelasan") {
+	if h.has("Opasitas") {
 		t.Error("a slider with no background")
 	}
 	h.pick("Ombak")

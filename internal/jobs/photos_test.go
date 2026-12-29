@@ -123,3 +123,51 @@ func TestAnotherPictureNameIsSavedAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// failingAlbum saves two pictures of three, tells of the first only, and fails.
+type failingAlbum struct {
+	*photoEngine
+	err error
+}
+
+func (f *failingAlbum) Run(ctx context.Context, job engine.Job, progress func(engine.Progress)) (*engine.Result, error) {
+	f.got <- job
+	progress(engine.Progress{Stage: engine.StageDownloading, Done: 700, FilesDone: 1, FilesAll: 3})
+	tracks := []engine.Track{{File: "src0.picture", Stored: 700}, {File: "src1.picture", Stored: 300}, {File: "src2.picture"}}
+	job.Saved(engine.Checkpoint{OptionID: job.Option.ID, Tracks: tracks})
+	if f.err != nil {
+		return nil, f.err
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// The files told as saved are those on disk: progress is told now and then,
+// and a run that failed for good keeps none.
+func TestFilesToldAreThoseOnDisk(t *testing.T) {
+	eng := &failingAlbum{photoEngine: &photoEngine{newFake(), make(chan engine.Job, 4)}}
+	m := New(eng, 1)
+	media := album()
+	j, err := m.AddChosen(media, planner.Options(media)[0], t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-eng.got
+	waitFor(t, m, "two on disk", func([]Job) bool { m.mu.Lock(); defer m.mu.Unlock(); return stored(m.entries[0].cp) == 1000 })
+	m.Pause(j.ID)
+	js := waitFor(t, m, "paused", func(js []Job) bool { return js[0].State == Paused })
+	if js[0].FilesDone != 2 || js[0].FilesAll != 3 || js[0].Done != 1000 {
+		t.Errorf("paused with %d of %d files, %d bytes", js[0].FilesDone, js[0].FilesAll, js[0].Done)
+	}
+	eng.err = apperr.New(apperr.MediaInvalid, "a damaged picture")
+	m.Resume(j.ID)
+	<-eng.got
+	waitFor(t, m, "failed", func(js []Job) bool { return js[0].State == Failed })
+	m.mu.Lock()
+	m.closed = true // nothing starts: the job waits
+	m.mu.Unlock()
+	m.Retry(j.ID)
+	if j := m.Snapshot()[0]; j.State != Waiting || j.Done != 0 || j.FilesDone != 0 {
+		t.Errorf("tried again it tells of %d files that went", j.FilesDone)
+	}
+}

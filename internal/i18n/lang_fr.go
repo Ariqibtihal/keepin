@@ -402,7 +402,7 @@ func french() map[string]string {
 		"settings.follow.note":               "La couleur d'accent vient de l'image de la vidéo ouverte ou en cours de téléchargement.",
 		"settings.font":                      "Police",
 		"settings.font.system":               "Police de l'appareil",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Glaçure",
 		"settings.glass.note":                "Du verre transparent sur l'arrière-plan, avec de la lumière sur les bords.",
 		"settings.history":                   "Garder l'historique",
 		"settings.history.note":              "L'historique est conservé sur cet ordinateur, au plus les 500 derniers téléchargements. Le désactiver arrête les nouvelles entrées ; l'existant reste jusqu'à ce que vous l'effaciez dans Historique.",

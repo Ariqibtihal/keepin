@@ -402,7 +402,7 @@ func thai() map[string]string {
 		"settings.follow.note":               "สีเน้นมาจากภาพของวิดีโอที่คุณเปิดหรือกำลังดาวน์โหลด",
 		"settings.font":                      "ฟอนต์",
 		"settings.font.system":               "ฟอนต์ของอุปกรณ์",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "เคลือบเงา",
 		"settings.glass.note":                "กระจกใสเหนือพื้นหลัง มีแสงที่ขอบ",
 		"settings.history":                   "เก็บประวัติ",
 		"settings.history.note":              "ประวัติเก็บอยู่บนคอมพิวเตอร์เครื่องนี้ ไม่เกิน 500 การดาวน์โหลดล่าสุด เมื่อปิดจะไม่เพิ่มรายการใหม่ ประวัติเดิมยังอยู่จนกว่าคุณจะล้างในหน้าประวัติ",

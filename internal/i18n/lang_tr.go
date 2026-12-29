@@ -402,7 +402,7 @@ func turkish() map[string]string {
 		"settings.follow.note":               "Vurgu rengi, açtığınız veya indirmekte olduğunuz videonun resminden alınır.",
 		"settings.font":                      "Yazı tipi",
 		"settings.font.system":               "Cihazın yazı tipi",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Cam sırı",
 		"settings.glass.note":                "Arka planın üzerinde saydam cam, kenarlarında ışık.",
 		"settings.history":                   "Geçmişi tut",
 		"settings.history.note":              "Geçmiş bu bilgisayarda tutulur, en fazla son 500 indirme. Kapatmak yeni kayıtları durdurur; mevcut geçmiş, Geçmiş sayfasından temizleyene kadar kalır.",

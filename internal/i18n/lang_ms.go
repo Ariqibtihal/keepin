@@ -402,7 +402,7 @@ func malay() map[string]string {
 		"settings.follow.note":               "Warna aksen diambil daripada gambar video yang anda buka atau sedang muat turun.",
 		"settings.font":                      "Fon",
 		"settings.font.system":               "Fon peranti",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Licau",
 		"settings.glass.note":                "Kaca jernih di atas latar, dengan cahaya di tepinya.",
 		"settings.history":                   "Simpan sejarah",
 		"settings.history.note":              "Sejarah disimpan pada komputer ini, paling banyak 500 muat turun terakhir. Mematikannya menghentikan entri baharu; sejarah yang disimpan kekal sehingga anda mengosongkannya dalam Sejarah.",

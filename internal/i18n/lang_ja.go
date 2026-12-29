@@ -402,7 +402,7 @@ func japanese() map[string]string {
 		"settings.follow.note":               "アクセントカラーは、開いた動画やダウンロード中の動画の画像から取得します。",
 		"settings.font":                      "フォント",
 		"settings.font.system":               "端末のフォント",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "グレーズ",
 		"settings.glass.note":                "背景の上の透明なガラス。縁が光ります。",
 		"settings.history":                   "履歴を残す",
 		"settings.history.note":              "履歴はこのパソコンに、直近500件まで保存します。オフにすると新しい記録は追加されません。保存済みの履歴は、「履歴」で消去するまで残ります。",

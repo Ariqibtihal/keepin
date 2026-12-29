@@ -402,7 +402,7 @@ func chinese() map[string]string {
 		"settings.follow.note":               "强调色取自你打开或正在下载的视频的图片。",
 		"settings.font":                      "字体",
 		"settings.font.system":               "设备字体",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "釉面",
 		"settings.glass.note":                "背景上的透明玻璃，边缘泛光。",
 		"settings.history":                   "保留历史记录",
 		"settings.history.note":              "历史记录保存在这台电脑上，最多保留最近 500 个下载。关闭后不再新增记录；已有记录会一直保留，直到你在“历史记录”中清除。",

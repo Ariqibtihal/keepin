@@ -402,7 +402,7 @@ func italian() map[string]string {
 		"settings.follow.note":               "Il colore principale viene dall'immagine del video che hai aperto o che stai scaricando.",
 		"settings.font":                      "Carattere",
 		"settings.font.system":               "Font del dispositivo",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Smalto",
 		"settings.glass.note":                "Vetro trasparente sullo sfondo, con luce sui bordi.",
 		"settings.history":                   "Conserva la cronologia",
 		"settings.history.note":              "La cronologia è conservata su questo computer, al massimo gli ultimi 500 download. Disattivandola non si aggiungono nuove voci; quella esistente resta finché non la svuoti in Cronologia.",

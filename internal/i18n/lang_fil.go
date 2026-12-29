@@ -402,7 +402,7 @@ func filipino() map[string]string {
 		"settings.follow.note":               "Galing ang accent color sa larawan ng video na binuksan mo o dina-download.",
 		"settings.font":                      "Font",
 		"settings.font.system":               "Font ng device",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Glaze",
 		"settings.glass.note":                "Malinaw na salamin sa ibabaw ng background, may liwanag sa gilid.",
 		"settings.history":                   "I-save ang history",
 		"settings.history.note":              "Naka-save ang history sa computer na ito, hanggang sa huling 500 download. Kapag in-off, wala nang bagong entry; mananatili ang dati hanggang i-clear mo sa History.",

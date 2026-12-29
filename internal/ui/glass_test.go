@@ -238,7 +238,7 @@ func TestChooseGlass(t *testing.T) {
 	h := lookHarness(t, settings.Defaults(), nil)
 	flip := func() { // it moves from then on, so nothing settles
 		t.Helper()
-		if err := h.tt.Click("Glazing"); err != nil {
+		if err := h.tt.Click("Glaze"); err != nil {
 			t.Fatal(err)
 		}
 		h.moment()

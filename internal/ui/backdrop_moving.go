@@ -37,7 +37,7 @@ const (
 const (
 	// stirFor is how long it moves on after the user did something, and
 	// easeTo and easeFrom how gently it comes to rest and sets off again.
-	stirFor  = 7 * time.Second
+	stirFor  = 5 * time.Second
 	easeTo   = 900 * time.Millisecond
 	easeFrom = 250 * time.Millisecond
 )
@@ -71,8 +71,14 @@ type moving struct {
 	drawn  time.Duration // when what the canvas has is of
 }
 
-// canvasSide is the longer side of the canvas, in pixels.
-const canvasSide = 960
+// canvasSide is the longer side of the canvas, in pixels: the waves have an edge,
+// a glow and a fade nothing small.
+func (m *moving) canvasSide() float32 {
+	if len(m.waves) > 0 {
+		return 880
+	}
+	return 420
+}
 
 // wave is the crest of one, two of its periods wide, with its colors below: where
 // light falls on it, and further down.
@@ -156,7 +162,7 @@ func (m *moving) paint(p *ui.Painter, r ui.Rect, t time.Duration) {
 		})
 		return
 	}
-	k := canvasSide / max(r.W, r.H)
+	k := m.canvasSide() / max(r.W, r.H)
 	w, h := max(int(r.W*k), 1), max(int(r.H*k), 1)
 	anew := m.canvas == nil
 	if !anew {

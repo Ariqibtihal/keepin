@@ -402,7 +402,7 @@ func vietnamese() map[string]string {
 		"settings.follow.note":               "Màu nhấn lấy từ ảnh của video bạn đã mở hoặc đang tải.",
 		"settings.font":                      "Phông chữ",
 		"settings.font.system":               "Phông chữ thiết bị",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Men kính",
 		"settings.glass.note":                "Kính trong suốt trên nền, viền ánh sáng.",
 		"settings.history":                   "Lưu lịch sử",
 		"settings.history.note":              "Lịch sử được lưu trên máy tính này, tối đa 500 lượt tải gần nhất. Tắt đi sẽ ngừng ghi mục mới; lịch sử đã có vẫn còn cho đến khi bạn xóa trong Lịch sử.",

@@ -155,7 +155,7 @@ func TestChooseGlass(t *testing.T) {
 }
 
 // In glass the navigation floats over the page, whose last item stays clear of it.
-func TestGlazingKeepsTheEndOfAPageClear(t *testing.T) {
+func TestGlazeKeepsTheEndOfAPageClear(t *testing.T) {
 	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
 	a.set(func(s *settings.Settings) { kui.SetGlass(s, true) })
 	shows(tt, pageSettings, a)

@@ -7,7 +7,7 @@ import (
 	"keepin.my.id/desktop/internal/settings"
 )
 
-// Glass (Settings > Appearance > Glazing) lets the background through the cards of
+// Glass (Settings > Appearance > Glaze) lets the background through the cards of
 // the pages and the navigation. What opens over a page, as a menu, a dialog or a
 // sheet, stays whole, for texts lie below it, and so do fields. A text can be
 // read on glass as on what it is made of: on the card's own color, and on each

@@ -402,7 +402,7 @@ func portuguese() map[string]string {
 		"settings.follow.note":               "A cor de destaque vem da imagem do vídeo que você abriu ou está baixando.",
 		"settings.font":                      "Fonte",
 		"settings.font.system":               "Fonte do dispositivo",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Vidrado",
 		"settings.glass.note":                "Vidro transparente sobre o fundo, com luz nas bordas.",
 		"settings.history":                   "Manter histórico",
 		"settings.history.note":              "O histórico fica neste computador, com no máximo os últimos 500 downloads. Desativá-lo interrompe novos registros; o histórico guardado permanece até você limpá-lo em Histórico.",

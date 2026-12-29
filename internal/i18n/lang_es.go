@@ -402,7 +402,7 @@ func spanish() map[string]string {
 		"settings.follow.note":               "El color de acento se toma de la imagen del video que abriste o que se está descargando.",
 		"settings.font":                      "Fuente",
 		"settings.font.system":               "Fuente del dispositivo",
-		"settings.glass":                     "Glazing",
+		"settings.glass":                     "Vidriado",
 		"settings.glass.note":                "Cristal transparente sobre el fondo, con luz en los bordes.",
 		"settings.history":                   "Guardar historial",
 		"settings.history.note":              "El historial se guarda en este equipo, como máximo las últimas 500 descargas. Si lo desactivas, no se añaden entradas nuevas; lo guardado se conserva hasta que lo borres en Historial.",

@@ -77,8 +77,15 @@ func (a *app) backdrop() {
 		Tint: a.tint, Version: a.backVersion.Get,
 		Picture: func() []byte { data, _ := os.ReadFile(a.backdropFile()); return data },
 		Stir:    &a.stir,
-		// A video has the phone's work for itself.
-		Rest: func() bool { return a.savesPower.Get() || a.player.now.Get() != nil },
+		// A video has the phone's work for itself, and a sheet that slides over the
+		// page, but for the one that chooses what moves.
+		Rest: func() bool {
+			if a.savesPower.Get() || a.player.now.Get() != nil {
+				return true
+			}
+			b := a.sheet.body.Get()
+			return a.sheet.open.Get() && b != nil && b.label != i18n.T(lang(), "settings.backdrop")
+		},
 	})
 	a.askPower()
 }

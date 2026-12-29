@@ -1,4 +1,4 @@
-// Package tikwm finds a public TikTok video through tikwm.com, a third
+// Package tikwm finds a public TikTok video or slideshow through tikwm.com, a third
 // party the owner chose (2026-12-22) and Keepin's web app uses too, for
 // hosts that do not run yt-dlp (Android). The post's link is sent to that
 // service. The files come from TikTok's own media servers, without the
@@ -6,6 +6,7 @@
 package tikwm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -79,23 +80,26 @@ type answer struct {
 }
 
 type post struct {
-	ID       string            `json:"id"`
-	Title    string            `json:"title"`
-	Duration float64           `json:"duration"`
-	Cover    string            `json:"cover"`
-	Origin   string            `json:"origin_cover"`
-	Play     string            `json:"play"`
-	HDPlay   string            `json:"hdplay"`
-	Size     int64             `json:"size"`
-	HDSize   int64             `json:"hd_size"`
-	Images   []json.RawMessage `json:"images"`
-	Author   struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Duration float64  `json:"duration"`
+	Cover    string   `json:"cover"`
+	Origin   string   `json:"origin_cover"`
+	Play     string   `json:"play"`
+	HDPlay   string   `json:"hdplay"`
+	Size     int64    `json:"size"`
+	HDSize   int64    `json:"hd_size"`
+	Images   []string `json:"images"`
+	// Live are the clips of a slideshow of live photos, one per picture. The
+	// service does not document them: any other shape counts as none.
+	Live   json.RawMessage `json:"live_images"`
+	Author struct {
 		Name string `json:"nickname"`
 		User string `json:"unique_id"`
 	} `json:"author"`
 }
 
-// Fetch finds the video of l. A service that asks to slow down is asked
+// Fetch finds the video or the pictures of l. A service that asks to slow down is asked
 // once more after its pause. Any other failure is final.
 func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error) {
 	a, err := c.ask(ctx, l.URL)
@@ -112,14 +116,12 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 	if l.ID != "" && p.ID != l.ID {
 		return nil, apperr.New(apperr.Unavailable, "tikwm answered with another post")
 	}
+	author := cmp.Or(p.Author.Name, p.Author.User)
 	// A slideshow's "play" is only its music.
 	if len(p.Images) > 0 {
-		return nil, apperr.New(apperr.NoVideo, "the post is a slideshow")
+		return c.photos(l, p, author)
 	}
-	out := ytdlp.Post{ID: p.ID, Title: title(p), Author: p.Author.Name, Duration: time.Duration(p.Duration * float64(time.Second))}
-	if out.Author == "" {
-		out.Author = p.Author.User
-	}
+	out := ytdlp.Post{ID: p.ID, Title: title(p), Author: author, Duration: time.Duration(p.Duration * float64(time.Second))}
 	// The whole frame, a WebP, before the smaller JPEG cut out of its middle.
 	for _, raw := range []string{p.Origin, p.Cover} {
 		if u := c.media(raw); u != "" {
@@ -142,6 +144,27 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 		add("sd", p.Play, p.Size)
 	}
 	return ytdlp.FromPost(ctx, c.HTTP, l, out, Route)
+}
+
+// photos are the pictures of a slideshow.
+func (c *Client) photos(l link.Link, p post, author string) (*platform.Media, error) {
+	var clips []string
+	if json.Unmarshal(p.Live, &clips) != nil || len(clips) != len(p.Images) {
+		clips = make([]string, len(p.Images))
+	}
+	var list []platform.Photo
+	for i, raw := range p.Images {
+		f := platform.Photo{URL: c.media(raw)}
+		if f.URL == "" {
+			return nil, apperr.New(apperr.NoFormat, "a picture's server is not one of TikTok's")
+		}
+		f.Clip = c.media(clips[i])
+		list = append(list, f)
+	}
+	return &platform.Media{
+		Platform: string(l.Platform), ID: p.ID, PageURL: l.URL, Title: title(p), Author: author,
+		Thumbnails: platform.PhotoThumbnails(list), Streams: platform.PhotoStreams(list), FetchedAt: time.Now(), Route: Route,
+	}, nil
 }
 
 // limited matches the service's own words, such as "Free Api Limit: 1

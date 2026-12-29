@@ -65,7 +65,8 @@ func Play(path, mime string) error {
 }
 
 // Gallery copies the file at path into the phone's shared media under name:
-// videos into Movies/Keepin and audio into Music/Keepin, where galleries and
+// videos into Movies/Keepin, pictures into Pictures/Keepin and audio into
+// Music/Keepin, where galleries and
 // players find them and where they stay when Keepin is removed. It returns
 // the folder. Before Android 10 it reports errors.ErrUnsupported.
 func Gallery(ctx context.Context, path, name, mime string) (string, error) {

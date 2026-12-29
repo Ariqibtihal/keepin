@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/media/piccheck"
 	"keepin.my.id/desktop/internal/netroute"
 	pics "keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/planner"
@@ -155,7 +157,9 @@ type app struct {
 	refused       *ui.Signal[string]
 	lookup        *ui.Signal[*engine.Lookup]
 	selected      *ui.Signal[int]
-	part          *kui.Part // the part of the video shown to keep
+	photos        *ui.Signal[*kui.Photos] // of the post found, nil for a video
+	photoPick     *ui.Signal[string]      // the option of those chosen, "" for none
+	part          *kui.Part               // the part of the video shown to keep
 	thumb         *ui.Signal[*ui.Bitmap]
 	thumbErr      *ui.Signal[bool]
 	thumbTint     *ui.Signal[string] // the colors it asks for, "" without it
@@ -199,6 +203,7 @@ func newApp(root string, eng jobs.Engine, ph device) *app {
 		diagnostic: ui.NewSignal(""), details: ui.NewSignal(false),
 		connection: ui.NewSignal(phone.Connection{}), refused: ui.NewSignal(""), noGallery: ui.NewSignal(false),
 		lookup: ui.NewSignal[*engine.Lookup](nil), selected: ui.NewSignal(0), part: kui.NewPart(),
+		photos: ui.NewSignalFunc[*kui.Photos](nil, nil), photoPick: ui.NewSignal(""),
 		thumb: ui.NewSignal[*ui.Bitmap](nil), thumbErr: ui.NewSignal(false), thumbTint: ui.NewSignal(""), backVersion: ui.NewSignal(0),
 		jobs:   ui.NewSignalFunc[[]jobs.Job](nil, nil),
 		listed: ui.NewSignalFunc[[]row](nil, nil), files: ui.NewSignalFunc[[]row](nil, nil),
@@ -255,6 +260,11 @@ func sweep(dir string, saved jobs.Saved) {
 		keep[r.Key] = true
 		if r.Resume != nil && r.Resume.Final != "" {
 			keep[filepath.Base(r.Resume.Final)] = true
+		}
+		if r.Resume != nil {
+			for _, f := range r.Resume.Files { // of a post of pictures
+				keep[filepath.Base(f.Final)] = true
+			}
 		}
 	}
 	entries, err := os.ReadDir(dir)
@@ -901,6 +911,11 @@ func (a *app) show(r *engine.Lookup) {
 	a.selected.Set(firstChoice(r.Options, planner.Preference(a.prefs.Peek().Quality)))
 	a.part.Reset(r.Media.Duration, a.named.part)
 	a.loadThumb(r.Media)
+	p := kui.PostPhotos(r, a.engine, lang, a.onUI, a.photoPick.Set)
+	a.photos.Set(p)
+	if p != nil {
+		a.photoPick.Set(p.ID())
+	}
 	a.lookup.Set(r)
 }
 
@@ -989,11 +1004,14 @@ func (a *app) cancelLookup() {
 }
 
 func (a *app) download() {
-	r, i := a.lookup.Peek(), a.selected.Peek()
-	if r == nil || i < 0 || i >= len(r.Options) {
+	r := a.lookup.Peek()
+	if r == nil {
 		return
 	}
-	opt := r.Options[i]
+	var opt planner.Option
+	if !ui.Untrack(func() (ok bool) { opt, ok = a.chosen(r.Options); return ok }) {
+		return
+	}
 	part, problem := a.part.Range()
 	if problem != "" {
 		return // the button is off, and the times say why
@@ -1049,7 +1067,9 @@ func jobText(j jobs.Job) string {
 		if j.Interrupted {
 			s = tr("Terhenti saat Keepin ditutup", "Stopped when Keepin closed")
 		}
-		if j.Done > 0 {
+		if files := partsText(j); files != "" {
+			s += " · " + trf("%s tersimpan", "%s saved", files)
+		} else if j.Done > 0 {
 			s += " · " + trf("%s tersimpan", "%s saved", size(j.Done))
 		}
 		return s
@@ -1088,6 +1108,9 @@ func progressText(j jobs.Job) string {
 	if j.Total > 0 {
 		s = fmt.Sprintf("%s %d%% · %s / %s", tr("Mengunduh", "Downloading"), int(100*j.Fraction()), size(j.Done), size(j.Total))
 	}
+	if files := partsText(j); files != "" {
+		s += " · " + files
+	}
 	if j.Speed > 0 {
 		s += " · " + i18n.Speed(lang(), j.Speed)
 	}
@@ -1109,7 +1132,7 @@ func mimeOf(name string) string {
 	case ".webm":
 		return "audio/webm" // Keepin saves WebM for audio only
 	}
-	return "application/octet-stream"
+	return cmp.Or(piccheck.Types[strings.ToLower(filepath.Ext(name))], "application/octet-stream")
 }
 
 // service keeps the phone's notification in step with the queue. The

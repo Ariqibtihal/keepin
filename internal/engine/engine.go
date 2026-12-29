@@ -61,6 +61,9 @@ type Progress struct {
 	Stage Stage
 	Done  int64
 	Total int64
+	// FilesDone of FilesAll are complete, for a post of pictures while it is
+	// downloaded: its sizes are rarely told. FilesAll is 0 otherwise.
+	FilesDone, FilesAll int
 	// Whole tells of a job for a part that a source cannot give its part
 	// alone: it is downloaded whole, and cut here.
 	Whole bool
@@ -473,6 +476,9 @@ type Checkpoint struct {
 	Out   string `json:"out,omitempty"`
 	Final string `json:"final,omitempty"`
 	Size  int64  `json:"size,omitempty"`
+	// Files are the same three for each file of a post of pictures, the
+	// first included.
+	Files []File `json:"files,omitempty"`
 }
 
 // Track is one source's resume point.
@@ -543,7 +549,10 @@ func Discard(dir, key string) {
 
 // Result is a finished, verified file.
 type Result struct {
-	Path     string
+	Path string
+	// Paths are the files of a post of pictures, in its order, Path the
+	// first and Size all of them; nil for a single result.
+	Paths    []string
 	Size     int64
 	Duration time.Duration
 	// MP4 is the contract check of an MP4 or M4A result.
@@ -640,6 +649,9 @@ func (e *Engine) Run(ctx context.Context, job Job, progress func(Progress)) (res
 
 	rep := newReporter(progress, e.ProgressEvery)
 	cp := &checkpoints{saved: job.Saved}
+	if opt.Kind == planner.Photo {
+		return e.runPhotos(ctx, job, work, resume, cp, rep)
+	}
 	paths, downloaded, refreshes, err := e.download(ctx, job, work, resume, cp, rep)
 	if err != nil {
 		return nil, e.reroute(ctx, job, cp.stored(), err)
@@ -821,6 +833,9 @@ func folderFailure(ctx context.Context, work string, err error) error {
 // it was fails with restart_needed.
 func (e *Engine) place(ctx context.Context, job Job, rep *reporter) (*Result, error) {
 	r := job.Resume
+	if job.Option.Kind == planner.Photo {
+		return e.placePhotos(ctx, job, rep)
+	}
 	out, err := finished(job.Dir, job.Key, *r)
 	if err != nil {
 		return nil, err
@@ -903,6 +918,9 @@ func deleted(dir string, err error) bool {
 // moved into it: the file of a move that failed can be left there while
 // another program holds it.
 func Release(dir string, cp Checkpoint) {
+	for _, f := range cp.Files {
+		Release(dir, Checkpoint{Final: f.Final})
+	}
 	if filepath.Dir(cp.Final) == filepath.Clean(dir) && emptyFile(cp.Final) {
 		os.Remove(cp.Final)
 	}
@@ -918,27 +936,37 @@ func (e *Engine) Settle(dir, key string, cp Checkpoint) (*Result, error) {
 	if cp.Final == "" {
 		return nil, apperr.New(apperr.RestartNeeded, "nothing to settle")
 	}
+	if len(cp.Files) > 0 {
+		return e.settlePhotos(dir, key, cp)
+	}
 	out, err := finished(dir, key, cp)
 	if err != nil {
 		return nil, err
 	}
 	if out != "" {
-		final := cp.Final
-		if !emptyFile(final) {
-			// The claimed name went, or was taken since: claim another.
-			ext := filepath.Ext(final)
-			if final, err = e.Storage.Claim(dir, strings.TrimSuffix(filepath.Base(final), ext), ext); err != nil {
-				return nil, apperr.Wrap(apperr.FolderDenied, err, "naming the result")
-			}
+		if cp.Final, err = e.settle(dir, out, cp.Final); err != nil {
+			return nil, err
 		}
-		if err := fsutil.Replace(e.Storage.Move, out, final); err != nil {
-			os.Remove(final)
-			return nil, apperr.Wrap(apperr.FolderDenied, err, "moving the result into place")
-		}
-		cp.Final = final
 	}
 	Discard(dir, key)
 	return &Result{Path: cp.Final, Size: cp.Size}, nil
+}
+
+// settle moves out into its claimed name final, or into another one where
+// that went or was taken since, and returns the name.
+func (e *Engine) settle(dir, out, final string) (string, error) {
+	if !emptyFile(final) {
+		ext := filepath.Ext(final)
+		var err error
+		if final, err = e.Storage.Claim(dir, strings.TrimSuffix(filepath.Base(final), ext), ext); err != nil {
+			return "", apperr.Wrap(apperr.FolderDenied, err, "naming the result")
+		}
+	}
+	if err := fsutil.Replace(e.Storage.Move, out, final); err != nil {
+		os.Remove(final)
+		return "", apperr.Wrap(apperr.FolderDenied, err, "moving the result into place")
+	}
+	return final, nil
 }
 
 // checkpoints keeps a run's resume point and passes each change on.
@@ -953,6 +981,7 @@ func (c *checkpoints) set(fn func(*Checkpoint)) {
 	fn(&c.cp)
 	cp := c.cp
 	cp.Tracks = append([]Track(nil), c.cp.Tracks...)
+	cp.Files = slices.Clone(c.cp.Files)
 	c.mu.Unlock()
 	if c.saved != nil {
 		c.saved(cp)
@@ -1498,10 +1527,28 @@ type reporter struct {
 	mu    sync.Mutex
 	last  time.Time
 	cur   Stage
+	// part and parts are those of Progress.
+	part, parts int
 }
 
 func newReporter(fn func(Progress), every time.Duration) *reporter {
 	return &reporter{fn: fn, every: every}
+}
+
+// at is the progress to tell; r.mu is held.
+func (r *reporter) at(s Stage, done, total int64) Progress {
+	p := Progress{Stage: s, Done: done, Total: total, Whole: r.whole}
+	if s == StageDownloading {
+		p.FilesDone, p.FilesAll = r.part, r.parts
+	}
+	return p
+}
+
+// count sets how many of a post's files are complete.
+func (r *reporter) count(part, parts int) {
+	r.mu.Lock()
+	r.part, r.parts = part, parts
+	r.mu.Unlock()
 }
 
 func (r *reporter) stage(s Stage, done, total int64) {
@@ -1510,8 +1557,9 @@ func (r *reporter) stage(s Stage, done, total int64) {
 	}
 	r.mu.Lock()
 	r.cur, r.last = s, time.Now()
+	p := r.at(s, done, total)
 	r.mu.Unlock()
-	r.fn(Progress{Stage: s, Done: done, Total: total, Whole: r.whole})
+	r.fn(p)
 }
 
 func (r *reporter) update(s Stage, done, total int64) {
@@ -1524,12 +1572,16 @@ func (r *reporter) update(s Stage, done, total int64) {
 		return
 	}
 	r.cur, r.last = s, time.Now()
+	p := r.at(s, done, total)
 	r.mu.Unlock()
-	r.fn(Progress{Stage: s, Done: done, Total: total, Whole: r.whole})
+	r.fn(p)
 }
 
 func (r *reporter) flush(s Stage, done, total int64) {
 	if r.fn != nil {
-		r.fn(Progress{Stage: s, Done: done, Total: total, Whole: r.whole})
+		r.mu.Lock()
+		p := r.at(s, done, total)
+		r.mu.Unlock()
+		r.fn(p)
 	}
 }

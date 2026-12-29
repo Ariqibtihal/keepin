@@ -174,6 +174,12 @@ func TestSiteShapes(t *testing.T) {
 		"https://www.douyin.com/user/MS4w?modal_id=" + dy:       {Douyin, dyPage, dy},
 		"https://www.iesdouyin.com/share/video/" + dy + "/?x=1": {Douyin, "https://www.iesdouyin.com/share/video/" + dy + "/", dy},
 		"https://v.douyin.com/Ab_c-12/":                         {Douyin, "https://v.douyin.com/Ab_c-12/", ""},
+		// Posts of pictures.
+		"https://www.douyin.com/note/" + dy + "?previous_page=app": {Douyin, "https://www.douyin.com/note/" + dy, dy},
+		"https://m.douyin.com/share/note/" + dy + "/":              {Douyin, "https://m.douyin.com/share/note/" + dy + "/", dy},
+		"https://www.douyin.com/slides/" + dy:                      {Douyin, "https://www.douyin.com/slides/" + dy, dy},
+		"https://www.iesdouyin.com/share/note/" + dy + "/?x=1":     {Douyin, "https://www.iesdouyin.com/share/note/" + dy + "/", dy},
+		"https://www.iesdouyin.com/share/slides/" + dy + "/":       {Douyin, "https://www.iesdouyin.com/share/slides/" + dy + "/", dy},
 
 		"https://www.bilibili.com/video/" + bv + "/?spm_id_from=1": {Bilibili, bvPage, bv},
 		"https://m.bilibili.com/video/" + bv:                       {Bilibili, bvPage, bv},

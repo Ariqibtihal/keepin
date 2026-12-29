@@ -120,7 +120,7 @@ func historyItem(m *Model, key string) {
 			ui.Text(func() string { return m.dayName(get().At) }).Style(subText, s.PaddingTop(16), s.PaddingBottom(4)).
 				Role(ui.RoleHeading).Level(2)
 		})
-		missing := func() bool { return !m.exists(get().Path) }
+		missing := func() bool { return m.gone(get()) }
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.PaddingY(rowPad(m, 12, 5)), s.Wrap(true),
 			s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(hairline)).Role(ui.RoleListItem).
 			Label(func() string { return get().Title }).Children(func() {
@@ -161,7 +161,7 @@ func entryOf(m *Model, key string) history.Entry {
 // historyOpen shows an entry's file in its folder, while it is there.
 func historyOpen(m *Model, get func() history.Entry, missing func() bool) {
 	ui.Show(func() bool { return !missing() }, func() {
-		button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(get().Path) }).Style(smallPill).
+		button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(m.firstThere(get().Paths())) }).Style(smallPill).
 			Label(m.tf("job.open.of", func() []any { return []any{get().Title} }))
 	})
 }
@@ -180,7 +180,7 @@ const historyCardHeight = 284
 // the grid has no headings.
 func historyCard(m *Model, key string) {
 	get := func() history.Entry { return entryOf(m, key) }
-	missing := func() bool { return !m.exists(get().Path) }
+	missing := func() bool { return m.gone(get()) }
 	tile().Style(s.Height(s.Fill)).Role(ui.RoleGroup).Label(func() string { return get().Title }).Children(func() {
 		thumb(m, func() string { return key }, func() string { return get().Title }, func() bool { return audioEntry(get()) },
 			s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0), s.Radius(0))

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"keepin.my.id/desktop/internal/media/piccheck"
 )
 
 const (
@@ -19,7 +21,7 @@ const (
 // Saved is a finished download whose picture may be missing.
 type Saved struct{ Key, Path string }
 
-// Draw makes a picture from a saved video, no longer than side. It returns
+// Draw makes a picture from a saved video or picture, no longer than side. It returns
 // once ctx ends, also when the system never answers.
 type Draw func(ctx context.Context, path string, side int) (image.Image, error)
 
@@ -35,7 +37,7 @@ func (s *Store) Fill(ctx context.Context, files []Saved, wanted func(key string)
 			return
 		}
 		drive := filepath.VolumeName(f.Path)
-		if !video(f.Path) || stuck[drive] || s.Has(f.Key) || !wanted(f.Key) {
+		if !drawable(f.Path) || stuck[drive] || s.Has(f.Key) || !wanted(f.Key) {
 			continue
 		}
 		one, cancel := context.WithTimeout(ctx, drawWait)
@@ -54,11 +56,11 @@ func (s *Store) Fill(ctx context.Context, files []Saved, wanted func(key string)
 	}
 }
 
-// video reports a file that has a picture to draw: sound keeps its note.
-func video(path string) bool {
+// drawable reports a file that has a picture to draw: sound keeps its note.
+func drawable(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".mp4", ".webm":
 		return true
 	}
-	return false
+	return piccheck.Named(path)
 }

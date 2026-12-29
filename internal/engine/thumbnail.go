@@ -42,6 +42,17 @@ func (e *Engine) Picture(ctx context.Context, m *platform.Media, accept func([]b
 	return e.picture(ctx, pictures(m), accept)
 }
 
+// Photo downloads the picture of a post with the given number, to choose it
+// by, when accept, which decodes it, takes it.
+func (e *Engine) Photo(ctx context.Context, m *platform.Media, number int, accept func([]byte) error) ([]byte, error) {
+	for _, s := range m.Streams {
+		if s.Photo == number && s.Container == platform.Picture {
+			return e.picture(ctx, []platform.Thumbnail{{URL: s.URL}}, accept)
+		}
+	}
+	return nil, apperr.New(apperr.Unavailable, "the post has no picture %d", number)
+}
+
 // pictures are the media's thumbnails in the order Picture tries them.
 func pictures(m *platform.Media) []platform.Thumbnail {
 	var w, h int

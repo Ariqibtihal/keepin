@@ -171,6 +171,7 @@ func (m *Manager) Restore(q Saved) {
 			if o := &e.job.Option; o.Width > 0 && o.Height > 0 {
 				o.Class = platform.ClassOf(o.Width, o.Height) // an older Keepin's short side
 			}
+			e.job.FilesDone, e.job.FilesAll = savedFiles(e.job.Option, e.cp)
 		}
 		switch {
 		case r.Resume != nil && r.Resume.Final != "":
@@ -178,7 +179,7 @@ func (m *Manager) Restore(q Saved) {
 				res, err := s.Settle(r.Dir, r.Key, *r.Resume)
 				if err == nil {
 					e.cp = nil
-					e.job.State, e.job.Path, e.job.Size = Done, res.Path, res.Size
+					e.job.State, e.job.Path, e.job.Paths, e.job.Size = Done, res.Path, res.Paths, res.Size
 					done = append(done, e.job)
 					break
 				}
@@ -216,6 +217,19 @@ func (m *Manager) Restore(q Saved) {
 		}
 	}
 	m.notify(true)
+}
+
+// savedFiles counts the files of a post of pictures, and those that cp holds.
+func savedFiles(opt planner.Option, cp *engine.Checkpoint) (part, parts int) {
+	if opt.Kind != planner.Photo || cp == nil {
+		return 0, 0
+	}
+	for _, t := range cp.Tracks {
+		if t.Stored > 0 {
+			part++
+		}
+	}
+	return part, len(opt.Streams)
 }
 
 // Pending counts the jobs put back by Restore that wait to go on.

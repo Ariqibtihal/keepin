@@ -14,6 +14,14 @@ keeps every version there listed here.
 
 ### Added
 
+- Posts of pictures are saved as pictures: Douyin notes, slides and live
+  photos, TikTok slideshows and RedNote posts. A live photo is saved with its
+  short clip. One download takes the whole post, or only the pictures you
+  choose, each in the best quality the site offers and under its real type
+  (JPEG, WebP, PNG, HEIC or AVIF).
+- A saved post is one entry in the queue and the history. Its preview goes from
+  picture to picture. On Android, sharing, copying, deleting and saving to the
+  gallery, under *Pictures/Keepin*, take all of its files.
 - A new Keepin speaks the language of the device, English where it has none of
   its languages. One that ran before keeps its own.
 - Seventeen color themes in place of five, colors of your own from a hue and a
@@ -62,6 +70,7 @@ keeps every version there listed here.
 
 ### Fixed
 
+- A TikTok slideshow or a Douyin note was refused as a post without a video.
 - Android: a post shared by TikTok Lite is found; the link to the app that comes
   with it had the whole text refused.
 - Windows: the banner about a newer Keepin stays once that version is

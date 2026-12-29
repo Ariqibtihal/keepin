@@ -68,6 +68,8 @@ func qualityHint(m *Model) {
 // format.
 func optionName(l i18n.Lang, o planner.Option) string {
 	switch {
+	case o.Kind == planner.Photo:
+		return PhotosName(l, o)
 	case o.Kind == planner.Video:
 		return i18n.F(l, "format.class", planner.ClassLabel(o.Class))
 	case o.Container == planner.WebM:
@@ -81,6 +83,9 @@ func optionName(l i18n.Lang, o planner.Option) string {
 // optionSpoken is an option's accessible name: its name with the real
 // dimensions and codec, as "MP4 · 1080p, 1080 × 1920, H.264".
 func optionSpoken(l i18n.Lang, o planner.Option) string {
+	if o.Kind == planner.Photo {
+		return optionName(l, o)
+	}
 	if o.Kind == planner.Video {
 		spoken := []string{optionName(l, o), fmt.Sprintf("%d × %d", o.Width, o.Height), planner.CodecName(o.VideoCodec)}
 		if !planner.PlaysEverywhere(o.VideoCodec) {
@@ -405,7 +410,10 @@ func resultState(m *Model, compact func() bool) {
 					if lk == nil {
 						return ""
 					}
-					parts := []string{lk.Link.Platform.Name(), i18n.Clock(lk.Media.Duration)}
+					parts := []string{lk.Link.Platform.Name()}
+					if m.photos.Get() == nil {
+						parts = append(parts, i18n.Clock(lk.Media.Duration))
+					}
 					if lk.Media.Author != "" {
 						parts = append(parts, lk.Media.Author)
 					}
@@ -419,15 +427,23 @@ func resultState(m *Model, compact func() bool) {
 				})
 			})
 		})
-		// Video and Audio, switched with the arrow keys (Astryx TabList).
-		ui.Tabs(m.tab, i18n.T(m.lang.Peek(), "tab.video"), i18n.T(m.lang.Peek(), "tab.audio")).Label(m.t("tabs.label"))
-		ui.DynamicOn(func() string {
-			return fmt.Sprintf("%d %s %p", m.tab.Get(), m.lang.Get(), m.result.Get())
-		}, func(string) {
-			formatRows(m, compact)
+		ui.Dynamic(func() {
+			if p := m.photos.Get(); p != nil {
+				photoChoice(m, p)
+				return
+			}
+			// Video and Audio, switched with the arrow keys (Astryx TabList).
+			ui.Tabs(m.tab, i18n.T(m.lang.Peek(), "tab.video"), i18n.T(m.lang.Peek(), "tab.audio")).Label(m.t("tabs.label"))
+			ui.DynamicOn(func() string {
+				return fmt.Sprintf("%d %s %p", m.tab.Get(), m.lang.Get(), m.result.Get())
+			}, func(string) {
+				formatRows(m, compact)
+			})
 		})
-		ui.Show(m.part.Offered, func() { ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(hairline)) })
-		m.part.View(PartLook{Body: bodyText, Meta: metaText, Height: 40}, m.lang.Get, m.picked)
+		ui.Show(func() bool { return m.photos.Get() == nil }, func() {
+			ui.Show(m.part.Offered, func() { ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(hairline)) })
+			m.part.View(PartLook{Body: bodyText, Meta: metaText, Height: 40}, m.lang.Get, m.picked)
+		})
 	})
 }
 
@@ -440,29 +456,15 @@ func resultState(m *Model, compact func() bool) {
 func pickRow(m *Model) {
 	ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Role(ui.RoleGroup).Label(m.t("pick.label")).Children(func() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true), s.Width(s.Fill)).Children(func() {
-			ui.Text(m.t("pick.label")).Style(metaText)
-			ui.SelectNamed(m.pick, func() []string {
-				var ids []string
-				if lk := m.result.Get(); lk != nil {
-					for _, o := range lk.Options {
-						ids = append(ids, o.ID)
+			// Pictures are chosen one by one in the card below.
+			ui.Show(func() bool { return m.photos.Get() != nil }, func() {
+				ui.Text(func() string {
+					if o, ok := m.picked(); ok {
+						return optionName(m.lang.Get(), o)
 					}
-				}
-				return ids
-			}, func(id string) string {
-				l := m.lang.Get()
-				if lk := m.result.Get(); lk != nil {
-					if o, ok := planner.Find(lk.Options, id); ok {
-						return optionName(l, o)
-					}
-				}
-				return i18n.T(l, "pick.none")
-			}).Label(m.t("pick.a11y")).OnChange(func() {
-				// An audio choice shows the Audio tab, a video one Video.
-				if o, ok := m.picked(); ok {
-					m.tab.Set(tabOf(o.Kind))
-				}
-			})
+					return ""
+				}).Style(bodyText, s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
+			}, func() { qualityPick(m) })
 			// The format chosen, in full: dimensions, codec, frame rate, size.
 			ui.Text(func() string {
 				o, ok := m.picked()
@@ -503,9 +505,39 @@ func pickRow(m *Model) {
 	})
 }
 
+// qualityPick is the dropdown of the formats a video offers.
+func qualityPick(m *Model) {
+	ui.Text(m.t("pick.label")).Style(metaText)
+	ui.SelectNamed(m.pick, func() []string {
+		var ids []string
+		if lk := m.result.Get(); lk != nil {
+			for _, o := range lk.Options {
+				ids = append(ids, o.ID)
+			}
+		}
+		return ids
+	}, func(id string) string {
+		l := m.lang.Get()
+		if lk := m.result.Get(); lk != nil {
+			if o, ok := planner.Find(lk.Options, id); ok {
+				return optionName(l, o)
+			}
+		}
+		return i18n.T(l, "pick.none")
+	}).Label(m.t("pick.a11y")).OnChange(func() {
+		// An audio choice shows the Audio tab, a video one Video.
+		if o, ok := m.picked(); ok {
+			m.tab.Set(tabOf(o.Kind))
+		}
+	})
+}
+
 // optionDetails are an option's real dimensions, codec and frame rate, or
 // its audio codec and file type.
 func optionDetails(l i18n.Lang, o planner.Option) []string {
+	if o.Kind == planner.Photo {
+		return nil // the name says it
+	}
 	if o.Kind == planner.Video {
 		out := []string{fmt.Sprintf("%d × %d", o.Width, o.Height), planner.CodecName(o.VideoCodec)}
 		if o.FPS > 0 {
@@ -537,6 +569,9 @@ func pickNote(m *Model) string {
 			return i18n.T(l, "pick.silent")
 		}
 		return m.part.Problem(l) // told here too, beside the button it turns off
+	}
+	if m.photos.Get() != nil {
+		return i18n.T(l, "photos.pick")
 	}
 	kind := kindOfTab(m.tab.Get())
 	if !hasKind(lk.Options, kind) {

@@ -191,7 +191,7 @@ type device interface {
 	Gallery(ctx context.Context, path, name, mime string) (string, error)
 	HasGallery(ctx context.Context) (bool, error)
 	SaveCopy(path, name string) (string, error)
-	Share(path string) error
+	Share(paths []string) error
 	Play(path, mime string) error
 	OpenExternal(url string) error
 	// Install hands an APK of Keepin to Android's installer. It returns
@@ -234,8 +234,8 @@ func (realPhone) Gallery(ctx context.Context, path, name, mime string) (string, 
 func (realPhone) SaveCopy(path, name string) (string, error) {
 	return mygo.Dialog.SaveCopy(path, name)
 }
-func (realPhone) Share(path string) error {
-	return mygo.Share(mygo.ShareOptions{Files: []string{path}})
+func (realPhone) Share(paths []string) error {
+	return mygo.Share(mygo.ShareOptions{Files: paths})
 }
 func (realPhone) Play(path, mime string) error  { return phone.Play(path, mime) }
 func (realPhone) OpenExternal(url string) error { return mygo.Shell.OpenExternal(url) }

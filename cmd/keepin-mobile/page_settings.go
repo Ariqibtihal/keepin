@@ -162,7 +162,7 @@ func (a *app) downloadSettings() {
 		ui.Show(func() bool { return !a.noGallery.Get() }, func() {
 			a.toggle(tr("Simpan otomatis ke galeri atau Musik", "Save to the gallery or Music automatically"), func() string {
 				if a.prefs.Get().Gallery {
-					return tr("Setiap unduhan juga disalin ke Movies/Keepin atau Music/Keepin", "Every download is also copied to Movies/Keepin or Music/Keepin")
+					return tr("Setiap unduhan juga disalin ke Movies/Keepin, Pictures/Keepin, atau Music/Keepin", "Every download is also copied to Movies/Keepin, Pictures/Keepin or Music/Keepin")
 				}
 				return tr("Unduhan hanya ada di Keepin sampai kamu menyimpannya", "Downloads are in Keepin only until you save them")
 			}, func(p settings.Settings) bool { return p.Gallery }, func(p *settings.Settings, on bool) { p.Gallery = on })

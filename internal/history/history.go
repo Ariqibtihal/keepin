@@ -10,6 +10,9 @@ package history
 
 import (
 	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +47,56 @@ type Entry struct {
 	// Part is the part of the media the file holds, where only one was
 	// saved; Seconds is its length then.
 	Part clip.Range `json:"part,omitzero"`
+	// Files are the names of the files of a post of pictures, all of them in
+	// Path's folder and Path the first. None for a single file.
+	Files []string `json:"files,omitempty"`
+}
+
+// Paths are the entry's files. A name that leads out of the folder is no
+// name Keepin wrote, and is left out.
+func (e Entry) Paths() []string {
+	if len(e.Files) == 0 {
+		return []string{e.Path}
+	}
+	dir := filepath.Dir(e.Path)
+	var out []string
+	for _, name := range e.Files {
+		if name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\:`) {
+			out = append(out, filepath.Join(dir, name))
+		}
+	}
+	return out
+}
+
+// Names are the entry's Files of paths, nil for a single one.
+func Names(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = filepath.Base(p)
+	}
+	return out
+}
+
+// Types tells what the files of a post of pictures are, the same in every
+// language: "JPG", "JPG × 9 · MP4 × 3".
+func Types(paths []string) string {
+	var exts []string
+	count := map[string]int{}
+	for _, p := range paths {
+		ext := strings.ToUpper(strings.TrimPrefix(filepath.Ext(p), "."))
+		if count[ext]++; count[ext] == 1 {
+			exts = append(exts, ext)
+		}
+	}
+	if len(paths) > 1 {
+		for i, ext := range exts {
+			exts[i] = fmt.Sprintf("%s × %d", ext, count[ext])
+		}
+	}
+	return strings.Join(exts, " · ")
 }
 
 type file struct {
@@ -191,7 +244,7 @@ func (s *Store) Change(key string, edit func(*Entry)) error {
 		e := s.entries[i]
 		edit(&e)
 		e.Key = key
-		if e == s.entries[i] {
+		if reflect.DeepEqual(e, s.entries[i]) {
 			return nil
 		}
 		next := append([]Entry(nil), s.entries...)

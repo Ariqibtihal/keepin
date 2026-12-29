@@ -200,9 +200,10 @@ var shapes = map[Platform][]*regexp.Regexp{
 		regexp.MustCompile(`^(?:www\.|mobile\.)?(?:x|twitter)\.com/(?:[A-Za-z0-9_]+|i(?:/web)?)/status/(\d+)(?:/(?:video|photo)/\d)?/?$`),
 	},
 	Douyin: {
+		// A note holds pictures, a slides post pictures that may move.
 		regexp.MustCompile(`^v\.douyin\.com/[A-Za-z0-9_-]+/?$`),
-		regexp.MustCompile(`^(?:www\.|m\.)?douyin\.com/(?:share/)?video/(\d+)/?$`),
-		regexp.MustCompile(`^(?:www\.|m\.)?iesdouyin\.com/share/video/(\d+)/?$`),
+		regexp.MustCompile(`^(?:www\.|m\.)?douyin\.com/(?:share/)?(?:video|note|slides)/(\d+)/?$`),
+		regexp.MustCompile(`^(?:www\.|m\.)?iesdouyin\.com/share/(?:video|note|slides)/(\d+)/?$`),
 	},
 	Bilibili: {
 		regexp.MustCompile(`^(?:www\.|m\.)?bilibili\.com/(?:en/)?video/(BV1[0-9A-Za-z]{9}|av\d+)/?$`),

@@ -46,6 +46,7 @@ type fakePhone struct {
 	folder     phone.Folder
 	languages  []string
 	copied     []string // "folder name"
+	shared     []string // paths
 	draw       func(from, to string) (phone.Picture, error)
 	picture    func(to string) (bool, error)
 	install    func(path string) (bool, error)
@@ -115,7 +116,12 @@ func (p *fakePhone) SaveCopy(string, string) (string, error) {
 	p.copies++
 	return "content://copy", nil
 }
-func (p *fakePhone) Share(string) error        { return nil }
+func (p *fakePhone) Share(paths []string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.shared = append(p.shared, paths...)
+	return nil
+}
 func (p *fakePhone) Play(string, string) error { return errors.New("no player") }
 func (p *fakePhone) Install(_ context.Context, path string) (bool, error) {
 	return p.install(path)

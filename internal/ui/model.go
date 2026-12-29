@@ -119,6 +119,9 @@ type Deps struct {
 	// Play. FullScreen has the window fill the screen, or not; Awake keeps
 	// the screen on while a video plays. Either may be nil.
 	Playback func(path string) (Playback, error)
+	// ReadPicture reads a saved picture to show it large, off the window's
+	// thread; nil shows none.
+	ReadPicture func(path string) ([]byte, error)
 	// Stream readies a video at its address, to watch before it is saved;
 	// nil offers none. It may use the network and runs off the window's
 	// thread, where open then starts it.
@@ -270,7 +273,9 @@ type Model struct {
 	fail     *ui.Signal[failure]
 	thumb    *ui.Signal[*ui.Bitmap]
 	thumbErr *ui.Signal[bool]
-	tab      *ui.Signal[int]
+	// photos are the pictures of a post found, nil for a video.
+	photos *ui.Signal[*Photos]
+	tab    *ui.Signal[int]
 	// pick is the option ID chosen for the video on screen: the queue
 	// preference applied to its own formats, "" when none fits (PRD 6.2,
 	// v1.3). Choosing another never changes the preference.
@@ -357,6 +362,11 @@ type Model struct {
 	shownDark *ui.Memo[string] // in the dark
 	preview   *ui.Signal[string]
 	playErr   *ui.Signal[bool]
+	// page is which file of a post of pictures the preview shows, still that
+	// file when it is a picture, and stillErr whether it cannot be shown.
+	page     *ui.Signal[int]
+	still    *ui.Signal[still]
+	stillErr *ui.Signal[bool]
 	// playing is what plays in the preview, nil for nothing, and whole
 	// whether it fills the window.
 	playing *ui.Signal[Playback]
@@ -466,6 +476,10 @@ func newModel(d Deps) *Model {
 		notify:      ui.NewSignal(st.Notifies()),
 		preview:     ui.NewSignal(""),
 		playErr:     ui.NewSignal(false),
+		photos:      ui.NewSignalFunc[*Photos](nil, nil),
+		page:        ui.NewSignal(0),
+		still:       ui.NewSignal(still{}),
+		stillErr:    ui.NewSignal(false),
 		playing:     ui.NewSignal[Playback](nil),
 		watching:    ui.NewSignal(""),
 		whole:       ui.NewSignal(false),
@@ -776,6 +790,7 @@ func (m *Model) search() {
 		m.thumb.Set(nil)
 		m.foundTint.Set("")
 		m.pick.Set("")
+		m.setPhotos(nil)
 		m.asked = text
 		m.needTool(components.YtDlp)
 		return
@@ -790,6 +805,7 @@ func (m *Model) search() {
 	m.foundTint.Set("")
 	m.thumbErr.Set(false)
 	m.pick.Set("")
+	m.setPhotos(nil)
 	m.asked = text
 	c := m.ctx
 	go func() {
@@ -826,6 +842,7 @@ func (m *Model) search() {
 			m.pick.Set(picked.ID)
 			m.part.Reset(lk.Media.Duration, lk.Link.Part)
 			m.tab.Set(tabOf(kind))
+			m.setPhotos(lk)
 			m.state.Set(lkResult)
 			m.ctx.Announce(m.now("announce.found", lk.Media.Title))
 			m.loadThumb(gen, lk.Media)
@@ -909,6 +926,7 @@ func (m *Model) dropResult() {
 	m.foundTint.Set("")
 	m.thumbErr.Set(false)
 	m.pick.Set("")
+	m.setPhotos(nil)
 	m.lastPick = nil
 	m.asked = ""
 }
@@ -938,7 +956,7 @@ func isAudioPref(p planner.Preference) bool {
 // largest within the preference); none leaves Download off, with a reason.
 func (m *Model) syncPick(tab int) {
 	lk := m.result.Peek()
-	if lk == nil {
+	if lk == nil || m.photos.Peek() != nil { // pictures have no tabs
 		return
 	}
 	kind := kindOfTab(tab)
@@ -1374,6 +1392,9 @@ func (m *Model) jobLine(j jobs.Job) string {
 		} else if j.Done > 0 {
 			parts = append(parts, i18n.F(l, "state.received", i18n.Size(l, j.Done)))
 		}
+		if j.FilesAll > 1 {
+			parts = append(parts, i18n.F(l, "state.files", j.FilesDone, j.FilesAll))
+		}
 		if j.Speed > 0 {
 			parts = append(parts, i18n.Speed(l, j.Speed))
 		}
@@ -1381,9 +1402,11 @@ func (m *Model) jobLine(j jobs.Job) string {
 			parts = append(parts, i18n.F(l, "state.remaining", i18n.Clock(j.ETA)))
 		}
 	}
-	if (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && j.Done > 0 {
+	if (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && (j.Done > 0 || j.FilesDone > 0) {
 		// The last position, kept (PRD 4.4).
-		if j.Total > 0 {
+		if j.FilesAll > 1 {
+			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.files", j.FilesDone, j.FilesAll)))
+		} else if j.Total > 0 {
 			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.of", i18n.Size(l, j.Done), i18n.Size(l, j.Total))))
 		} else {
 			parts = append(parts, i18n.F(l, "state.saved", i18n.Size(l, j.Done)))
@@ -1474,7 +1497,13 @@ func jobName(j jobs.Job) string {
 	if j.Path != "" {
 		// Once saved, name the file as it is on disk (titles are cleaned
 		// up for the file system).
-		return filepath.Base(j.Path)
+		if len(j.Paths) < 2 {
+			return filepath.Base(j.Path)
+		}
+		return j.Title // several files, each with its number
+	}
+	if photosJob(j) {
+		return j.Title // each file has its own type
 	}
 	if j.HasOption && j.Title != "" && j.Title != j.PageURL {
 		return j.Title + j.Option.Container.Ext()
@@ -1516,8 +1545,10 @@ func (m *Model) reloadHistory() {
 	go func() {
 		gone := map[string]bool{}
 		for _, e := range entries {
-			if !m.d.Exists(e.Path) {
-				gone[e.Path] = true
+			for _, p := range e.Paths() {
+				if !m.d.Exists(p) {
+					gone[p] = true
+				}
 			}
 		}
 		c.Post(func() {

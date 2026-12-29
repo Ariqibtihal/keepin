@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"strings"
 
 	"github.com/egoist/mygo"
 
@@ -48,6 +49,12 @@ func openURL(u string) error {
 		return err
 	}
 	return mygo.Shell.OpenExternal(u)
+}
+
+// noticeBody is a notification's text as the system takes it: Linux's desktops
+// read markup in it, links and pictures too, and it may hold a site's title.
+func noticeBody(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 // drawer draws a saved video with FFmpeg, once the user has installed it:

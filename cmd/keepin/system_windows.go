@@ -18,5 +18,8 @@ func reveal(path string) error { return hostfs.Reveal(path) }
 func play(path string) error   { return hostfs.Play(path) }
 func openURL(u string) error   { return hostfs.OpenURL(u) }
 
+// noticeBody is a notification's text as the system takes it.
+func noticeBody(s string) string { return s }
+
 // drawer has the Shell draw a saved video.
 func drawer(*components.Manager, tool.Runner) pictures.Draw { return hostfs.Thumbnail }

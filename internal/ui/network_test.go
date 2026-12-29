@@ -125,7 +125,7 @@ func (n *netHarness) write(field, text string) {
 // whole address pasted fills the fields, the password goes to the system's
 // store and never to settings.json, and going back to no proxy is one press.
 func TestNetworkManualProxy(t *testing.T) {
-	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	n := newNetHarness(t, 960, 2800, false, settings.Defaults())
 	if n.tt.HasText("Alamat proxy") {
 		t.Fatal("the fields of a manual proxy show without it")
 	}
@@ -176,7 +176,7 @@ func TestNetworkManualProxy(t *testing.T) {
 
 // Where the system keeps no password, the screen says how long it lasts.
 func TestNetworkWithoutPasswordStore(t *testing.T) {
-	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	n := newNetHarness(t, 960, 2800, false, settings.Defaults())
 	n.vault.full = true
 	n.press("Manual")
 	n.write("Alamat proxy", "http://ana:word@proxy.example:8080")
@@ -187,7 +187,7 @@ func TestNetworkWithoutPasswordStore(t *testing.T) {
 // The version of IP and the resolvers Keepin knows apply at once; the user's
 // own resolver waits for a usable address.
 func TestNetworkIPAndDNS(t *testing.T) {
-	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	n := newNetHarness(t, 960, 2800, false, settings.Defaults())
 	n.press("Hanya IPv4")
 	if n.route.Config().IP != netroute.IPv4 || n.store.Current().Network.IP != netroute.IPv4 {
 		t.Fatalf("IP: %+v", n.route.Config())
@@ -218,7 +218,7 @@ func TestNetworkIPAndDNS(t *testing.T) {
 
 // What cannot be saved is not used, and the choice goes back.
 func TestNetworkNotSaved(t *testing.T) {
-	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	n := newNetHarness(t, 960, 2800, false, settings.Defaults())
 	n.store.Replace = func(string, string) error { return errors.New("full") }
 	n.press("Tanpa proxy")
 	if n.route.Config().Mode != netroute.System || n.changes != 0 {
@@ -234,7 +234,7 @@ func TestNetworkTest(t *testing.T) {
 		w.WriteHeader(http.StatusProxyAuthRequired)
 	}))
 	defer proxy.Close()
-	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	n := newNetHarness(t, 960, 2800, false, settings.Defaults())
 	n.press("Manual")
 	n.write("Alamat proxy", strings.TrimPrefix(proxy.URL, "http://"))
 	n.press("Uji koneksi")
@@ -328,7 +328,7 @@ func TestNetworkShots(t *testing.T) {
 func TestNetworkReadLate(t *testing.T) {
 	kept := settings.Defaults()
 	kept.Network = netroute.Config{Mode: netroute.Manual, Proxy: netroute.Proxy{Kind: netroute.SOCKS5, Host: "proxy.example", Port: 1080}, IP: netroute.IPv4}
-	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	n := newNetHarness(t, 960, 2800, false, settings.Defaults())
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if err := (&settings.Store{Path: path}).Save(kept); err != nil {
 		t.Fatal(err)

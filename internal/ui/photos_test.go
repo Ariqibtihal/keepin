@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/jpeg"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -132,6 +133,14 @@ func photoJob(id int, st jobs.State) jobs.Job {
 	return j
 }
 
+// saved is the path of a file named name in a folder of the system's.
+func saved(name string) string {
+	if filepath.Separator == '/' {
+		return "/x/" + name
+	}
+	return `C:\x\` + name
+}
+
 // The size of a post is seldom known: the queue counts its files.
 func TestQueueCountsThePicturesOfAPost(t *testing.T) {
 	run, off := photoJob(1, jobs.Downloading), photoJob(2, jobs.Paused)
@@ -157,7 +166,7 @@ func TestQueueCountsThePicturesOfAPost(t *testing.T) {
 // The preview of a saved post goes through its files: pictures show, the
 // clip of a live photo plays, and the entry stays while one file is there.
 func TestPreviewGoesThroughThePicturesOfAPost(t *testing.T) {
-	paths := []string{`C:\x\Pasar (1).jpg`, `C:\x\Pasar (2).heic`, `C:\x\Pasar (2).mp4`}
+	paths := []string{saved("Pasar (1).jpg"), saved("Pasar (2).heic"), saved("Pasar (2).mp4")}
 	hist := &fakeHistory{entries: []history.Entry{{Key: "p", Title: "Pasar", Platform: "douyin", Format: "JPG × 1",
 		Size: 5e6, Path: paths[0], Files: history.Names(paths), At: p4Now}}}
 	f := newFakePlayback()
@@ -205,8 +214,8 @@ func TestPreviewGoesThroughThePicturesOfAPost(t *testing.T) {
 // A picture of the queue that was deleted is not called whole.
 func TestDeletedPictureIsNotCalledWhole(t *testing.T) {
 	j := photoJob(1, jobs.Done)
-	j.Key, j.Path, j.Size = "p1", `C:\x\Pasar (1).jpg`, 900
-	j.Paths = []string{j.Path, `C:\x\Pasar (2).jpg`}
+	j.Key, j.Path, j.Size = "p1", saved("Pasar (1).jpg"), 900
+	j.Paths = []string{j.Path, saved("Pasar (2).jpg")}
 	h := newP4Harness(t, p4Opts{jobs: []jobs.Job{j}, pics: &fakePictures{data: map[string][]byte{}}, edit: func(d *Deps) {
 		d.ReadPicture = func(string) ([]byte, error) { return nil, &fs.PathError{Op: "stat", Err: fs.ErrNotExist} }
 	}})
@@ -220,7 +229,7 @@ func TestDeletedPictureIsNotCalledWhole(t *testing.T) {
 }
 
 func TestEntryOfAPostStaysWhileAFileIsThere(t *testing.T) {
-	paths := []string{`C:\x\Pasar (1).jpg`, `C:\x\Pasar (2).jpg`}
+	paths := []string{saved("Pasar (1).jpg"), saved("Pasar (2).jpg")}
 	entry := history.Entry{Key: "p", Title: "Pasar", Platform: "douyin", Path: paths[0], Files: history.Names(paths), At: p4Now}
 	var shown []string
 	open := func(missing map[string]bool) *harness {
@@ -248,7 +257,7 @@ func TestEntryOfAPostStaysWhileAFileIsThere(t *testing.T) {
 func TestPreviewReadsOnePictureAtATime(t *testing.T) {
 	var paths []string
 	for i := range 6 {
-		paths = append(paths, fmt.Sprintf(`C:\x\Pasar (%d).jpg`, i+1))
+		paths = append(paths, saved(fmt.Sprintf("Pasar (%d).jpg", i+1)))
 	}
 	hist := &fakeHistory{entries: []history.Entry{{Key: "p", Title: "Pasar", Platform: "douyin", Format: "JPG × 6",
 		Size: 5e6, Path: paths[0], Files: history.Names(paths), At: p4Now}}}

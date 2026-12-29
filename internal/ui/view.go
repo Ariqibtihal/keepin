@@ -152,8 +152,12 @@ func navButton(m *Model, it navItem, compact bool) {
 	selected := func() bool {
 		return m.screen.Get() == it.screen || it.screen == scrSettings && m.screen.Get() == scrUpdates
 	}
-	// The wide typefaces take the room their names need from around them.
-	wide := func() bool { f := m.font.Get(); return f == settings.FontJetBrains || f == settings.FontLora }
+	// The wide typefaces take the room their names need from around them, as do
+	// Linux's own, which also stands in for the Cyrillic of the others.
+	wide := func() bool {
+		f := m.font.Get()
+		return f == settings.FontJetBrains || f == settings.FontLora || m.d.Linux && (f == settings.FontSystem || m.lang.Get() == i18n.RU)
+	}
 	// Selected is a binding, so the button (and its keyboard focus) stays
 	// as the screen changes; screen readers hear which one is current.
 	b := ui.ButtonBase().OnClick(func() { m.goTo(it.screen) }).

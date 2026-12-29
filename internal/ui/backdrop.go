@@ -124,12 +124,22 @@ func BackdropLayer(o BackdropOptions) {
 	ui.OnCleanup(func() { turn++ })
 	ui.Show(func() bool { return drawn.Get() != nil }, func() {
 		ui.Image(func() ui.ImageSource { return drawn.Get() }).Fit(ui.Cover).
-			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true).AccessHidden(true)
+			Style(behind()).PassThrough(true).AccessHidden(true)
 	})
 	ui.DynamicOn(moves.Get, func(m *moving) {
 		if m != nil {
 			moveLayer(m, o.Rest, o.Stir)
 		}
+	})
+}
+
+// behind is the place of the layer: the whole page, and past its sides, where a
+// phone on its side has a camera or its own bar.
+func behind() s.Attr {
+	safe := ui.Current().SafeArea()
+	return s.Dynamic(func() s.Attr {
+		in := safe.Get()
+		return s.Of(s.Position(s.Absolute), s.Left(-in.Left), s.Right(-in.Right), s.Top(0), s.Height(s.Fill))
 	})
 }
 

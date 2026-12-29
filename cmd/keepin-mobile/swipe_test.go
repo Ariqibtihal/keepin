@@ -1,14 +1,17 @@
 package main
 
 import (
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"keepin.my.id/desktop/cmd/keepin-mobile/phone"
+	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
 )
 
@@ -160,6 +163,50 @@ func TestSwipeOnTheFirstPage(t *testing.T) {
 	}
 }
 
+// A row that moves aside covers nothing: the background stays to be seen behind
+// it, from the first move to the last, and its buttons are as wide as the room
+// that it uncovers.
+func TestRowAsideStaysClear(t *testing.T) {
+	a, tt := scrollApp(t)
+	openAt(a, tt, pageHistory)
+	r, _ := tt.Find(swipedTitle)
+	// Along the row, above its words.
+	line := func() (list []color.Color) {
+		img := tt.Image()
+		for x := range img.Bounds().Dx() {
+			list = append(list, img.At(x, int(r.Y)-4))
+		}
+		return list
+	}
+	plain := line()
+	a.set(func(st *settings.Settings) {
+		st.Tint, st.Backdrop = "forest", settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100}
+	})
+	var bare []color.Color
+	until(t, tt, "the background", func() bool {
+		was := bare
+		bare = line()
+		return !slices.Equal(bare, plain) && slices.Equal(bare, was)
+	})
+	at := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	tt.FingerDown(at)
+	for _, x := range []float32{20, 50, 80, 120, 150} {
+		tt.FingerMove(ui.Point{X: at.X + x, Y: at.Y + 1})
+		tt.Advance(200 * time.Millisecond)
+		now, _ := tt.Find(swipedTitle)
+		aside := now.X - r.X
+		b, ok := tt.AccessByRole(ui.RoleButton, "Bagikan")
+		if !ok || !near(b.Bounds.W, aside/2-swipeGap) {
+			t.Errorf("aside by %v, sharing is %v wide", aside, b.Bounds.W)
+		}
+		from := int(gutter+aside) + 1
+		if got := line(); !slices.Equal(got[from:], bare[from:]) {
+			t.Errorf("aside by %v, the row hides the background", aside)
+		}
+	}
+	tt.FingerUp(ui.Point{X: at.X + 150, Y: at.Y + 1})
+}
+
 // TestSwipeShots draws a row aside, for people to look at.
 func TestSwipeShots(t *testing.T) {
 	out := os.Getenv("KEEPIN_SHOTS")
@@ -171,7 +218,13 @@ func TestSwipeShots(t *testing.T) {
 		for name, x := range map[string]float32{"kiri": -90, "kanan": 170} {
 			a, tt := scrollApp(t)
 			tt.SetDark(dark)
+			a.set(func(st *settings.Settings) {
+				st.Tint, st.Backdrop = "forest", settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100}
+			})
 			openAt(a, tt, pageHistory)
+			settled(t, tt, swipedTitle)
+			time.Sleep(300 * time.Millisecond)
+			tt.Frame()
 			aside(t, tt, swipedTitle, x)
 			look := "terang"
 			if dark {

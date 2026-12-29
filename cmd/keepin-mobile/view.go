@@ -47,6 +47,18 @@ func cardStyle() s.Attr {
 	return s.Of(s.Width(s.Fill), kui.Pane(), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(14), s.Gap(12))
 }
 
+// pillEdge is the edge of a pill that lies on the page itself. The theme's own
+// would be lost on a background of about its lightness.
+func (a *app) pillEdge() s.Attr {
+	glassy := kui.Glassy()
+	return s.Dynamic(func() s.Attr {
+		if glassy() || a.prefs.Get().Backdrop.Kind == settings.BackdropNone {
+			return s.BorderColor(s.Palette.Border)
+		}
+		return s.BorderColor(s.Palette.TextMuted.Alpha(0.4))
+	})
+}
+
 var (
 	iconMore    = kui.Glyph(`<path d="M12 5h.01M12 12h.01M12 19h.01"/>`)
 	iconNext    = kui.Glyph(`<path d="m9 5 7 7-7 7"/>`)
@@ -250,7 +262,7 @@ func (a *app) navigation() ui.Element {
 		}
 		return s.Of(s.Width(s.Fill), s.Background(fill()))
 	})).MaterialFunc(func() ui.Material {
-		if glassy() {
+		if glassy() && !a.sheet.covers.Get() {
 			return glass.Glass{}
 		}
 		return nil
@@ -409,7 +421,14 @@ type sheet struct {
 	open *ui.Signal[bool]
 	body *ui.Signal[*sheetBody]
 	pace *pace
+	// covers says that it stands still over the navigation, whose glass would
+	// blur the page behind it anew with each frame, for no one to see: a third to
+	// two thirds of the frames came late on a phone.
+	covers *ui.Signal[bool]
 }
+
+// sheetRests is how long after its last move a sheet surely stands still.
+const sheetRests = 500 * time.Millisecond
 
 // pace keeps frames coming while the sheet follows a finger. MyGo asks for the
 // next frame ahead only for what scrolls or animates: a sheet dragged would
@@ -419,8 +438,14 @@ type pace struct {
 	moved time.Time
 }
 
-func (p *pace) start() {
-	p.loop = ui.OnFrame(func(f ui.Frame) bool { return f.Now.Sub(p.moved) < 100*time.Millisecond })
+// start has frames come while the sheet moves, each of which it tells moves, and
+// that it stopped.
+func (p *pace) start(tell func(moves bool)) {
+	p.loop = ui.OnFrame(func(f ui.Frame) bool {
+		moves := f.Now.Sub(p.moved) < 100*time.Millisecond
+		tell(moves)
+		return moves
+	})
 }
 
 // move tells that the sheet moved, at now.
@@ -435,7 +460,7 @@ type sheetBody struct {
 }
 
 func newSheet() sheet {
-	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}}
+	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}, ui.NewSignal(false)}
 }
 
 func (h sheet) show(label string, content func()) {
@@ -452,9 +477,21 @@ func (h sheet) view() {
 	ui.Watch(h.open.Get, func(on, _ bool) {
 		if on {
 			c.CloseToast(toastID)
+		} else {
+			h.covers.Set(false)
 		}
 	})
-	h.pace.start()
+	// The slide up goes on after the last height asked for.
+	still := func() {}
+	ui.OnCleanup(func() { still() })
+	h.pace.start(func(moves bool) {
+		still()
+		if moves {
+			h.covers.Set(false)
+			return
+		}
+		still = c.After(sheetRests, func() { h.covers.Set(h.open.Peek()) })
+	})
 	mobile.Sheet(h.open, mobile.SheetOptions{NoGrabber: true, DetentsFunc: func() []float32 {
 		// MyGo asks for the heights again with each move of the finger.
 		h.pace.move(c.Now())

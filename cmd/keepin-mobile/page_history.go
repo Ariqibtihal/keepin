@@ -161,6 +161,7 @@ func (a *app) filters(rows func() []row, platform *ui.Signal[string]) {
 		if len(found) == 0 {
 			return
 		}
+		edge := a.pillEdge()
 		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Role(ui.RoleRadioGroup).Label(tr("Saring platform", "Filter by platform")).Children(func() {
 			for _, p := range append([]string{""}, found...) {
 				name := tr("Semua", "All")
@@ -168,7 +169,7 @@ func (a *app) filters(rows func() []row, platform *ui.Signal[string]) {
 					name = link.Platform(p).Name()
 				}
 				on := func() bool { return platform.Get() == p }
-				ui.ButtonBase().Style(s.MinHeight(38), s.Padding(4, 14), s.Radius(round), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center),
+				ui.ButtonBase().Style(s.MinHeight(38), s.Padding(4, 14), s.Radius(round), s.BorderWidth(1), edge, s.Align(s.Center),
 					s.Pressed(s.Background(s.Palette.SurfacePressed)),
 					s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText)))).
 					Role(ui.RoleRadio).Checked(on).OnClick(func() { platform.Set(p) }).Children(func() {
@@ -259,7 +260,7 @@ func (a *app) fileFace(r row, facts string) {
 		}
 		says = slices.DeleteFunc(says, func(t string) bool { return t == "" })
 		ui.ButtonBase().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Padding(8, 0), s.Gap(12), s.Radius(14), s.Align(s.Center), s.Justify(s.Start),
-			s.Pressed(s.Background(s.Palette.SurfaceHover))).Label(strings.Join(says, i18n.T(lang(), "list.comma"))).OnClick(open).Children(func() {
+			s.Pressed(s.Background(s.Palette.SurfaceHover)), ui.Animate(&ui.Transition{Colors: true})).Label(strings.Join(says, i18n.T(lang(), "list.comma"))).OnClick(open).Children(func() {
 			ui.ZStack().Style(s.Width(72), s.Height(72), s.NoShrink(true)).Children(func() {
 				a.thumbnail(r.Key, a.media(r), rowIcon(r), 72)
 				if t := r.length(); t != "" {

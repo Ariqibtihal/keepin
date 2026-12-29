@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -24,12 +25,13 @@ func TestPlaceThePicture(t *testing.T) {
 	})
 	name := "Geser gambar untuk mengatur posisinya."
 	var frame ui.Rect
-	h.until("the preview", func() bool {
+	h.until("the preview, where it stays", func() bool {
+		h.settle()
+		was := frame
 		a, ok := h.tt.AccessByRole(ui.RoleImage, name)
 		frame = a.Bounds
-		return ok && frame.H > 100
+		return ok && frame.H > 100 && frame == was
 	})
-	h.settle()
 	place := func() settings.Backdrop { h.settle(); return h.saved().Backdrop }
 	saved := func(what string, ok func(b settings.Backdrop) bool) {
 		t.Helper()
@@ -76,6 +78,20 @@ func TestMixAColor(t *testing.T) {
 	dot, ok := h.tt.AccessByRole(ui.RoleRadio, "Tanpa campuran")
 	if !ok || !dot.Checked || dot.Bounds.W < 40 {
 		t.Fatalf("no mix at first: %+v, %v", dot, ok)
+	}
+	// One dot is chosen, and the cards above are of one height.
+	chosen, tall := 0, map[float32]bool{}
+	for _, b := range h.tt.AccessAll() {
+		switch {
+		case b.Role != ui.RoleRadio:
+		case b.Bounds.W == 44 && b.Bounds.H == 44 && b.Checked:
+			chosen++
+		case slices.Contains([]string{"Polos", "Cahaya", "Gradasi", "Ombak", "Gambar sendiri"}, b.Name):
+			tall[b.Bounds.H] = true
+		}
+	}
+	if chosen != 1 || len(tall) != 1 {
+		t.Errorf("%d dots chosen; cards of the heights %v", chosen, tall)
 	}
 	group := func(name string) { // the names are those of the themes above, too
 		t.Helper()

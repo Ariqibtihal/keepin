@@ -34,9 +34,10 @@ const swipeWidth, swipeGap = 84, 6
 // leading, to the left trailing. It follows a finger sideways itself, as
 // followThumb asks for; MyGo chooses again with each move, so a thumb that
 // sets off sideways on it and goes on along the list scrolls the list, and the
-// row goes back. What it uncovers is made only then, and only then has the row
-// a color of its own: at rest it is drawn as it was, and a screen reader finds
-// the same actions behind the row's own button.
+// row goes back. What it uncovers is made only then, and is as wide as the row is
+// aside: nothing lies under the row, which needs no color that would hide the
+// background and come and go in a blink. A screen reader finds the same actions
+// behind the row's own button.
 func (a *app) swipeRow(leading, trailing []swipeAction, content func()) {
 	room := func(list []swipeAction) float32 { return float32(len(list) * swipeWidth) }
 	left, right := room(leading), room(trailing)
@@ -60,10 +61,10 @@ func (a *app) swipeRow(leading, trailing []swipeAction, content func()) {
 	})
 	ui.Box().Style(s.Width(s.Fill), s.Overflow(s.Clip), s.Radius(14)).Children(func() {
 		ui.Show(aside.Get, func() {
-			a.swipeActions(leading, s.Left(0), func() bool { return shown.Get().X > 0 })
-			a.swipeActions(trailing, s.Right(0), func() bool { return shown.Get().X < 0 })
+			a.swipeActions(leading, s.Left(0), func() float32 { return shown.Get().X })
+			a.swipeActions(trailing, s.Right(0), func() float32 { return -shown.Get().X })
 		})
-		ui.Box().Style(s.Width(s.Fill), s.When(aside.Get, s.Of(s.Background(s.Palette.Background)))).
+		ui.Box().Style(s.Width(s.Fill)).
 			Draggable(at, ui.DraggableOptions{Axis: s.Horizontal, Bounds: &ui.Rect{X: -right, W: left + right}, Snap: ui.Nearest(points...), Shown: shown,
 				OnDragEnd: func(ui.Point) {
 					if a.swiped.row != at {
@@ -77,21 +78,25 @@ func (a *app) swipeRow(leading, trailing []swipeAction, content func()) {
 	})
 }
 
-// swipeActions are the buttons at one side of a row, there while it uncovers
-// that side.
-func (a *app) swipeActions(list []swipeAction, side s.Attr, there func() bool) {
+// swipeActions are the buttons at one side of a row, which grow into the room
+// that it has uncovered there, round from the first.
+func (a *app) swipeActions(list []swipeAction, side s.Attr, uncovered func() float32) {
 	if len(list) == 0 {
 		return
 	}
-	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), side, s.Align(s.Stretch)).Hidden(func() bool { return !there() }).Children(func() {
+	ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), side, s.Align(s.Stretch), s.Dynamic(func() s.Attr { return s.Width(max(uncovered(), 0)) })).
+		Hidden(func() bool { return uncovered() <= float32(len(list)*swipeGap) }).Children(func() {
 		for _, act := range list {
-			ui.ButtonBase().Style(s.Width(swipeWidth-swipeGap), s.Margin(swipeGap/2), s.Padding(4), s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center),
-				s.Gap(4), s.Radius(14), s.Background(act.bg), s.TextColor(act.text), s.Pressed(s.Opacity(0.8))).Label(act.label).OnClick(func() {
+			ui.ButtonBase().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.MinWidth(0), s.Margin(swipeGap/2), s.Padding(0), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center),
+				s.Radius(14), s.Background(act.bg), s.TextColor(act.text), s.Pressed(s.Opacity(0.8))).Label(act.label).OnClick(func() {
 				a.swiped.close()
 				act.do()
 			}).Children(func() {
-				glyph(act.icon, 20)
-				ui.Text(act.label).Style(tight(12), s.FontWeight(s.Semibold), s.TextAlign(s.Center), s.MaxWidth(s.Fill), s.MaxLines(3), s.Ellipsis("…"))
+				// As wide as it will be, so that the words keep their lines.
+				ui.Column().Style(s.Width(swipeWidth-swipeGap-8), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+					glyph(act.icon, 20)
+					ui.Text(act.label).Style(tight(12), s.FontWeight(s.Semibold), s.TextAlign(s.Center), s.MaxWidth(s.Fill), s.MaxLines(3), s.Ellipsis("…"))
+				})
 			})
 		}
 	})

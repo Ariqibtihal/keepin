@@ -403,7 +403,7 @@ func filipino() map[string]string {
 		"settings.font":                      "Font",
 		"settings.font.system":               "Font ng device",
 		"settings.glass":                     "Glaze",
-		"settings.glass.note":                "Malinaw na salamin sa ibabaw ng background, may liwanag sa gilid.",
+		"settings.glass.note":                "Malinaw na glaze sa ibabaw ng background, may liwanag sa gilid.",
 		"settings.history":                   "I-save ang history",
 		"settings.history.note":              "Naka-save ang history sa computer na ito, hanggang sa huling 500 download. Kapag in-off, wala nang bagong entry; mananatili ang dati hanggang i-clear mo sa History.",
 		"settings.language":                  "Wika",

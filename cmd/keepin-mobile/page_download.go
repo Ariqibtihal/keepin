@@ -111,6 +111,7 @@ func (a *app) chips() {
 		return found
 	})
 	has := func(p link.Platform) bool { return strings.Contains(in.Get(), ","+string(p)+",") }
+	edge := a.pillEdge()
 	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).
 		Group().Label(tr("Platform yang didukung", "Supported platforms")).Children(func() {
 		for _, p := range platforms {
@@ -119,7 +120,7 @@ func (a *app) chips() {
 			}
 			on := func() bool { return has(p) }
 			ui.Text(p.Name()).Style(tight(12), s.FontWeight(s.Medium), s.Padding(4, 10), s.Radius(round), s.BorderWidth(1), s.TextColor(s.Palette.TextMuted),
-				s.BorderColor(s.Palette.Border), s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
+				edge, s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
 				ui.Animate(&ui.Transition{Colors: true}))
 		}
 	})

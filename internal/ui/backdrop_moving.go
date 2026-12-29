@@ -275,7 +275,7 @@ func moveLayer(m *moving, rest func() bool, stir *Stirrer) {
 			}
 		})
 	}
-	ui.Box().Ref(&layer).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true).AccessHidden(true).
+	ui.Box().Ref(&layer).Style(behind()).PassThrough(true).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			if p.ReduceMotion() || !drawnByGPU(p) {
 				m.paint(p, r, 0)

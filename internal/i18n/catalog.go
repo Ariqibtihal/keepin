@@ -460,7 +460,7 @@ var catalog = map[string][2]string{
 	"settings.backdrop":            {"Latar belakang", "Background"},
 	"settings.backdrop.note":       {"Tampil di belakang halaman. Tulisan tetap terbaca.", "Shows behind the pages. Texts stay readable."},
 	"settings.glass":               {"Glaze", "Glaze"},
-	"settings.glass.note":          {"Kaca bening di atas latar, dengan cahaya di tepinya.", "Clear glass over the background, with light on its edges."},
+	"settings.glass.note":          {"Glaze bening di atas latar, dengan cahaya di tepinya.", "Clear glaze over the background, with light on its edges."},
 	"settings.backdrop.none":       {"Polos", "Plain"},
 	"settings.backdrop.glow":       {"Cahaya", "Glow"},
 	"settings.backdrop.fade":       {"Gradasi", "Gradient"},

@@ -668,7 +668,7 @@ func TestTest(t *testing.T) {
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
 	defer plain.Close()
 	r := New()
-	if rep := r.Test(context.Background(), Config{Mode: Manual, Proxy: Proxy{Kind: HTTP}}, plain.URL); rep.Reason != "" || rep.Proxy || rep.Took <= 0 {
+	if rep := r.Test(context.Background(), Config{Mode: Manual, Proxy: Proxy{Kind: HTTP}}, plain.URL); rep.Reason != "" || rep.Proxy || rep.Took < 0 { // 0 on a clock with coarse steps
 		t.Errorf("%+v", rep)
 	}
 	if r.Config().Mode != System {

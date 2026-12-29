@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -27,6 +28,29 @@ func alive(pid int) bool {
 	}
 	_, rest, _ := strings.Cut(string(b), ") ")
 	return !strings.HasPrefix(rest, "Z") && !strings.HasPrefix(rest, "X")
+}
+
+// TestNothingOutlivesAKilledKeepin: with no chance to end anything itself,
+// Keepin leaves neither the tool nor what the tool started.
+func TestNothingOutlivesAKilledKeepin(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	keepin := exec.Command(self)
+	keepin.Env = append(os.Environ(), "KEEPIN_FAKE_TOOL=keepin", "KEEPIN_PID_FILE="+pidFile)
+	if err := keepin.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := readPID(t, pidFile)
+	if !alive(pid) {
+		t.Fatal("grandchild not running")
+	}
+	time.Sleep(200 * time.Millisecond) // the run is under way
+	keepin.Process.Kill()
+	keepin.Wait()
+	waitGone(t, pid)
 }
 
 // TestOutputOfAKilledTreeEnds: a process left behind holds the tool's

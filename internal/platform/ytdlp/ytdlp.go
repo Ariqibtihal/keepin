@@ -1334,6 +1334,13 @@ func (c *Client) Download(ctx context.Context, page, formatID, dst string, progr
 	if err != nil {
 		return err
 	}
+	// On Linux yt-dlp unpacks itself there, some 85 MB that a run ended early
+	// does not remove.
+	work, err := os.MkdirTemp(c.TempRoot, "keepin-ytdlp-")
+	if err != nil {
+		return apperr.Wrap(apperr.FolderDenied, err, "creating the run's temporary folder")
+	}
+	defer removeRunDir(work)
 	args := []string{"--ignore-config", "--no-plugin-dirs", "--no-js-runtimes", "--no-cache-dir", "--no-playlist",
 		"--use-extractors", extractors[l.Platform]}
 	if c.CookiesFile != "" {
@@ -1347,7 +1354,7 @@ func (c *Client) Download(ctx context.Context, page, formatID, dst string, progr
 		"-f", formatID, "-o", dst, "--", page)
 	stderr := &tool.Limited{Max: maxStderr}
 	out := &progressLines{fn: progress}
-	err = c.Runner.Run(ctx, tool.Command{Path: yt.Exe, Args: args, Env: []string{"DENO_NO_UPDATE_CHECK=1"}, Stdout: out, Stderr: stderr})
+	err = c.Runner.Run(ctx, tool.Command{Path: yt.Exe, Args: args, Env: []string{"DENO_NO_UPDATE_CHECK=1", "TMPDIR=" + work}, Stdout: out, Stderr: stderr})
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

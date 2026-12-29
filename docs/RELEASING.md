@@ -112,6 +112,10 @@ the packages with the public key, from the same clean revision. Build them on
 Linux, for which WSL with Go in it will do: packages made on Windows install a
 program that cannot be executed, and `sign` refuses them.
 
+CI does just that and keeps them for 30 days: take `keepin-linux` from the run of
+the released commit on `main`, which installed and started the very `.deb`, and
+compare it with the `SHA256SUMS` beside it.
+
 ```sh
 export MYGO_LDFLAGS="-X main.version=$version -X main.updateKeys=$pub -X main.updateThreshold=1"
 go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13 build -version $version -platform linux/amd64,linux/arm64 cmd/keepin

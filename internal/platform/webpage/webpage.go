@@ -6,6 +6,7 @@ package webpage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"html"
 	"io"
@@ -203,6 +204,14 @@ func status(name string, code int) error {
 		return apperr.New(apperr.ServiceDown, "%s answered %d", name, code)
 	}
 	return apperr.New(apperr.Unavailable, "%s answered %d", name, code)
+}
+
+// Unread reports err as one that leaves nothing to use of a page's JSON. A
+// value of another type than asked for is only left out: a site changes what
+// a reader can do without, and the rest is read all the same.
+func Unread(err error) bool {
+	var odd *json.UnmarshalTypeError
+	return err != nil && !errors.As(err, &odd)
 }
 
 // Title is a caption on one line, at most 120 characters, or instead where

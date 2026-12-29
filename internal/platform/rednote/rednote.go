@@ -95,7 +95,7 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 		} `json:"noteData"`
 	}
 	_, after, ok := bytes.Cut(body, []byte("window.__INITIAL_STATE__="))
-	if !ok || json.NewDecoder(bytes.NewReader(defined(after))).Decode(&page) != nil {
+	if !ok || webpage.Unread(json.NewDecoder(bytes.NewReader(defined(after))).Decode(&page)) {
 		return nil, apperr.New(apperr.SourceRefused, "RedNote's page holds no data")
 	}
 	n := page.Note.Data.Note

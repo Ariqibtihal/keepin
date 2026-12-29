@@ -79,8 +79,9 @@ leaving a process behind, or Keepin exiting ends the whole process tree.
 **Linux.** `cmd/keepin` is the app there too, with its own part of the
 adapters. `internal/hostfs` finds the XDG folders. `internal/hostexec` starts a
 component at the head of a process group, kills the group when the job is
-canceled or the tool is done, and has the kernel end the tool should Keepin be
-killed (`PR_SET_PDEATHSIG`). `cmd/keepin/system_other.go` has the desktop open
+canceled or the tool is done. Should Keepin be killed, the kernel asks the tool
+to end (`PR_SET_PDEATHSIG`), and a small shell in the group, waiting on a pipe of
+Keepin's, kills the rest. `cmd/keepin/system_other.go` has the desktop open
 files, folders and addresses, through MyGo. The package manager owns the
 program, so `internal/selfupdate` is left out: `update.Checker` checks the
 product `linux`, refuses to download, and the interface opens the release's

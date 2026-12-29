@@ -43,6 +43,11 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		}
 		time.Sleep(time.Minute)
+	case "keepin":
+		// Run "parent" as Keepin does, until killed.
+		self, _ := os.Executable()
+		(Runner{}).Run(context.Background(), tool.Command{Path: self,
+			Env: []string{"KEEPIN_FAKE_TOOL=parent", "KEEPIN_PID_FILE=" + os.Getenv("KEEPIN_PID_FILE")}})
 	case "sleep":
 		time.Sleep(time.Minute)
 	}

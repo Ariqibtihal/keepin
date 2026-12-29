@@ -511,6 +511,33 @@ func TestRunCachesAreTemporary(t *testing.T) {
 	}
 }
 
+// A download that is ended early leaves nothing of yt-dlp either, which on
+// Linux unpacks itself into TMPDIR.
+func TestDownloadLeavesNoTemporaryFiles(t *testing.T) {
+	root, unpacked := t.TempDir(), ""
+	cl := client(&fakeRunner{}, nil, components.YtDlp)
+	cl.TempRoot = root
+	cl.Runner = &seqRunner{fn: func(c tool.Command) error {
+		for _, kv := range c.Env {
+			if dir, ok := strings.CutPrefix(kv, "TMPDIR="); ok {
+				unpacked = filepath.Join(dir, "_MEI1", "lib")
+				os.MkdirAll(unpacked, 0o755)
+				os.WriteFile(filepath.Join(unpacked, "libpython.so"), []byte("x"), 0o644)
+			}
+		}
+		return context.Canceled
+	}}
+	if err := cl.Download(t.Context(), "https://www.tiktok.com/@a/video/1", "x", filepath.Join(t.TempDir(), "x.mp4"), nil); err == nil {
+		t.Fatal("no error")
+	}
+	if !strings.HasPrefix(unpacked, root) {
+		t.Fatalf("unpacks into %q", unpacked)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Errorf("left %v", entries)
+	}
+}
+
 // Without a private folder for the run there is no run: Deno would
 // otherwise keep its cache in a folder of its own choosing.
 func TestNoRunWithoutItsTemporaryFolder(t *testing.T) {

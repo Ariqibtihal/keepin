@@ -246,9 +246,9 @@ goes](https://github.com/fraxzu/keepin/issues).
 | System | File | Install with |
 | --- | --- | --- |
 | Debian, Ubuntu | `keepin_<version>_amd64.deb` | `sudo apt install ./keepin_<version>_amd64.deb` |
-| Fedora, openSUSE | `keepin-<version>-1.x86_64.rpm` | `sudo dnf install ./keepin-<version>-1.x86_64.rpm`, or `zypper` |
+| Fedora | `keepin-<version>-1.x86_64.rpm` | `sudo dnf install ./keepin-<version>-1.x86_64.rpm` |
 | Arch | `PKGBUILD`, its two icons and the archive, in one folder | `makepkg -si` |
-| Others, without root | `keepin-<version>-linux-amd64.tar.gz` and `install.sh`, in one folder | `sh install.sh` |
+| openSUSE and others, without root | `keepin-<version>-linux-amd64.tar.gz` and `install.sh`, in one folder | `sh install.sh` |
 
 - **Components.** As on Windows, Keepin asks before it downloads yt-dlp
   (41.4 MB), which it needs. FFmpeg, for MP3 and for pictures of videos saved

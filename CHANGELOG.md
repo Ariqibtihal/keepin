@@ -57,8 +57,8 @@ keeps every version there listed here.
   the device; the queue says so.
 - `keepin-engine download` takes `--from` and `--to`.
 - Keepin for Linux, a first beta, on x64 and ARM64 with GTK 4.14 or later:
-  packages for Debian and Ubuntu, Fedora and openSUSE, and Arch, and an archive
-  with an install script. yt-dlp, FFmpeg and Deno are installed from the
+  packages for Debian and Ubuntu, Fedora, and Arch, and an archive with an
+  install script for the rest. yt-dlp, FFmpeg and Deno are installed from the
   publishers' builds for Linux, with your consent, as on Windows. A new version
   is told of in the app and opened on its release page, never downloaded by
   Keepin. Pictures of videos saved without one need FFmpeg.

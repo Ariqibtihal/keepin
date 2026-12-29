@@ -366,7 +366,7 @@ func main() {
 		Focused: func() bool { return win != nil && win.IsFocused() },
 		Notify: func(title, body, key string) {
 			go func() {
-				opts := mygo.NotificationOptions{ID: "queue", Title: title, Body: body}
+				opts := mygo.NotificationOptions{ID: "queue", Title: title, Body: noticeBody(body)}
 				if pics != nil && key != "" {
 					opts.Image = pics.Get(key)
 				}

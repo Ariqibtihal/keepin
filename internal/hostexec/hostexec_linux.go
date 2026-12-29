@@ -3,6 +3,7 @@ package hostexec
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"runtime"
 	"syscall"
@@ -21,8 +22,8 @@ func systemPath() string { return "/usr/bin:/bin" }
 
 // run starts cmd at the head of a process group of its own and waits for it.
 // When ctx ends, or the tool does, the whole group is killed, so that nothing
-// a tool starts outlives it. Should Keepin itself be killed, Linux ends the
-// tool (yt-dlp hands the signal on to the process it unpacks itself into).
+// a tool starts outlives it. Should Keepin itself be killed, Linux asks the
+// tool to end (yt-dlp then removes what it unpacked), and guard ends the group.
 func run(ctx context.Context, cmd *exec.Cmd) error {
 	// Linux counts the thread that started a process as its parent, and
 	// Go may end an idle one: this one stays until the tool is done.
@@ -34,6 +35,7 @@ func run(ctx context.Context, cmd *exec.Cmd) error {
 		return err
 	}
 	pid := cmd.Process.Pid
+	defer guard(pid)()
 	exited, watched := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(watched)
@@ -55,6 +57,31 @@ func run(ctx context.Context, cmd *exec.Cmd) error {
 	<-watched
 	_ = unix.Kill(-pid, unix.SIGKILL) // what it left behind
 	return cmd.Wait()
+}
+
+// guard puts a process in the group that ends all of it once Keepin is gone:
+// it waits on a pipe that only Keepin holds open. A tool still runs where there
+// is no shell for it. The returned function is called once the group was killed.
+func guard(group int) (done func()) {
+	if runtime.GOOS == "android" { // which ends an app's processes with it
+		return func() {}
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return func() {}
+	}
+	defer r.Close()
+	// A second for the tool to end by itself first.
+	cmd := &exec.Cmd{Path: "/bin/sh", Args: []string{"sh", "-c", "read -r _; sleep 1; kill -KILL 0"}, Dir: "/", Env: []string{"PATH=" + systemPath()},
+		Stdin: r, SysProcAttr: &syscall.SysProcAttr{Setpgid: true, Pgid: group}}
+	if err := cmd.Start(); err != nil {
+		w.Close()
+		return func() {}
+	}
+	return func() {
+		_ = cmd.Wait()
+		w.Close()
+	}
 }
 
 // start starts cmd, or a copy of it. A program written a moment ago can be

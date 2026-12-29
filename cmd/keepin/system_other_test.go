@@ -34,3 +34,10 @@ func TestOnlyMediaAndWebAddressesAreOpened(t *testing.T) {
 		t.Error("draws without FFmpeg")
 	}
 }
+
+// A title from a site is text in a notification, whatever is in it.
+func TestNoticeBodyIsNoMarkup(t *testing.T) {
+	if got := noticeBody(`Tom & <a href="https://example.invalid">Jerry</a>`); got != `Tom &amp; &lt;a href="https://example.invalid"&gt;Jerry&lt;/a&gt;` {
+		t.Errorf("%q", got)
+	}
+}

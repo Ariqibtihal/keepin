@@ -292,3 +292,55 @@ func TestPartOfAPlaylist(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A server that sends everything from where it is asked for on gives no part
+// alone, but it does give the whole file.
+func TestPartFromAServerOfNoRanges(t *testing.T) {
+	f := newFake(t)
+	minute(t, f)
+	f.toEnd.Store(true)
+	e := newEngine(f)
+	whole := false
+	res, err := e.Run(context.Background(), partJob(t, e, "a-m4a", someSeconds), func(p Progress) { whole = p.Whole })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := res.Duration - someSeconds.Length(); !whole || d.Abs() > 2*time.Millisecond {
+		t.Errorf("whole %v, lasts %v", whole, res.Duration)
+	}
+}
+
+// Sound in a file of its own that is over before the part leaves the picture
+// without it, as it does in one file with the picture.
+func TestPartAfterTheSound(t *testing.T) {
+	for _, indexed := range []bool{true, false} {
+		f := newFake(t)
+		_, audio := minute(t, f)
+		audio.Samples = 1723 // 40 s
+		write := func(p string, tr mp4test.Track) error { return mp4test.WriteIndexed(p, tr, true) }
+		if !indexed {
+			write = func(p string, tr mp4test.Track) error { return mp4test.WriteProgressive(p, false, tr) }
+		}
+		p := filepath.Join(t.TempDir(), "a")
+		if err := write(p, audio); err != nil {
+			t.Fatal(err)
+		}
+		f.files["140"], _ = os.ReadFile(p)
+		f.durations["140"] = 40000
+		delete(f.files, "251")
+		e := newEngine(f)
+		part := clip.Range{From: 45 * time.Second, To: 50 * time.Second}
+		res, err := e.Run(context.Background(), partJob(t, e, "", part), nil)
+		if err != nil {
+			t.Errorf("indexed %v: %v", indexed, err)
+			continue
+		}
+		if d := res.Duration - part.Length(); d.Abs() > 2*time.Millisecond || res.MP4.Video() == nil || res.MP4.Audio() != nil {
+			t.Errorf("indexed %v: %v of %+v", indexed, res.Duration, res.MP4)
+		}
+		// The sound alone has no such part.
+		if _, err := e.Run(context.Background(), partJob(t, e, "a-m4a", part), nil); !apperr.Is(err, apperr.PartOutside) {
+			t.Errorf("indexed %v: the sound alone: %v", indexed, err)
+		}
+	}
+}

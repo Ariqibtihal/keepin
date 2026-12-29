@@ -163,3 +163,32 @@ func TestCutRefuses(t *testing.T) {
 		t.Errorf("a failed read: %v", err)
 	}
 }
+
+// Sound that begins some milliseconds into its file is heard as late in a
+// part from the start.
+func TestCutOfSoundThatBeginsLate(t *testing.T) {
+	const late = 15 * time.Millisecond
+	data := webmtest.Opus(20, true, false, false)
+	// The first cluster's timestamp stands right after its header.
+	at := bytes.Index(data, []byte{0x1F, 0x43, 0xB6, 0x75}) + 12
+	binary.BigEndian.PutUint64(data[at+9:], uint64(late.Milliseconds()))
+	out := filepath.Join(t.TempDir(), "o.webm")
+	part := clip.Range{To: 3 * time.Second}
+	if err := Cut(context.Background(), save(t, data), out, part); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := File(out, "A_OPUS", part.Length(), time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	s, err := scan(context.Background(), f, st.Size())
+	if err != nil || len(s.blocks) == 0 || time.Duration(s.blocks[0].at)*time.Millisecond != late {
+		t.Errorf("%+v, %v: the sound does not begin at %v", rep, err, late)
+	}
+}

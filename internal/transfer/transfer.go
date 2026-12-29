@@ -399,8 +399,10 @@ func (d *Downloader) chunk(ctx context.Context, src *Source, dst file, at, off, 
 			return 0, apperr.New(apperr.RestartNeeded, "206 at position %d, expected %d", first, off)
 		case src.Size > 0 && total != src.Size:
 			return 0, apperr.New(apperr.RestartNeeded, "source size changed from %d to %d", src.Size, total)
-		case total <= 0 || last < first || last >= total || src.part && last > end:
+		case total <= 0 || last < first || last >= total:
 			return 0, apperr.New(apperr.RestartNeeded, "206 with an inconsistent Content-Range")
+		case src.part && last > end:
+			return 0, ErrNoRanges
 		}
 		if src.Size == 0 {
 			src.Size = total

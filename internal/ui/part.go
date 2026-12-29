@@ -298,9 +298,15 @@ func (p *Part) slider(look PartLook, t func(string) func() string) {
 		Role(ui.RoleGroup).Label(t("part.slider"))
 	var knobs [2]ui.Element
 	held := -1
+	putBack := func() {}
 	// Heard on the knobs as well, which keep a press on them to themselves.
 	drag := func(ev ui.PointerEvent) {
 		switch {
+		case ev.Kind == ui.PointerCancel && held >= 0:
+			// The page took the finger to scroll: it chose no time.
+			held = -1
+			putBack()
+			return
 		case ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel:
 			held = -1
 			return
@@ -321,6 +327,13 @@ func (p *Part) slider(look PartLook, t func(string) func() string) {
 				held = 1
 			}
 			knobs[held].Focus()
+			texts := [2]string{p.from.Peek(), p.to.Peek()}
+			putBack = func() {
+				p.knobs[0].Set(from)
+				p.knobs[1].Set(to)
+				p.from.Set(texts[0])
+				p.to.Set(texts[1])
+			}
 		}
 		if held >= 0 {
 			p.move(held, d)

@@ -87,10 +87,28 @@ var (
 	units    = regexp.MustCompile(`^(?:(\d{1,4})h)?(?:(\d{1,6})m)?(?:(\d{1,7})s)?$`)
 )
 
+// plain writes the digits and marks that Chinese and Hindi keyboards give as
+// those the patterns know: "1：20" as "1:20".
+func plain(r rune) rune {
+	switch {
+	case r >= '０' && r <= '９':
+		return r - '０' + '0'
+	case r >= '०' && r <= '९':
+		return r - '०' + '0'
+	case r == '：':
+		return ':'
+	case r == '。', r == '．':
+		return '.'
+	case r == '，':
+		return ','
+	}
+	return r
+}
+
 // Parse reads a time as people write it: seconds ("80", "80.5"), a clock
 // ("1:20", "01:02:03", "1:20.5"), and as YouTube's links do ("1m20s").
 func Parse(text string) (time.Duration, bool) {
-	text = strings.ToLower(strings.TrimSpace(text))
+	text = strings.ToLower(strings.TrimSpace(strings.Map(plain, text)))
 	if m := fraction.FindStringSubmatch(text); m != nil {
 		return from("", "", m[1], m[2])
 	}

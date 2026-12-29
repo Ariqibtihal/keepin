@@ -147,7 +147,7 @@ func TestSpansNeedAServerOfRanges(t *testing.T) {
 		return true
 	})
 	err = newDL(more).FetchSpans(context.Background(), Source{URL: more.URL}, spans, tempFile(t), 0, nil, nil)
-	if apperr.CodeOf(err) != apperr.RestartNeeded {
+	if !errors.Is(err, ErrNoRanges) {
 		t.Errorf("a longer range: %v", err)
 	}
 	short := rangeServer(t, data, nil)

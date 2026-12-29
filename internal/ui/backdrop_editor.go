@@ -161,7 +161,17 @@ func backdropEditor(l Look, at placing, changed func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 		// Two around each other, for a finger may set off across or down; the one
 		// that follows it is told of both ways.
-		ui.Column().DragAxis(s.Vertical).OnPointer(pull).PassThrough(true).Role(ui.RoleNone).Children(func() {
+		down := ui.Column().DragAxis(s.Vertical)
+		ui.Effect(func() {
+			// With all of its height in sight there is nothing to drag up or down:
+			// the finger scrolls the page.
+			of, axis := whole.Get(), s.Vertical
+			if of.X > 0 && cropOf(of.X, of.Y, ratio(), settings.Backdrop{Zoom: int(at.zoom.Get())}).Dy() >= of.Y {
+				axis = s.Horizontal
+			}
+			down.DragAxis(axis)
+		})
+		down.OnPointer(pull).PassThrough(true).Role(ui.RoleNone).Children(func() {
 			ui.ZStack().DragAxis(s.Horizontal).OnPointer(pull).OnPinch(func(p ui.Pinch) {
 				at.zoom.Set(min(max((100+at.zoom.Peek())*float64(p.Scale)-100, 0), settings.MaxZoom))
 				changed()

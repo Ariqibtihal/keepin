@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,9 @@ import (
 )
 
 func main() {
+	// Little is alive at a time, so that collecting it more often costs little,
+	// and half as much lies around until then: a phone ends what holds much.
+	debug.SetGCPercent(50)
 	mygo.App.WhenReady(func() {
 		if err := kui.RegisterFonts(); err != nil {
 			log.Print(err)

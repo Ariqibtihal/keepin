@@ -165,6 +165,7 @@ func KeepBackdrop(data []byte) ([]byte, error) {
 
 // drawBackdrop draws w, own being the user's picture.
 func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
+	defer pictures.GiveBackSoon()
 	c, i := w.colors()
 	var out *image.RGBA
 	clear := float64(w.Clear) / 100

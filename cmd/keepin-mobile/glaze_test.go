@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -106,6 +107,55 @@ func TestNothingMissingAroundASheet(t *testing.T) {
 			a.sheet.close()
 			tt.Advance(time.Second)
 		}
+	}
+}
+
+// A picture that shows from its top to its bottom has nowhere to go up or down:
+// a finger that sets off so on its preview scrolls the sheet. Made larger, it
+// follows the finger.
+func TestFingerOnThePicturesPreview(t *testing.T) {
+	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
+	tt.Resize(360, 740)
+	if err := os.WriteFile(a.backdropFile(), photo(1600, 900, 220), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.set(func(s *settings.Settings) { s.Backdrop = settings.Backdrop{Kind: settings.BackdropPicture, Clear: 100} })
+	shows(tt, pageSettings, a)
+	a.askBackdrop()
+	name := i18n.T(lang(), "settings.backdrop.place")
+	var frame ui.Rect
+	still := func() {
+		until(t, tt, "the preview", func() bool {
+			was := frame
+			for range 30 {
+				time.Sleep(5 * time.Millisecond)
+				tt.Advance(20 * time.Millisecond)
+			}
+			p, ok := tt.AccessByRole(ui.RoleImage, name)
+			frame = p.Bounds
+			return ok && frame.H > 100 && frame == was
+		})
+	}
+	up := func() {
+		at := ui.Point{X: frame.X + frame.W/2, Y: frame.Y + frame.H/2}
+		swipe(tt, at, ui.Point{X: 1, Y: -12}, ui.Point{X: 1, Y: -40}, ui.Point{X: 2, Y: -80}, ui.Point{X: 2, Y: -120})
+	}
+	until(t, tt, "the sheet standing", func() bool { tt.Advance(50 * time.Millisecond); return a.sheet.top.Peek() != 0 })
+	still()
+	was := frame
+	up()
+	still()
+	if was.Y-frame.Y < 50 || a.prefs.Peek().Backdrop.Y != 0 {
+		t.Errorf("the sheet went from %v to %v, the picture to %+v", was, frame, a.prefs.Peek().Backdrop)
+	}
+	a.set(func(s *settings.Settings) { s.Backdrop.Zoom = 100 })
+	still()
+	was = frame
+	up()
+	until(t, tt, "the picture placed", func() bool { tt.Advance(50 * time.Millisecond); return a.prefs.Peek().Backdrop.Y > 0 })
+	still()
+	if frame != was {
+		t.Errorf("the sheet went from %v to %v with the picture", was, frame)
 	}
 }
 

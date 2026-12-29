@@ -379,6 +379,7 @@ func (a *app) goBack(missed []jobs.Job, copies []copyFailure) bool {
 // left is called as Keepin goes out of sight.
 func (a *app) left() {
 	a.linked = false
+	pics.GiveBackSoon()
 	if p := a.player.now.Peek(); p != nil {
 		p.Pause()
 	}

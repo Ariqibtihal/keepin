@@ -151,6 +151,7 @@ func Decode(data []byte) (image.Image, error) {
 	if err := Bearable(data); err != nil {
 		return nil, err
 	}
+	defer GiveBackSoon()
 	img, _, err := image.Decode(bytes.NewReader(data))
 	return img, err
 }

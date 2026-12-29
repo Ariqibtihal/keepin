@@ -128,13 +128,28 @@ func TintChooser(l Look) {
 			segmented(ui.Segmented(at, i18n.T(lang, "settings.theme.light"), i18n.T(lang, "settings.theme.dark")), 2).Label(l.t("settings.theme")).Style(l.size(sizeBody))
 		})
 	})
-	order := append(settings.Tints(), ownCard)
+	order := append([]string{ownCard}, settings.Tints()...)
 	place := func() int {
 		if _, _, ok := settings.ReadOwnTint(chosen()); ok {
-			return len(order) - 1
+			return 0
 		}
 		return indexOf(order, chosen())
 	}
+	// Beside their card, the first.
+	ui.Show(func() bool { _, _, own := settings.ReadOwnTint(chosen()); return own }, func() {
+		save := settled(func() { choose(ui.Untrack(mixed)) })
+		lookSlider(l, "settings.tint.hue", hue, 0, 355, 5, func(f float32) s.Color { return s.Hex(oklch(0.68, 0.14, float64(f)*355)) }, save)
+		c := ui.Current()
+		side := func() int {
+			if dark.Get() && apart() || !apart() && c.Theme().Dark {
+				return 1
+			}
+			return 0
+		}
+		lookSlider(l, "settings.tint.strength", strength, 0, 100, 10, func(f float32) s.Color {
+			return s.Hex(ownColors(int(hue.Get()), int(f*100)).primary[side()])
+		}, save)
+	})
 	cards(l, "settings.tint", len(order), place, func(i int) {
 		if order[i] == ownCard {
 			choose(ui.Untrack(mixed))
@@ -152,11 +167,6 @@ func TintChooser(l Look) {
 			of = mixed
 		}
 		tintDrawing(of, mode, 52)
-	})
-	ui.Show(func() bool { _, _, own := settings.ReadOwnTint(chosen()); return own }, func() {
-		save := settled(func() { choose(ui.Untrack(mixed)) })
-		lookSlider(l, "settings.tint.hue", hue, 0, 355, 5, func(f float32) s.Color { return s.Hex(oklch(0.68, 0.14, float64(f)*355)) }, save)
-		lookSlider(l, "settings.tint.strength", strength, 0, 100, 10, nil, save)
 	})
 	lookSwitch(l, "settings.tint.dark", apart, func(on bool) {
 		l.Change(func(st *settings.Settings) {
@@ -393,7 +403,13 @@ func lookSlider(l Look, key string, value *ui.Signal[float64], lo, hi, step floa
 			p.Fill(ui.Rect{X: x, Y: y - knob/2, W: knob, H: knob}, th.Text, knob/2)
 			p.Fill(ui.Rect{X: x + 3, Y: y - knob/2 + 3, W: knob - 6, H: knob - 6}, th.Surface, knob/2-3)
 		})
-		ui.Effect(func() { value.Get(); line.Repaint() })
+		ui.Effect(func() {
+			value.Get()
+			if track != nil {
+				track(0) // it may follow others
+			}
+			line.Repaint()
+		})
 	})
 }
 

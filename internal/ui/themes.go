@@ -28,8 +28,13 @@ var recipes = map[string]recipe{
 }
 
 // ownColors are the colors a user mixes: strength 50 is about that of the
-// ready-made ones, and 0 leaves gray.
+// ready-made ones. Weaker ones grow paler on the dark and deeper on the light, to
+// white and near black at 0.
 func ownColors(hue, strength int) colors {
 	h, k := float64(hue), float64(strength)/50
-	return recipe{quiet: h, tinge: 1.1 * k, main: h, strong: [2]float64{0.10 * k, 0.085 * k}}.colors()
+	c := recipe{quiet: h, tinge: 1.1 * k, main: h, strong: [2]float64{0.10 * k, 0.085 * k}}.colors()
+	if f := float64(strength) / 40; f < 1 {
+		c.primary = [2]string{oklch(0.17+0.28*f, 0.10*k, h), oklch(1-0.2*f, 0.085*k, h)}
+	}
+	return c
 }

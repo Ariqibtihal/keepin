@@ -189,7 +189,8 @@ func TestLookShots(t *testing.T) {
 		{"glow-history", "candy", settings.BackdropGlow, 1, nil, pageHistory, false, false}, {"picture-settings", "reef", settings.BackdropPicture, 1, nil, pageSettings, false, false},
 		{"glass-dark", "indigo", "", 1, nil, pageSettings, true, true}, {"glass-light", "sea", "", 1, nil, pageSettings, false, true},
 		{"glass-picture", "keepin", settings.BackdropPicture, 1, nil, pageSettings, true, true}, {"glass-waves", "mint", settings.BackdropWaves, 1, (*app).askBackdrop, pageSettings, true, true},
-		{"glass-download", "candy", "", 1, nil, pageDownload, true, true}, {"waves-dark", "sea", settings.BackdropWaves, 1, nil, pageDownload, true, false}} {
+		{"glass-download", "candy", "", 1, nil, pageDownload, true, true}, {"waves-dark", "sea", settings.BackdropWaves, 1, nil, pageDownload, true, false},
+		{"tint-white", "own:210:0", "", 1, (*app).askTint, pageSettings, true, false}} {
 		root := t.TempDir()
 		a := newApp(root, &fakeEngine{}, &fakePhone{})
 		if err := os.WriteFile(a.backdropFile(), photo(900, 1600, 220), 0o600); err != nil {

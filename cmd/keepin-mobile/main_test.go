@@ -314,13 +314,24 @@ func TestSweep(t *testing.T) {
 func TestPhoneInput(t *testing.T) {
 	// The phone's own engine tells which platforms it reads; no lookup starts.
 	a, tt := startEngine(t, t.TempDir(), newEngine(), &fakePhone{})
-	if tt.Click("Cari") == nil && a.status.Peek() != "" {
-		t.Fatal("searching is offered without a link")
-	}
+	missing := func() bool { return tt.HasText("Tempel tautan videonya dulu") }
 	a.check() // the keyboard's key
-	tt.Frame()
-	if a.looking.Peek() || !tt.HasText("Tempel tautan videonya dulu") {
+	if tt.Frame(); a.looking.Peek() || missing() {
 		t.Fatalf("empty field: %q", tt.Texts())
+	}
+	click(t, tt, "Cari")
+	if a.looking.Peek() || !missing() {
+		t.Fatalf("searching without a link: %q", tt.Texts())
+	}
+	a.input.Set("https://")
+	if tt.Frame(); missing() {
+		t.Error("the message stays with something in the field")
+	}
+	a.input.Set("")
+	tt.Frame()
+	click(t, tt, "Cari")
+	if tt.Advance(5 * time.Second); missing() {
+		t.Error("the message stays")
 	}
 	for _, name := range []string{"TikTok", "Facebook", "YouTube"} {
 		if !tt.HasText(name) {
@@ -443,13 +454,13 @@ func TestDownload(t *testing.T) {
 		t.Fatal("deleted before the user confirmed")
 	}
 	click(t, tt, "Ya, hapus")
-	until(t, tt, "the entry of a file that is gone", func() bool { return tt.HasText("File sudah dihapus") })
+	until(t, tt, "empty list", func() bool { return tt.HasText("Belum ada unduhan") })
 	if _, err := os.Stat(filepath.Join(dir, "Video uji.m4a")); err == nil {
 		t.Fatal("the file is still there")
 	}
-	tt.Advance(time.Second)
-	act(t, tt, "Video uji", "Hapus dari riwayat")
-	until(t, tt, "empty list", func() bool { return tt.HasText("Belum ada unduhan") })
+	if n := len(a.queue.Snapshot()); n != 0 || len(a.listed.Peek()) != 0 {
+		t.Errorf("%d in the queue, the history has %+v", n, a.listed.Peek())
+	}
 }
 
 // notices are the notifications asked for so far.

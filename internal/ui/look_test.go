@@ -244,3 +244,21 @@ func TestBackdropWithoutPictures(t *testing.T) {
 		t.Error("the wrong backgrounds")
 	}
 }
+
+// A color of one's own goes from white, on the dark, to full, and its button
+// can be read all the way.
+func TestOwnColorsGoToWhite(t *testing.T) {
+	if p := ownColors(200, 0).primary; p[1] != "#FFFFFF" || rgbOf(p[0]).luminance() > 0.02 {
+		t.Errorf("without strength %v", p)
+	}
+	for hue := 0; hue < 360; hue += 15 {
+		for strength := 0; strength <= 100; strength += 10 {
+			c := ownColors(hue, strength)
+			for i := range 2 {
+				if r := readable(rgbOf(c.primary[i]), rgbOf(c.onPrimary[i])); r < 4.5 {
+					t.Errorf("hue %d, strength %d, side %d: %.2f:1", hue, strength, i, r)
+				}
+			}
+		}
+	}
+}

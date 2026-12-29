@@ -285,11 +285,15 @@ func (a *app) navigation() ui.Element {
 	glassy := kui.Glassy()
 	bar := ui.Column().Style(s.NoShrink(true), s.Align(s.Center), s.Dynamic(func() s.Attr {
 		if glassy() {
-			return s.Of(s.Position(s.Absolute), s.Left(14), s.Right(14), s.Bottom(8), s.Radius(32))
+			at := s.Of(s.Position(s.Absolute), s.Left(14), s.Right(14), s.Bottom(8), s.Radius(32))
+			if a.sheet.over.Get() {
+				return s.Of(at, s.Background(fill()))
+			}
+			return at
 		}
 		return s.Width(s.Fill)
 	})).MaterialFunc(func() ui.Material {
-		if glassy() && a.sheet.top.Get() == 0 {
+		if glassy() && !a.sheet.over.Get() {
 			return glass.Glass{}
 		}
 		return nil
@@ -452,14 +456,20 @@ type sheet struct {
 	body *ui.Signal[*sheetBody]
 	pace *pace
 	// top is where it begins in the window while it stands still, or 0. What it
-	// covers is not drawn then: the background, the cards and the glass of the
-	// navigation, which blurs what is behind it, cost a phone's GPU each frame
-	// for no one to see, and a third to two thirds of them came late.
+	// covers is not drawn then: the background and the cards cost a phone's GPU
+	// each frame for no one to see.
 	top *ui.Signal[float32]
+	// over says that it is in the window, also on its way up and down. The
+	// navigation is no glass then, which blurs what is behind it anew with each
+	// frame: a sheet that follows a finger lost most of its frames to that.
+	over *ui.Signal[bool]
 }
 
 // sheetRests is how long after its last move a sheet surely stands still.
 const sheetRests = 500 * time.Millisecond
+
+// sheetGoes is how long a sheet takes on its way down, and a little.
+const sheetGoes = 450 * time.Millisecond
 
 // underSheet is how much of the page is drawn under the edge of a sheet: past
 // its round corners, and what a quick finger uncovers before the next frame.
@@ -495,7 +505,7 @@ type sheetBody struct {
 }
 
 func newSheet() sheet {
-	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}, ui.NewSignal[float32](0)}
+	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}, ui.NewSignal[float32](0), ui.NewSignal(false)}
 }
 
 func (h sheet) show(label string, content func()) {
@@ -509,12 +519,20 @@ func (h sheet) view() {
 	c := ui.Current()
 	tall := ui.NewSignal[float32](320)
 	// A message at the bottom would cover the last actions.
+	gone := func() {}
+	ui.OnCleanup(func() { gone() })
+	if on := h.open.Peek(); h.over.Peek() != on { // another language came as it went
+		h.over.Set(on)
+	}
 	ui.Watch(h.open.Get, func(on, _ bool) {
+		gone()
 		if on {
 			c.CloseToast(toastID)
-		} else {
-			h.top.Set(0)
+			h.over.Set(true)
+			return
 		}
+		h.top.Set(0)
+		gone = c.After(sheetGoes, func() { h.over.Set(h.open.Peek()) })
 	})
 	// The slide up goes on after the last height asked for.
 	still := func() {}

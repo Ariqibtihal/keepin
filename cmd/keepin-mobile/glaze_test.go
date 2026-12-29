@@ -13,13 +13,20 @@ import (
 	kui "keepin.my.id/desktop/internal/ui"
 )
 
-// The glass of the navigation is drawn while it can be seen: not under a sheet
-// that stands over it, but again as soon as a finger pulls that down.
+// What a sheet covers is not drawn while it stands, and is again as soon as a
+// finger pulls it down. The navigation is no glass for as long as there is a
+// sheet at all.
 func TestGlassRestsUnderASheet(t *testing.T) {
 	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
 	a.set(func(s *settings.Settings) { kui.SetGlass(s, true) })
 	shows(tt, pageSettings, a)
 	covers := func() bool { return a.sheet.top.Peek() != 0 }
+	over := func(want bool, when string) {
+		t.Helper()
+		if a.sheet.over.Peek() != want {
+			t.Errorf("%s the navigation is glass: %v", when, want)
+		}
+	}
 	step := func(d time.Duration) {
 		for end := d / (20 * time.Millisecond); end > 0; end-- {
 			tt.Advance(20 * time.Millisecond)
@@ -29,10 +36,12 @@ func TestGlassRestsUnderASheet(t *testing.T) {
 	if covers() {
 		t.Fatal("covered without a sheet")
 	}
+	over(false, "without a sheet")
 	a.askTint()
 	step(200 * time.Millisecond)
+	over(true, "as the sheet comes up")
 	if covers() {
-		t.Error("the glass went while the sheet came up")
+		t.Error("the page went while the sheet came up")
 	}
 	until(t, tt, "the sheet over it", func() bool { step(100 * time.Millisecond); return covers() })
 
@@ -47,16 +56,20 @@ func TestGlassRestsUnderASheet(t *testing.T) {
 		tt.Advance(16 * time.Millisecond)
 	}
 	if covers() {
-		t.Error("no glass while a finger pulls the sheet down")
+		t.Error("no page while a finger pulls the sheet down")
 	}
+	over(true, "as a finger pulls the sheet")
 	tt.FingerUp(ui.Point{X: at.X, Y: at.Y + 96})
 	a.sheet.open.Set(true)
 	until(t, tt, "the sheet over it again", func() bool { step(100 * time.Millisecond); return covers() })
 	a.sheet.close()
 	tt.Frame()
 	if covers() {
-		t.Error("no glass as the sheet goes")
+		t.Error("no page as the sheet goes")
 	}
+	over(true, "as the sheet goes")
+	step(time.Second)
+	over(false, "without the sheet")
 }
 
 // What is not drawn under a sheet that stands is not missed: the window looks as

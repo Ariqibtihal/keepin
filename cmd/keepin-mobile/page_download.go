@@ -94,8 +94,9 @@ func (a *app) searchButtons() {
 				b.Style(s.Grow(1)).Disabled(true).IgnoreInput(true).Busy(true)
 				return
 			}
-			disabled(button("primary", kui.IconSearch, tr("Cari", "Search"), a.check).Style(s.Grow(1)),
-				func() bool { return strings.TrimSpace(a.input.Get()) == "" })
+			// Pale without a link, but it answers a press.
+			button("primary", kui.IconSearch, tr("Cari", "Search"), a.search).Style(s.Grow(1),
+				s.When(func() bool { return strings.TrimSpace(a.input.Get()) == "" }, s.Opacity(0.55)))
 		})
 	})
 }

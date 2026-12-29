@@ -815,6 +815,9 @@ func (a *app) inputChanged() {
 	if a.input.Get() == a.checkedInput {
 		return
 	}
+	if a.checkedInput == "" && a.wrong.Peek() {
+		a.say("") // what search said of the empty field
+	}
 	if a.looking.Peek() {
 		a.stopLookup()
 	}
@@ -826,6 +829,22 @@ func (a *app) inputChanged() {
 		a.say("")
 		a.checkedInput = ""
 	}
+}
+
+// search is the button's. On an empty field it says what is missing, for a
+// moment or until there is something in it.
+func (a *app) search() {
+	if strings.TrimSpace(a.input.Peek()) != "" {
+		a.check()
+		return
+	}
+	missing := tr("Tempel tautan videonya dulu.", "Paste the video's link first.")
+	a.fail(missing)
+	a.ctx.After(4*time.Second, func() {
+		if a.status.Peek() == missing {
+			a.say("")
+		}
+	})
 }
 
 func (a *app) check() {
@@ -856,7 +875,7 @@ func (a *app) check() {
 	a.lookup.Set(nil)
 	if err != nil {
 		if strings.TrimSpace(a.checkedInput) == "" {
-			a.fail(tr("Tempel tautan videonya dulu.", "Paste the video's link first."))
+			a.say("") // the keyboard's key on an empty field asks for nothing
 			return
 		}
 		a.fail(message(err))

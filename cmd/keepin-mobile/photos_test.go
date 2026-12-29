@@ -122,7 +122,7 @@ func TestPostOfPictures(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// Sharing and deleting take all of them; the entry stays.
+	// Sharing and deleting take all of them, deleting the entry, too.
 	shows(tt, pageHistory, a)
 	act(t, tt, "Pagi di pasar", "Bagikan")
 	until(t, tt, "sharing", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return len(p.shared) == 4 })
@@ -135,7 +135,7 @@ func TestPostOfPictures(t *testing.T) {
 	settled(t, tt, "Hapus 4 file ini?")
 	click(t, tt, "Ya, hapus")
 	until(t, tt, "the files gone", func() bool { return len(a.files.Peek()) == 0 })
-	if left, _ := os.ReadDir(a.dir); len(left) != 0 || len(a.listed.Peek()) != 1 || a.listed.Peek()[0].Name != "" {
+	if left, _ := os.ReadDir(a.dir); len(left) != 0 || len(a.listed.Peek()) != 0 {
 		t.Errorf("%d files left, entries %+v", len(left), a.listed.Peek())
 	}
 }

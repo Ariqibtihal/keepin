@@ -61,9 +61,8 @@ func TestSwipeADownload(t *testing.T) {
 	}
 	click(t, tt, "Ya, hapus")
 	until(t, tt, "the file gone", func() bool { _, err := os.Stat(file); return err != nil })
-	tt.Advance(5 * time.Second)
-	if now, _ := tt.Find(swipedTitle); !near(now.X, before.X) {
-		t.Error("the row stays aside after its action")
+	if tt.Advance(5 * time.Second); tt.HasText(swipedTitle) || a.swiped.row != nil {
+		t.Error("the row stays after its file")
 	}
 
 	const next = "Resep nasi goreng kampung 1 yang gampang dan enak"
@@ -78,13 +77,20 @@ func TestSwipeADownload(t *testing.T) {
 	if _, err := os.Stat(kept); err != nil {
 		t.Error("removing the entry took the file")
 	}
-	// A file that is gone has neither to delete nor to share.
+	// A file deleted outside of Keepin has neither to delete nor to share.
+	const lost = "Resep nasi goreng kampung 2 yang gampang dan enak"
+	if err := os.Remove(fileOf(a, lost)); err != nil {
+		t.Fatal(err)
+	}
+	a.refresh()
+	until(t, tt, "a row without a file", func() bool { return tt.HasText("File sudah dihapus") })
 	tt.Advance(5 * time.Second)
-	aside(t, tt, swipedTitle, -90)
-	if now, _ := tt.Find(swipedTitle); !near(now.X, before.X) || tt.HasText("Hapus file") {
+	before, _ = tt.Find(lost)
+	aside(t, tt, lost, -90)
+	if now, _ := tt.Find(lost); !near(now.X, before.X) || tt.HasText("Hapus file") {
 		t.Error("a file that is gone can be deleted")
 	}
-	aside(t, tt, swipedTitle, 90)
+	aside(t, tt, lost, 90)
 	if tt.HasText("Bagikan") || !tt.HasText("Hapus dari riwayat") {
 		t.Errorf("shown: %q", tt.Texts())
 	}

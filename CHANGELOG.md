@@ -92,6 +92,11 @@ keeps every version there listed here.
 - Only the language shown is held in memory.
 - Chinese texts are drawn in Noto Sans CJK SC where Microsoft YaHei UI is not
   installed.
+- Android: a file you delete goes from the history and the queue at once, where
+  its row stayed and said that the file is gone.
+- Android: *Search* tells of a missing link only when you press it, and only for
+  a moment; the message once stayed even with a link in the field.
+- Android: Keepin gives memory back after work on pictures, and draws less.
 
 ### Fixed
 

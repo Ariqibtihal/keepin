@@ -381,15 +381,26 @@ func (a *app) clearHistory() {
 	a.toast(tr("Riwayat dikosongkan. File tidak dihapus.", "History cleared. No file was deleted."), "", nil)
 }
 
-// deleteFile deletes the files of r, never its entry.
+// deleteFile deletes the files of r, and with them its place in the history and
+// in the queue.
 func (a *app) deleteFile(r row) {
 	if err := a.removeAll(r); err != nil {
 		a.refresh() // some of them may be gone
 		a.toast(tr("File gagal dihapus.", "The file could not be deleted."), "", nil)
 		return
 	}
-	if !r.Listed {
-		a.pictures.remove(r.Key)
+	if r.Listed {
+		if err := a.history.Remove(r.Key); err != nil {
+			a.toast(tr("Riwayat gagal disimpan.", "The history could not be saved."), "", nil)
+			a.refresh()
+			return
+		}
+	}
+	a.pictures.remove(r.Key)
+	for _, j := range a.queue.Snapshot() {
+		if j.State == jobs.Done && slices.ContainsFunc(r.names(), func(n string) bool { return filepath.Join(a.dir, n) == j.Path }) {
+			a.queue.Remove(j.ID)
+		}
 	}
 	a.refresh()
 	a.toast(tr("File dihapus dari Keepin.", "File deleted from Keepin."), "", nil)

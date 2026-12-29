@@ -314,8 +314,8 @@ func upright(m *platform.Media) bool {
 // move under a finger. The image shows whole, in its own shape.
 func (a *app) picture(r *engine.Lookup, shape s.Attr) {
 	m := r.Media
-	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	ui.ZStack().Style(shape, s.Radius(14), s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
+	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Radius(14)) // each round itself (thumbnail)
+	ui.ZStack().Style(shape, s.Radius(14), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).Children(func() {
 		ui.Show(func() bool { return a.thumb.Get() != nil }, func() {
 			ui.Image(func() ui.ImageSource { return a.thumb.Get() }).Fit(ui.Contain).Style(fill).Label(tr("Gambar mini video", "The video's picture"))
 		}, func() {

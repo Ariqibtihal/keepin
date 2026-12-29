@@ -135,7 +135,10 @@ func backdropEditor(l Look, at placing, changed func()) {
 			})
 		})
 	})
-	ui.OnCleanup(work.Drop)
+	ui.OnCleanup(func() {
+		work.Drop()
+		pictures.GiveBackSoon()
+	})
 
 	move := func(dx, dy float64) { // in shares of what shows
 		of := whole.Peek()

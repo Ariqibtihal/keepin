@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
+	pics "keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
 )
@@ -208,6 +209,7 @@ func (a *app) shell() {
 		}
 		if !on {
 			a.onUI(a.sheetClosed)
+			pics.GiveBackSoon() // what it showed, as the picture placed or looked at
 		}
 	})
 	a.wholePlayer()
@@ -390,8 +392,10 @@ func empty(ic *ui.SVG, head, body string) ui.Element {
 // thumbnail is the picture of a row, cut to a square; ic stands for one that
 // is not there, or not yet.
 func (a *app) thumbnail(id, media string, ic *ui.SVG, side float32) ui.Element {
-	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	box := ui.ZStack().Style(s.Width(side), s.Height(side), s.Radius(12), s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip), s.NoShrink(true)).AccessHidden(true)
+	// The picture is round itself: a cut around it costs much where the page is
+	// stretched (swipeRow).
+	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
+	box := ui.ZStack().Style(s.Width(side), s.Height(side), s.Radius(12), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).AccessHidden(true)
 	return box.Children(func() {
 		picture := func() *ui.Bitmap { return a.pictures.get(id, media) }
 		ui.Show(func() bool { return picture() != nil }, func() {

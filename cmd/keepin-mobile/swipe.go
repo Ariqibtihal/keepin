@@ -59,7 +59,10 @@ func (a *app) swipeRow(leading, trailing []swipeAction, content func()) {
 			a.swiped.row = nil
 		}
 	})
-	ui.Box().Style(s.Width(s.Fill), s.Overflow(s.Clip), s.Radius(14)).Children(func() {
+	// Cut only while it is aside, and straight: while Android stretches a page
+	// past its end, each round cut in it is drawn anew with every frame, and as
+	// wide as a row that took a phone a tenth of a second.
+	ui.Box().Style(s.Width(s.Fill), s.When(aside.Get, s.Overflow(s.Clip))).Children(func() {
 		ui.Show(aside.Get, func() {
 			a.swipeActions(leading, s.Left(0), func() float32 { return shown.Get().X })
 			a.swipeActions(trailing, s.Right(0), func() float32 { return -shown.Get().X })

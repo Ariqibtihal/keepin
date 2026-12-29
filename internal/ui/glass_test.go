@@ -133,6 +133,49 @@ func TestBackdropMoves(t *testing.T) {
 	}
 }
 
+// A rest holds it where it is, and it goes on from there.
+func TestBackdropRests(t *testing.T) {
+	defer func(was func(*ui.Painter) bool) { drawnByGPU = was }(drawnByGPU)
+	drawnByGPU = func(*ui.Painter) bool { return true }
+	rest := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		ui.ZStack().Style(fill).Children(func() {
+			BackdropLayer(BackdropOptions{Kind: func() settings.Backdrop {
+				return settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100, Moves: true}
+			}, Tint: func(bool) string { return "candy" }, Version: func() int { return 0 }, Rest: rest.Get})
+		})
+	}, 200, 300)
+	defer tt.Close()
+	pass := func(d time.Duration) *image.RGBA {
+		for ; d > 0; d -= 50 * time.Millisecond {
+			tt.Advance(50 * time.Millisecond)
+		}
+		return tt.Image()
+	}
+	plain := tt.Image()
+	for end := time.Now().Add(10 * time.Second); differ(plain, tt.Image()) < 1000; time.Sleep(5 * time.Millisecond) {
+		if tt.Frame(); time.Now().After(end) {
+			t.Fatal("nothing shows")
+		}
+	}
+	a, b := pass(time.Second), pass(3*time.Second)
+	if differ(a, b) < 100 {
+		t.Fatal("it does not move")
+	}
+	rest.Set(true)
+	b = pass(200 * time.Millisecond)
+	if c := pass(20 * time.Second); differ(b, c) > 0 {
+		t.Errorf("%d pixels changed at rest", differ(b, c))
+	}
+	rest.Set(false)
+	if c := pass(100 * time.Millisecond); differ(b, c) > 3000 {
+		t.Errorf("it jumped: %d pixels", differ(b, c))
+	}
+	if c := pass(3 * time.Second); differ(b, c) < 100 {
+		t.Error("it does not go on")
+	}
+}
+
 func testPicture() []byte { b, _ := KeepBackdrop(pictures.Encode(loudPicture(300, 300))); return b }
 
 func differ(a, b *image.RGBA) int {

@@ -42,21 +42,12 @@ func throughGlass(of func() s.Color, share float32) func() s.Color {
 	}
 }
 
-// Pane is what a card of a page is made of: its fill, and the light on the upper
-// edge of glass. Call it as the view is made.
+// Pane is the fill of a card of a page. It is a color and no blur of what lies
+// behind, which would cost a phone several times the frame; a backdrop is soft
+// already. Call it as the view is made.
 func Pane() s.Attr {
 	c := ui.Current()
-	return s.Dynamic(func() s.Attr {
-		t := c.Theme()
-		if !glassy(t) {
-			return s.Background(s.Palette.Surface)
-		}
-		light := s.RGBA(255, 255, 255, 0.55)
-		if t.Dark {
-			light = s.RGBA(255, 255, 255, 0.10)
-		}
-		return s.Of(s.Background(t.Surface.Alpha(paneShare)), s.Shadow(s.BoxShadow{Y: 1, Color: light, Inset: true}))
-	})
+	return s.Background(throughGlass(func() s.Color { return c.Theme().Surface }, paneShare))
 }
 
 // NavFill is the fill of a navigation bar whose own is color.

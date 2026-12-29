@@ -164,6 +164,7 @@ type app struct {
 	thumbErr      *ui.Signal[bool]
 	thumbTint     *ui.Signal[string] // the colors it asks for, "" without it
 	backVersion   *ui.Signal[int]    // grows with each picture chosen for the background
+	savesPower    *ui.Signal[bool]   // the phone saves its battery, as last asked
 	jobs          *ui.Signal[[]jobs.Job]
 	// listed is the history, files what Keepin's folder holds.
 	listed, files *ui.Signal[[]row]
@@ -204,7 +205,7 @@ func newApp(root string, eng jobs.Engine, ph device) *app {
 		connection: ui.NewSignal(phone.Connection{}), refused: ui.NewSignal(""), noGallery: ui.NewSignal(false),
 		lookup: ui.NewSignal[*engine.Lookup](nil), selected: ui.NewSignal(0), part: kui.NewPart(),
 		photos: ui.NewSignalFunc[*kui.Photos](nil, nil), photoPick: ui.NewSignal(""),
-		thumb: ui.NewSignal[*ui.Bitmap](nil), thumbErr: ui.NewSignal(false), thumbTint: ui.NewSignal(""), backVersion: ui.NewSignal(0),
+		thumb: ui.NewSignal[*ui.Bitmap](nil), thumbErr: ui.NewSignal(false), thumbTint: ui.NewSignal(""), backVersion: ui.NewSignal(0), savesPower: ui.NewSignal(false),
 		jobs:   ui.NewSignalFunc[[]jobs.Job](nil, nil),
 		listed: ui.NewSignalFunc[[]row](nil, nil), files: ui.NewSignalFunc[[]row](nil, nil),
 		day: ui.NewSignal(""), now: time.Now,
@@ -345,6 +346,7 @@ func (a *app) settle(js []jobs.Job) {
 // a process that lived on.
 func (a *app) returned() {
 	a.proxyMayDiffer() // the user may come from Android's settings
+	a.askPower()
 	a.newDay()
 	if !a.goBack(a.service.sight(true)) {
 		a.welcome()

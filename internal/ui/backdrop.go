@@ -31,6 +31,8 @@ type BackdropOptions struct {
 	Tint    func(dark bool) string
 	Picture func() []byte
 	Version func() int
+	// Rest has one that moves stand still for a while; nil never does.
+	Rest func() bool
 }
 
 // drawnFor is what a bitmap was drawn for.
@@ -117,7 +119,7 @@ func BackdropLayer(o BackdropOptions) {
 	})
 	ui.DynamicOn(moves.Get, func(m *moving) {
 		if m != nil {
-			moveLayer(m)
+			moveLayer(m, o.Rest)
 		}
 	})
 }
@@ -151,7 +153,7 @@ func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
 			width, height = 480, 960
 		}
 		if w.Moves { // one of many, and nothing in it is small
-			width, height = width/2, height/2
+			width, height = width/3, height/3
 		}
 		out = image.NewRGBA(image.Rect(0, 0, width, height))
 		pattern(out, w.Kind, bg, main, w.turn)

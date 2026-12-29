@@ -32,6 +32,7 @@ import (
 // fakePhone records what the app asks of the phone.
 type fakePhone struct {
 	mu         sync.Mutex
+	savesPower bool
 	shows      []phone.Work
 	idles      int
 	finished   []string
@@ -69,6 +70,7 @@ func (p *fakePhone) Dress(theme string, t phone.Texts) {
 	p.themes, p.texts = append(p.themes, theme), t
 }
 func (p *fakePhone) Languages() []string { return p.languages }
+func (p *fakePhone) SavesPower() bool    { p.mu.Lock(); defer p.mu.Unlock(); return p.savesPower }
 func (p *fakePhone) Draw(_ context.Context, from, to string, _ int) (phone.Picture, error) {
 	if p.draw == nil {
 		return phone.Picture{}, errors.New("no decoder")

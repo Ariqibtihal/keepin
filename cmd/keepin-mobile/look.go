@@ -70,7 +70,18 @@ func (a *app) backdrop() {
 		Kind: func() settings.Backdrop { return a.prefs.Get().Backdrop },
 		Tint: a.tint, Version: a.backVersion.Get,
 		Picture: func() []byte { data, _ := os.ReadFile(a.backdropFile()); return data },
+		// A video has the phone's work for itself.
+		Rest: func() bool { return a.savesPower.Get() || a.player.now.Get() != nil },
 	})
+	a.askPower()
+}
+
+// askPower asks whether the phone saves its battery, off the window's thread.
+func (a *app) askPower() {
+	go func() {
+		saves := a.phone.SavesPower()
+		a.onUI(func() { a.savesPower.Set(saves) })
+	}()
 }
 
 // choosePicture asks for a picture, and shows it behind the pages. Android

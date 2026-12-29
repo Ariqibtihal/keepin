@@ -110,6 +110,19 @@ func TestChooseBackground(t *testing.T) {
 	}
 }
 
+// What moves behind the pages rests while the phone saves its battery, which is
+// asked again as the user comes back.
+func TestBackgroundRestsToSavePower(t *testing.T) {
+	p := &fakePhone{savesPower: true}
+	a, tt := start(t, t.TempDir(), &fakeEngine{}, p)
+	until(t, tt, "the phone's word", func() bool { return a.savesPower.Peek() })
+	p.mu.Lock()
+	p.savesPower = false
+	p.mu.Unlock()
+	a.returned()
+	until(t, tt, "another word", func() bool { return !a.savesPower.Peek() })
+}
+
 // Glass is a switch of the settings that is kept, and has the pages keep their
 // place.
 func TestChooseGlass(t *testing.T) {

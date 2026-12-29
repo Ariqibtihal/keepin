@@ -32,7 +32,8 @@ keeps every version there listed here.
   own, as clear and as blurred as you like. Texts stay readable on every one.
 - *Moving background*: the glow and the gradient change slowly, the waves run and
   a picture drifts. It rests while Keepin is out of sight, for who asks the system
-  for less motion, and where no graphics card draws the window.
+  for less motion, and where no graphics card draws the window; on Android also
+  while the phone saves its battery and while a video plays.
 - *Glass*: the background shows through the cards and the menu bar.
 - Android: several links pasted or shared at once go to the queue together, in
   the default format, once you confirm.

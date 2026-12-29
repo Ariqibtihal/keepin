@@ -22,14 +22,22 @@ import (
 // frame would take all of its cores.
 
 const (
-	// movePace is the time between two paintings.
-	movePace = time.Second / 30
 	// moveFrames are the frames of a glow or a fade, each moveStep long.
-	moveFrames = 12
-	moveStep   = 4 * time.Second
+	moveFrames = 10
+	moveStep   = 5 * time.Second
 	// driftScale is how much larger than the window a drifting picture is.
 	driftScale = 1.1
 )
+
+// pace is the time between two paintings: no shorter than its motion needs to
+// look even, for each has the whole window drawn. A glow changes by a shade or
+// two in a tenth of a second.
+func (m *moving) pace() time.Duration {
+	if len(m.frames) > 0 {
+		return time.Second / 10
+	}
+	return time.Second / 20
+}
 
 // waveCount is the number of waves, one before the other.
 const waveCount = 5
@@ -148,11 +156,11 @@ func (m *moving) paintWaves(p *ui.Painter, r ui.Rect, t time.Duration) {
 // and y of the height down. Every other one runs the other way.
 func waveAt(n int, t time.Duration) (x, y float32) {
 	k := float64(n)
-	_, part := math.Modf(t.Seconds()/(26+5*k) + k*0.37)
+	_, part := math.Modf(t.Seconds()/(42+7*k) + k*0.37)
 	if n%2 == 1 {
 		part = 1 - part
 	}
-	return float32(part), float32(0.008 * math.Sin(t.Seconds()*2*math.Pi/(9+k)+k))
+	return float32(part), float32(0.008 * math.Sin(t.Seconds()*2*math.Pi/(13+k)+k))
 }
 
 // drift is how far a picture has gone after t, of the window: never so far that
@@ -180,19 +188,38 @@ func covering(bm *ui.Bitmap, r ui.Rect, scale float32) ui.Rect {
 // drawnByGPU reports whether a frame is; those of tests are not.
 var drawnByGPU = (*ui.Painter).Accelerated
 
-// moveLayer paints m from the time it first shows.
-func moveLayer(m *moving) {
-	var from time.Time
-	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true).AccessHidden(true).
+// moveLayer paints m, which goes on from where it was after a rest: rest says
+// when something lies over it or the device saves power, nil never.
+func moveLayer(m *moving, rest func() bool) {
+	var last time.Time
+	var gone time.Duration
+	resting := false
+	var layer ui.Element
+	if rest != nil {
+		ui.Effect(func() {
+			if resting = rest(); !resting && layer.Valid() {
+				layer.Repaint()
+			}
+		})
+	}
+	ui.Box().Ref(&layer).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			if p.ReduceMotion() || !drawnByGPU(p) {
 				m.paint(p, r, 0)
 				return
 			}
-			if from.IsZero() {
-				from = p.Now()
+			if resting {
+				last = time.Time{}
+				m.paint(p, r, gone)
+				return
 			}
-			m.paint(p, r, p.Now().Sub(from))
-			p.RepaintAfter(movePace)
+			if now := p.Now(); last.IsZero() {
+				last = now
+			} else { // out of sight it was not painted, and did not move
+				gone += min(now.Sub(last), 4*m.pace())
+				last = now
+			}
+			m.paint(p, r, gone)
+			p.RepaintAfter(m.pace())
 		})
 }

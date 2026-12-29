@@ -198,6 +198,8 @@ type device interface {
 	// false when the user did not allow Keepin to install apps.
 	Install(ctx context.Context, path string) (bool, error)
 	Decoders() (phone.Decoders, error)
+	// SavesPower reports whether the user has the phone save its battery.
+	SavesPower() bool
 	// Proxy is that of the network the phone is on.
 	Proxy() (phone.Proxy, error)
 	// FollowUpdates has the phone tell of a new version with Keepin closed.
@@ -243,6 +245,7 @@ func (realPhone) Install(ctx context.Context, path string) (bool, error) {
 	return phone.Install(ctx, path)
 }
 func (realPhone) Decoders() (phone.Decoders, error)   { return phone.ReadDecoders() }
+func (realPhone) SavesPower() bool                    { return mygo.Power.Battery().LowPower }
 func (realPhone) Proxy() (phone.Proxy, error)         { return phone.ReadProxy() }
 func (realPhone) FollowUpdates(u phone.Updates) error { return phone.FollowUpdates(u) }
 func (realPhone) BGSnapshot(ctx context.Context, interpreterJS, program, globalName string) (string, error) {

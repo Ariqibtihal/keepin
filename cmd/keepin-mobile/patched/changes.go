@@ -8,6 +8,11 @@ package main
 // swipes then leave the page stuck at its end. With these the page moves at
 // once and the stretch springs back meanwhile. Only Android stretches, so
 // nothing changes elsewhere. TestScrollLeavesAnEndAtOnce keeps it.
+//
+// A finger may turn from what it drags to the list around it, so MyGo looks
+// again with each move for what drags where the finger went down. A row pulled
+// aside by its end has left that place, and lost the finger to what lies around
+// it. With these it keeps the finger. TestSlowSwipeStays keeps it.
 var changes = []change{
 	{"ui/touch.go", "\t\"runtime\"\n", "\t\"runtime\"\n\t\"slices\"\n"},
 	{"ui/touch.go", `	if raw := o.raw[axis]; raw != 0 {
@@ -30,6 +35,9 @@ var changes = []change{
 	o.raw[axis] = left
 	o.thrown = false
 `},
+	{"ui/touch.go", `toward); d != 0 && d != e.pressed {`, `toward); d != 0 && d != e.pressed && !(e.pressTaken && f.dragsPress(axis)) {
+				// What a finger drags already moved away from where the
+				// finger went down, and keeps it all the same.`},
 	{"ui/touch.go", `func (f *fingers) catchBounces() {
 	for _, id := range f.bouncing {
 `, `func (f *fingers) catchBounces() {

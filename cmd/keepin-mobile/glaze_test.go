@@ -17,7 +17,7 @@ func TestGlassRestsUnderASheet(t *testing.T) {
 	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
 	a.set(func(s *settings.Settings) { kui.SetGlass(s, true) })
 	shows(tt, pageSettings, a)
-	covers := func() bool { return a.sheet.covers.Peek() }
+	covers := func() bool { return a.sheet.top.Peek() != 0 }
 	step := func(d time.Duration) {
 		for end := d / (20 * time.Millisecond); end > 0; end-- {
 			tt.Advance(20 * time.Millisecond)
@@ -57,6 +57,58 @@ func TestGlassRestsUnderASheet(t *testing.T) {
 	}
 }
 
+// What is not drawn under a sheet that stands is not missed: the window looks as
+// it did while all was drawn.
+func TestNothingMissingAroundASheet(t *testing.T) {
+	for _, glass := range []bool{false, true} {
+		a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
+		tt.SetInsets(34, 0, 48, 0)
+		a.set(func(s *settings.Settings) {
+			s.Backdrop = settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100}
+			kui.SetGlass(s, glass)
+			s.Backdrop.Moves = false
+		})
+		shows(tt, pageSettings, a)
+		tt.Scroll(ui.Point{X: 200, Y: 300}, 0, 200)
+		for _, open := range []func(){a.askTint, a.askBackdrop, func() { a.sheet.ask("Yakin?", "Tidak bisa dibatalkan.", "Ya", func() {}) }} {
+			var was, now image.Image
+			settle := func() { // the drawings are made off the window's thread
+				for range 30 {
+					time.Sleep(5 * time.Millisecond)
+					tt.Frame()
+				}
+			}
+			settle()
+			open()
+			until(t, tt, "the sheet standing", func() bool {
+				tt.Advance(50 * time.Millisecond)
+				settle()
+				if a.sheet.top.Peek() == 0 {
+					was = tt.Image()
+					return false
+				}
+				tt.Frame()
+				now = tt.Image()
+				return true
+			})
+			b := was.Bounds()
+			differ := 0
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					if was.At(x, y) != now.At(x, y) {
+						differ++
+					}
+				}
+			}
+			if differ > 0 {
+				t.Errorf("glass %v: %d pixels look different", glass, differ)
+			}
+			a.sheet.close()
+			tt.Advance(time.Second)
+		}
+	}
+}
+
 // On its side a phone keeps its camera and its bar left and right of the page:
 // the background goes on under them.
 func TestBackgroundReachesTheSides(t *testing.T) {
@@ -70,8 +122,8 @@ func TestBackgroundReachesTheSides(t *testing.T) {
 		until(t, tt, "the background at both sides", func() bool {
 			img := tt.Image()
 			b := img.Bounds()
-			// From the top to the bottom it changes, where the bare page does not.
-			changes := func(x int) bool { return img.At(x, b.Max.Y-3) != img.At(x, 3) }
+			// Down the page it changes, where the bare page does not.
+			changes := func(x int) bool { return img.At(x, b.Max.Y*6/10) != img.At(x, 3) }
 			return b != image.Rectangle{} && changes(3) && changes(b.Max.X-4)
 		})
 		a.set(func(s *settings.Settings) { s.Backdrop.Kind = settings.BackdropNone })

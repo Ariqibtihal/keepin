@@ -241,3 +241,22 @@ func TestSwipeShots(t *testing.T) {
 		}
 	}
 }
+
+// A row stays with a finger that sets off near its end, which the row leaves on
+// its way, and stays aside as well as one flicked.
+func TestSlowSwipeStays(t *testing.T) {
+	a, tt := scrollApp(t)
+	openAt(a, tt, pageHistory)
+	r, _ := tt.Find(swipedTitle)
+	at := ui.Point{X: r.X + r.W - 10, Y: r.Y + 10}
+	tt.FingerDown(at)
+	for i := range 60 {
+		tt.FingerMove(ui.Point{X: at.X - float32(i+1)*2.2, Y: at.Y + float32(i)*0.03})
+		tt.Advance(15 * time.Millisecond)
+	}
+	tt.FingerUp(ui.Point{X: at.X - 133, Y: at.Y + 2})
+	tt.Advance(time.Second)
+	if now, _ := tt.Find(swipedTitle); !near(r.X-now.X, swipeWidth) || a.sheet.open.Peek() {
+		t.Errorf("moved from %v to %v", r, now)
+	}
+}

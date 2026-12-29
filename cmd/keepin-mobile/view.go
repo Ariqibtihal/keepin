@@ -155,15 +155,40 @@ func (a *app) toasts(barHeight func() float32) {
 func (a *app) shell() {
 	// No background here: the window fills itself with that color already, and
 	// a phone's GPU would shade every pixel of the screen twice.
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir).Children(func() {
-		a.backdrop()
-		// Every page stays made, hidden, so that it is found as it was left.
-		for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center)).
-				Hidden(func() bool { return a.page.Get() != i }).Children(page)
+	safe := ui.Current().SafeArea()
+	var whole ui.Element
+	// left is what a sheet that stands over the page leaves of it, or 0 for all.
+	left := func() float32 {
+		top := a.sheet.top.Get()
+		if in := safe.Get(); top == 0 || in.Left != 0 || in.Right != 0 { // what is beside the page would go
+			return 0
 		}
-		bar := a.navigation()
-		a.toasts(func() float32 { return bar.Size().Get().Height })
+		return max(top-ui.Untrack(whole.Bounds).Y, 0) + underSheet
+	}
+	whole = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir)
+	whole.Children(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
+			if h := left(); h > 0 {
+				return s.Of(s.Height(h), s.Overflow(s.Clip))
+			}
+			return s.Of()
+		})).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.NoShrink(true), s.Dynamic(func() s.Attr {
+				if left() > 0 {
+					return s.Height(whole.Size().Get().Height)
+				}
+				return s.Of()
+			})).Children(func() {
+				a.backdrop()
+				// Every page stays made, hidden, so that it is found as it was left.
+				for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
+					ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center)).
+						Hidden(func() bool { return a.page.Get() != i }).Children(page)
+				}
+				bar := a.navigation()
+				a.toasts(func() float32 { return bar.Size().Get().Height })
+			})
+		})
 	})
 	// Back leads to the first page, and from there out of the app, which goes
 	// on downloading.
@@ -260,9 +285,9 @@ func (a *app) navigation() ui.Element {
 		if glassy() {
 			return s.Of(s.Position(s.Absolute), s.Left(14), s.Right(14), s.Bottom(8), s.Radius(32))
 		}
-		return s.Of(s.Width(s.Fill), s.Background(fill()))
+		return s.Width(s.Fill)
 	})).MaterialFunc(func() ui.Material {
-		if glassy() && !a.sheet.covers.Get() {
+		if glassy() && a.sheet.top.Get() == 0 {
 			return glass.Glass{}
 		}
 		return nil
@@ -271,11 +296,12 @@ func (a *app) navigation() ui.Element {
 	// The keyboard takes its place, as with the system's own bars.
 	bar.Hidden(func() bool { return safe.Get().Bottom > keyboard })
 	bar.Children(func() {
-		// The fill goes on under Android's own bar, which the content stays
-		// above.
+		// The fill goes on under Android's own bar and past the sides, which the
+		// content stays clear of.
 		ui.Show(func() bool { return !glassy() }, func() {
 			ui.Box().Style(s.Dynamic(func() s.Attr {
-				return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(safe.Get().Bottom), s.Background(fill()))
+				in := safe.Get()
+				return s.Of(s.Position(s.Absolute), s.Left(-in.Left), s.Right(-in.Right), s.Top(0), s.Bottom(-in.Bottom), s.Background(fill()))
 			}))
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		})
@@ -421,14 +447,19 @@ type sheet struct {
 	open *ui.Signal[bool]
 	body *ui.Signal[*sheetBody]
 	pace *pace
-	// covers says that it stands still over the navigation, whose glass would
-	// blur the page behind it anew with each frame, for no one to see: a third to
-	// two thirds of the frames came late on a phone.
-	covers *ui.Signal[bool]
+	// top is where it begins in the window while it stands still, or 0. What it
+	// covers is not drawn then: the background, the cards and the glass of the
+	// navigation, which blurs what is behind it, cost a phone's GPU each frame
+	// for no one to see, and a third to two thirds of them came late.
+	top *ui.Signal[float32]
 }
 
 // sheetRests is how long after its last move a sheet surely stands still.
 const sheetRests = 500 * time.Millisecond
+
+// underSheet is how much of the page is drawn under the edge of a sheet: past
+// its round corners, and what a quick finger uncovers before the next frame.
+const underSheet = 90
 
 // pace keeps frames coming while the sheet follows a finger. MyGo asks for the
 // next frame ahead only for what scrolls or animates: a sheet dragged would
@@ -460,7 +491,7 @@ type sheetBody struct {
 }
 
 func newSheet() sheet {
-	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}, ui.NewSignal(false)}
+	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}, ui.NewSignal[float32](0)}
 }
 
 func (h sheet) show(label string, content func()) {
@@ -478,19 +509,24 @@ func (h sheet) view() {
 		if on {
 			c.CloseToast(toastID)
 		} else {
-			h.covers.Set(false)
+			h.top.Set(0)
 		}
 	})
 	// The slide up goes on after the last height asked for.
 	still := func() {}
+	var held ui.Element
 	ui.OnCleanup(func() { still() })
 	h.pace.start(func(moves bool) {
 		still()
 		if moves {
-			h.covers.Set(false)
+			h.top.Set(0)
 			return
 		}
-		still = c.After(sheetRests, func() { h.covers.Set(h.open.Peek()) })
+		still = c.After(sheetRests, func() {
+			if h.open.Peek() && held.Valid() {
+				h.top.Set(max(held.Bounds().Y, 1))
+			}
+		})
 	})
 	mobile.Sheet(h.open, mobile.SheetOptions{NoGrabber: true, DetentsFunc: func() []float32 {
 		// MyGo asks for the heights again with each move of the finger.
@@ -499,7 +535,7 @@ func (h sheet) view() {
 		window := max(c.Size().Get().Height, 1)
 		return []float32{min((tall.Get()+28+c.SafeArea().Get().Bottom)/window, 0.9)}
 	}}, func() {
-		followThumb().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+		followThumb().Ref(&held).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
 			// MyGo's own grabber, here so that it follows a thumb, too.
 			ui.Box().Style(s.Width(36), s.Height(5), s.Radius(2.5), s.Background(s.Palette.TextMuted.Alpha(0.35)), s.AlignSelf(s.Center), s.NoShrink(true), s.Top(8))
 			ui.Box().Style(s.Height(12), s.NoShrink(true))

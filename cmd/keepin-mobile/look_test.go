@@ -154,6 +154,22 @@ func TestChooseGlass(t *testing.T) {
 	}
 }
 
+// In glass the navigation floats over the page, whose last item stays clear of it.
+func TestGlazingKeepsTheEndOfAPageClear(t *testing.T) {
+	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
+	a.set(func(s *settings.Settings) { kui.SetGlass(s, true) })
+	shows(tt, pageSettings, a)
+	for range 40 {
+		tt.Scroll(ui.Point{X: 200, Y: 300}, 0, 400)
+		tt.Advance(100 * time.Millisecond)
+	}
+	last, ok := tt.Find("Lisensi")
+	bar, there := tt.Find("Navigasi utama")
+	if !ok || !there || last.Y+last.H > bar.Y {
+		t.Errorf("the last item %+v (%v), the navigation %+v (%v)", last, ok, bar, there)
+	}
+}
+
 // TestLookShots draws what the choosers do into KEEPIN_SHOTS, to look at.
 func TestLookShots(t *testing.T) {
 	out := os.Getenv("KEEPIN_SHOTS")

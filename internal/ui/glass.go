@@ -7,7 +7,7 @@ import (
 	"keepin.my.id/desktop/internal/settings"
 )
 
-// Glass (Settings > Appearance > Glass) lets the background through the cards of
+// Glass (Settings > Appearance > Glazing) lets the background through the cards of
 // the pages and the navigation. What opens over a page, as a menu, a dialog or a
 // sheet, stays whole, for texts lie below it, and so do fields. A text can be
 // read on glass as on what it is made of: on the card's own color, and on each
@@ -42,12 +42,35 @@ func throughGlass(of func() s.Color, share float32) func() s.Color {
 	}
 }
 
-// Pane is the fill of a card of a page. It is a color and no blur of what lies
-// behind, which would cost a phone several times the frame; a backdrop is soft
-// already. Call it as the view is made.
+// sheen is how much light the upper end of a card of glass has in the dark.
+const sheen = 0.06
+
+// Pane is what a card of a page is made of; the card has a border one wide. Glass
+// is a color lit from above, with light running along its rim, and no blur of
+// what lies behind, which would cost a phone several times the frame: a backdrop
+// is soft already. Call it as the view is made.
 func Pane() s.Attr {
 	c := ui.Current()
-	return s.Background(throughGlass(func() s.Color { return c.Theme().Surface }, paneShare))
+	white := func(a float32) s.Color { return s.RGBA(255, 255, 255, a) }
+	return s.Dynamic(func() s.Attr {
+		t := c.Theme()
+		if !glassy(t) {
+			return s.Background(s.Palette.Surface)
+		}
+		lit, rim := t.Surface, []ui.GradientStop{{Color: white(0.95), At: 0}, {Color: s.RGBA(0, 0, 0, 0.10), At: 0.4}, {Color: s.RGBA(0, 0, 0, 0.07), At: 0.7}, {Color: white(0.85), At: 1}}
+		if t.Dark {
+			lit = lit.Mix(s.Hex("#FFFFFF"), sheen)
+			rim = []ui.GradientStop{{Color: white(0.46), At: 0}, {Color: white(0.10), At: 0.35}, {Color: white(0.06), At: 0.7}, {Color: white(0.28), At: 1}}
+		}
+		return s.Of(ui.GradientFill(ui.LinearGradient{Angle: 180, From: lit.Alpha(paneShare), To: t.Surface.Alpha(paneShare)}),
+			ui.BorderGradient(ui.LinearGradient{Angle: 145, Stops: rim}))
+	})
+}
+
+// Glassy reports whether the window's theme is of glass. It is followed.
+func Glassy() func() bool {
+	c := ui.Current()
+	return func() bool { return glassy(c.Theme()) }
 }
 
 // NavFill is the fill of a navigation bar whose own is color.

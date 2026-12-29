@@ -75,7 +75,7 @@ func View(d Deps, onReady func(*App), onQuit func()) func() {
 			}
 		})
 
-		root := ui.Row().Style(fill, s.Background(s.Palette.Background))
+		root := ui.Row().Style(fill, s.Background(s.Palette.Background)).OnPressInside(m.stir.Stir).OnPointerMove(func(_, _ float32) { m.stir.Stir() })
 		root.Children(func() {
 			ui.Show(m.onboarding, func() { onboardingScreen(m) }, func() { mainLayout(m, root) })
 		})
@@ -613,7 +613,7 @@ func mainLayout(m *Model, root ui.Element) {
 	watchDialog(m)
 	m.followPlayback()
 	wide := ui.NewMemo(func() bool { return root.Size().Get().Width >= narrowWidth || root.Size().Get().Width == 0 })
-	BackdropLayer(BackdropOptions{Kind: m.backdrop.Get, Version: m.backVersion.Get, Tint: func(dark bool) string {
+	BackdropLayer(BackdropOptions{Stir: &m.stir, Kind: m.backdrop.Get, Version: m.backVersion.Get, Tint: func(dark bool) string {
 		if dark {
 			return m.shownDark.Get()
 		}

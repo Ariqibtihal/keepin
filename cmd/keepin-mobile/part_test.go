@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +75,15 @@ func TestPartOfAVideo(t *testing.T) {
 	write(t, tt, "Selesai", "2.05") // a number pad has no colon
 	if !tt.HasText("Panjang 0:25 · ≈") {
 		t.Errorf("no length and size: %q", tt.Texts())
+	}
+	// Every format tells the size of the part, not of the whole video.
+	for _, opt := range a.lookup.Peek().Options {
+		if whole := optionSize(opt); whole != "" && (tt.HasExactText(whole) || strings.Contains(strings.Join(tt.Texts(), "\n"), " · "+whole)) {
+			t.Errorf("a format still tells %s, the whole video's", whole)
+		}
+	}
+	if part := optionSize(a.part.Of(a.lookup.Peek().Options[a.selected.Peek()])); !strings.HasPrefix(part, "≈") || !tt.HasExactText(part) {
+		t.Errorf("no format of %s: %q", part, tt.Texts())
 	}
 	shoot1(t, tt, "part-hp")
 	click(t, tt, "Unduh video")

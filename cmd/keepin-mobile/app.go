@@ -165,6 +165,7 @@ type app struct {
 	thumbTint     *ui.Signal[string] // the colors it asks for, "" without it
 	backVersion   *ui.Signal[int]    // grows with each picture chosen for the background
 	savesPower    *ui.Signal[bool]   // the phone saves its battery, as last asked
+	stir          kui.Stirrer        // of the background
 	jobs          *ui.Signal[[]jobs.Job]
 	// listed is the history, files what Keepin's folder holds.
 	listed, files *ui.Signal[[]row]

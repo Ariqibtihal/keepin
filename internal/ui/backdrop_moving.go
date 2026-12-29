@@ -20,6 +20,11 @@ import (
 // of sight. For who asks the system for less motion it stands still, and where
 // the processor draws the window, as with a graphics driver that fails: every
 // frame would take all of its cores.
+//
+// It moves as evenly as the display shows while the app is in use, and comes to
+// rest a moment after (Stir): one that went on at a lower rate looked as if the
+// app stuttered whenever a list stopped, and took the battery of a phone nobody
+// touched.
 
 const (
 	// moveFrames are the frames of a glow or a fade, each moveStep long.
@@ -29,14 +34,22 @@ const (
 	driftScale = 1.1
 )
 
-// pace is the time between two paintings: no shorter than its motion needs to
-// look even, for each has the whole window drawn. A glow changes by a shade or
-// two in a tenth of a second.
-func (m *moving) pace() time.Duration {
-	if len(m.frames) > 0 {
-		return time.Second / 10
+const (
+	// stirFor is how long it moves on after the user did something, and
+	// easeTo and easeFrom how gently it comes to rest and sets off again.
+	stirFor  = 7 * time.Second
+	easeTo   = 900 * time.Millisecond
+	easeFrom = 250 * time.Millisecond
+)
+
+// Stirrer tells a moving backdrop that the user did something.
+type Stirrer struct{ wake func() }
+
+// Stir has it move for a while. It is the window thread's.
+func (st *Stirrer) Stir() {
+	if st.wake != nil {
+		st.wake()
 	}
-	return time.Second / 20
 }
 
 // waveCount is the number of waves, one before the other.
@@ -189,16 +202,27 @@ func covering(bm *ui.Bitmap, r ui.Rect, scale float32) ui.Rect {
 var drawnByGPU = (*ui.Painter).Accelerated
 
 // moveLayer paints m, which goes on from where it was after a rest: rest says
-// when something lies over it or the device saves power, nil never.
-func moveLayer(m *moving, rest func() bool) {
-	var last time.Time
+// when something lies over it or the device saves power, nil never. Without a
+// stirrer it never comes to rest by itself.
+func moveLayer(m *moving, rest func() bool, stir *Stirrer) {
+	c := ui.Current()
+	var last, until time.Time
 	var gone time.Duration
-	resting := false
+	speed, resting := 0.0, false
 	var layer ui.Element
+	wake := func() {
+		until = c.Now().Add(stirFor)
+		if last.IsZero() && layer.Valid() { // it stands still
+			layer.Repaint()
+		}
+	}
+	if stir != nil {
+		stir.wake = wake
+	}
 	if rest != nil {
 		ui.Effect(func() {
-			if resting = rest(); !resting && layer.Valid() {
-				layer.Repaint()
+			if resting = rest(); !resting {
+				wake()
 			}
 		})
 	}
@@ -213,13 +237,30 @@ func moveLayer(m *moving, rest func() bool) {
 				m.paint(p, r, gone)
 				return
 			}
-			if now := p.Now(); last.IsZero() {
-				last = now
-			} else { // out of sight it was not painted, and did not move
-				gone += min(now.Sub(last), 4*m.pace())
-				last = now
+			now := p.Now()
+			if until.IsZero() {
+				until = now.Add(stirFor)
 			}
+			if !last.IsZero() { // out of sight it was not painted, and did not move
+				step := min(now.Sub(last), 100*time.Millisecond)
+				to, ease := 1.0, easeFrom
+				if stir != nil && now.After(until) {
+					to, ease = 0, easeTo
+				}
+				speed += (to - speed) * (1 - math.Exp(-step.Seconds()/ease.Seconds()))
+				gone += time.Duration(float64(step) * speed)
+				if to == 0 && speed < 0.02 {
+					speed, last = 0, time.Time{}
+					m.paint(p, r, gone)
+					return
+				}
+			}
+			last = now
 			m.paint(p, r, gone)
-			p.RepaintAfter(m.pace())
+			if len(m.frames) > 0 {
+				p.RepaintAfter(time.Second / 15) // it changes by a shade or two in a tenth of a second
+			} else {
+				p.AnimationFrame()
+			}
 		})
 }

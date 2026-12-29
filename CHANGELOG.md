@@ -34,7 +34,9 @@ keeps every version there listed here.
   a picture drifts. It rests while Keepin is out of sight, for who asks the system
   for less motion, and where no graphics card draws the window; on Android also
   while the phone saves its battery and while a video plays.
-- *Glass*: the background shows through the cards and the menu bar.
+- *Glazing*: a look of clear glass. The background shows through the cards, light
+  runs along their edges, and on Android the menu bar floats over the page, which
+  bends as it passes below.
 - Android: several links pasted or shared at once go to the queue together, in
   the default format, once you confirm.
 - Android: a download moves aside under a finger: to the left to delete its

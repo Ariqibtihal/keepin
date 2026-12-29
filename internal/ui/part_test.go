@@ -91,6 +91,12 @@ func TestPartGoesToTheQueue(t *testing.T) {
 			t.Errorf("lacks %q: %v", want, h.tt.Texts())
 		}
 	}
+	// The formats tell the size of the part, not of the whole video.
+	o, _ := h.app.m.picked()
+	whole := i18n.Size(i18n.ID, o.Size)
+	if part := h.app.m.fmtSize(o); !strings.HasPrefix(part, "≈") || !h.tt.HasExactText(part) || h.tt.HasExactText(whole) {
+		t.Errorf("the format tells %s of %s: %v", part, whole, h.tt.Texts())
+	}
 	h.shot("part-1")
 	h.download()
 	want := clip.Range{From: 80 * time.Second, To: 125 * time.Second}

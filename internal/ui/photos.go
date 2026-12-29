@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"math"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -206,22 +207,36 @@ func (p *Photos) Grid(cell float64) ui.Element {
 	for _, st := range p.all.Streams {
 		clips[st.Photo] = clips[st.Photo] || st.Container != platform.Picture
 	}
-	return ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Group().
+	// As many in a row as fit at that size, which then fill it.
+	const gap = 8
+	grid := ui.Box()
+	side := ui.NewMemo(func() float64 {
+		room := float64(grid.Size().Get().Width)
+		if room <= 0 {
+			return cell // not laid out yet
+		}
+		n := math.Max(math.Floor((room+gap)/(cell+gap)), 1)
+		return math.Floor((room - (n-1)*gap) / n)
+	})
+	columns := func() s.TrackList {
+		return s.Repeat(max(int((float64(grid.Size().Get().Width)+gap)/(cell+gap)), 1), s.Fr(1))
+	}
+	return grid.Style(s.Width(s.Fill), s.Gap(gap), s.Columns(columns)).Group().
 		Label(func() string { return i18n.T(p.lang(), "photos.choose") }).Children(func() {
 		for _, n := range p.all.Photos() {
-			p.cell(n, clips[n], cell)
+			p.cell(n, clips[n], side.Get)
 		}
 	})
 }
 
-func (p *Photos) cell(n int, live bool, cell float64) {
+func (p *Photos) cell(n int, live bool, side func() float64) {
 	on := p.on[n]
 	key := "photos.one"
 	if live {
 		key = "photos.live"
 	}
 	ui.CheckboxBase(on).OnChange(p.choose).Label(func() string { return i18n.F(p.lang(), key, n) }).
-		Style(s.Width(cell), s.Height(cell), s.Padding(0), s.Radius(12), s.Overflow(s.Clip), s.Background(neutralBg()),
+		Style(s.Width(s.Fill), s.Dynamic(func() s.Attr { return s.Height(side()) }), s.Padding(0), s.Radius(12), s.Overflow(s.Clip), s.Background(neutralBg()),
 			s.FocusVisible(s.BorderWidth(2), s.BorderColor(s.Palette.Text)), s.Hover(s.Opacity(0.9))).Children(func() {
 		ui.ZStack().Style(fill).Children(func() {
 			ui.Show(func() bool { return p.pics[n].Get() != nil }, func() {

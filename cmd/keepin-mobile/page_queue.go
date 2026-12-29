@@ -258,7 +258,7 @@ func (a *app) jobActions(j jobs.Job) {
 	}
 	if j.State == jobs.NeedsAction && len(j.Options) > 0 {
 		ui.Text(tr("Pilih format lain", "Choose another format")).Style(font(14), s.FontWeight(s.Semibold))
-		choices(j.Options, "", func(int) bool { return false }, func(i int) { _ = q.Choose(id, j.Options[i].ID) })
+		choices(j.Options, "", j.Sized, func(int) bool { return false }, func(i int) { _ = q.Choose(id, j.Options[i].ID) })
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 		act := func(kind string, ic *ui.SVG, label string, fn func()) {

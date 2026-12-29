@@ -33,6 +33,8 @@ type BackdropOptions struct {
 	Version func() int
 	// Rest has one that moves stand still for a while; nil never does.
 	Rest func() bool
+	// Stir tells it of what the user does; without one it moves on and on.
+	Stir *Stirrer
 }
 
 // drawnFor is what a bitmap was drawn for.
@@ -119,7 +121,7 @@ func BackdropLayer(o BackdropOptions) {
 	})
 	ui.DynamicOn(moves.Get, func(m *moving) {
 		if m != nil {
-			moveLayer(m, o.Rest)
+			moveLayer(m, o.Rest, o.Stir)
 		}
 	})
 }

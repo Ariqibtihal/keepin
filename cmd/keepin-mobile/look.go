@@ -58,7 +58,12 @@ func (a *app) asks(key string, wide int, chooser func(kui.Look)) {
 	})
 }
 
-func (a *app) askTint()     { a.asks("settings.tint", 6, kui.TintChooser) }
+func (a *app) askTint() {
+	a.asks("settings.tint", 6, func(l kui.Look) {
+		kui.GlassSwitch(l)
+		kui.TintChooser(l)
+	})
+}
 func (a *app) askBackdrop() { a.asks("settings.backdrop", 5, kui.BackdropChooser) }
 
 // backdropFile is the user's picture behind the pages.
@@ -70,6 +75,7 @@ func (a *app) backdrop() {
 		Kind: func() settings.Backdrop { return a.prefs.Get().Backdrop },
 		Tint: a.tint, Version: a.backVersion.Get,
 		Picture: func() []byte { data, _ := os.ReadFile(a.backdropFile()); return data },
+		Stir:    &a.stir,
 		// A video has the phone's work for itself.
 		Rest: func() bool { return a.savesPower.Get() || a.player.now.Get() != nil },
 	})

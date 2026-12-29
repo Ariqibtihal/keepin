@@ -354,6 +354,7 @@ type Model struct {
 	tintDark    *ui.Signal[string]
 	backdrop    *ui.Signal[settings.Backdrop]
 	glass       *ui.Signal[bool]
+	stir        Stirrer // of the backdrop
 	backVersion *ui.Signal[int]
 	font        *ui.Signal[string] // the typeface, one of settings.Fonts
 	// follow is whether the colors follow the video's picture instead:
@@ -1358,9 +1359,11 @@ func (m *Model) focusInput() {
 	}
 }
 
-// fmtSize returns an option's size as the format rows show it.
+// fmtSize returns an option's size as the format rows show it: that of the part
+// chosen, where one is.
 func (m *Model) fmtSize(o planner.Option) string {
 	l := m.lang.Get()
+	o = m.part.Of(o)
 	var out string
 	switch {
 	case o.Size <= 0:

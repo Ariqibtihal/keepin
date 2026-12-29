@@ -195,6 +195,15 @@ type Summary struct {
 // unfinished: one action makes one job (PRD 4.1).
 var ErrDuplicate = errors.New("jobs: already queued")
 
+// Sized is a format of j with the size of the part asked for, an estimate,
+// where it is one.
+func (j Job) Sized(o planner.Option) planner.Option {
+	if j.Part.Set() && j.Duration > 0 && o.Size > 0 {
+		o.Size, o.SizeEstimated = max(int64(float64(o.Size)*j.Part.Length().Seconds()/j.Duration.Seconds()), 1), true
+	}
+	return o
+}
+
 // Lasts is how long the result is: the part's length where one was asked
 // for. 0 when not known.
 func (j Job) Lasts() time.Duration {

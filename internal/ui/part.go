@@ -137,6 +137,15 @@ func (p *Part) Size(size int64) int64 {
 	return max(int64(float64(size)*(r.Length().Seconds()/whole.Seconds())), 1)
 }
 
+// Of is o with the size of the part in place of the whole file's, an estimate,
+// where one is chosen.
+func (p *Part) Of(o planner.Option) planner.Option {
+	if size := p.Size(o.Size); size > 0 {
+		o.Size, o.SizeEstimated = size, true
+	}
+	return o
+}
+
 // set puts end k, 0 the start and 1 the end, at d.
 func (p *Part) set(k int, d time.Duration) {
 	p.knobs[k].Set(d)

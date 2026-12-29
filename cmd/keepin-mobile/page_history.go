@@ -76,6 +76,7 @@ func (a *app) historyPage() {
 			ui.Text(tr("File di sini ikut terhapus jika Keepin dicopot. Simpan ke galeri atau Musik untuk menyimpannya di luar Keepin.",
 				"These files go when Keepin is uninstalled. Save them to the gallery or Music to keep them outside Keepin.")).Style(mutedText())
 		})
+		glassy := kui.Glassy()
 		shown := func() []line { return lines(rows(), query.Get(), platform.Get(), a.today()) }
 		ui.Show(func() bool { return len(shown()) > 0 }, func() {
 			across := func(ev ui.PointerEvent) {
@@ -84,13 +85,30 @@ func (a *app) historyPage() {
 				}
 			}
 			followThumb().OnPointer(across).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0)).Children(func() {
-				ui.List(shown, line.key, func(l line, _ ui.ListRow) {
+				list := ui.List(shown, line.key, func(l line, _ ui.ListRow) {
 					if l.day != "" {
 						ui.Text(l.day).Style(font(sizeMeta), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Padding(12, 0, 4, 0)).Role(ui.RoleHeading).Level(2)
 						return
 					}
 					a.fileRow(l.row, false)
-				}).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(16)).Label(tr("Unduhan", "Downloads"))
+				}).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Dynamic(func() s.Attr {
+					if glassy() {
+						return s.PaddingBottom(16 + barRoom)
+					}
+					return s.PaddingBottom(16)
+				})).Label(tr("Unduhan", "Downloads"))
+				// A list keeps what it shows in place, which hides a download that
+				// came while another page was open.
+				ui.Watch(func() string {
+					if l := shown(); len(l) > 0 {
+						return l[0].key() + l[min(1, len(l)-1)].key()
+					}
+					return ""
+				}, func(_, _ string) {
+					if a.page.Peek() != pageHistory {
+						list.ScrollTo(0, 0)
+					}
+				})
 			})
 		}, func() {
 			ui.Dynamic(func() {

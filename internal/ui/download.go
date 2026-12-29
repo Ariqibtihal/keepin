@@ -629,7 +629,7 @@ func formatRows(m *Model, compact func() bool) {
 		for i, o := range rows {
 			o := o
 			on := func() bool { return m.pick.Get() == o.ID }
-			spoken := join(append([]string{optionSpoken(l, o)}, m.fmtSize(o)))
+			spoken := func() string { return join(append([]string{optionSpoken(l, o)}, m.fmtSize(o))) }
 			ui.RadioBase(m.pick, o.ID).Label(spoken).PositionInSet(i+1, len(rows)).
 				Style(s.Width(s.Fill), s.MinHeight(56), s.Gap(16), s.Align(s.Center), s.PaddingX(14), s.PaddingY(8),
 					s.Radius(12), s.Wrap(true), s.Direction(s.Horizontal), s.BorderWidth(1), s.BorderColor(s.Transparent),
@@ -654,7 +654,7 @@ func formatRows(m *Model, compact func() bool) {
 							})
 						}
 					})
-					ui.Text(m.fmtSize(o)).Style(numText, s.NoWrap(true))
+					ui.Text(func() string { return m.fmtSize(o) }).Style(numText, s.NoWrap(true))
 					// Choose / Selected: what a click does, and what is.
 					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Height(32), s.PaddingX(12), s.Radius(pillRadius),
 						s.BorderWidth(1), s.BorderColor(controlEdge), s.TextColor(s.Palette.Text), s.FontSize(sizeMeta),

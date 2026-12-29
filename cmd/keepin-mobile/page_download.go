@@ -437,9 +437,9 @@ func (a *app) formats(r *engine.Lookup) {
 			})
 		}
 		ui.DynamicOn(kind, func(k planner.Kind) {
-			choices(r.Options, k, func(i int) bool { return a.selected.Get() == i }, a.selected.Set)
+			choices(r.Options, k, a.part.Of, func(i int) bool { return a.selected.Get() == i }, a.selected.Set)
 		})
-		ui.Text(func() string { return optionLine(r.Options[a.selected.Get()]) }).Style(mutedText())
+		ui.Text(func() string { return optionLine(a.part.Of(r.Options[a.selected.Get()])) }).Style(mutedText())
 		ui.Show(func() bool { return optionNote(r.Options[a.selected.Get()]) != "" }, func() {
 			ui.Text(func() string { return optionNote(r.Options[a.selected.Get()]) }).
 				Style(mutedText(), s.When(func() bool { return r.Options[a.selected.Get()].NoDecoder }, s.Of(s.TextColor(s.Palette.Text), s.FontWeight(s.Medium))))
@@ -481,8 +481,9 @@ func rowsOf(n, columns int) []int {
 
 // choices are the formats of one kind, or of any for "", as tiles of one
 // size: four in a row where their words fit, eight being four and four, else
-// three or two. A row with a tile less stands in the middle of the others.
-func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick func(i int)) {
+// three or two. A row with a tile less stands in the middle of the others. sized
+// gives a format the size to tell.
+func choices(opts []planner.Option, k planner.Kind, sized func(planner.Option) planner.Option, on func(i int) bool, pick func(i int)) {
 	var shown []int // indexes in opts
 	for i, opt := range opts {
 		if k == "" || opt.Kind == k {
@@ -529,7 +530,7 @@ func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick fu
 	grid.Style(s.Width(s.Fill), s.Gap(gap), s.Columns(func() s.TrackList { return s.Repeat(2*full(), s.Fr(1)) })).
 		Role(ui.RoleRadioGroup).Label(tr("Kualitas", "Quality")).Children(func() {
 		for at, i := range shown {
-			choice(opts[i], side, &texts, func() bool { return on(i) }, func() { pick(i) }).
+			choice(opts[i], sized, side, &texts, func() bool { return on(i) }, func() { pick(i) }).
 				Style(s.RowStart(func() int { r, _ := place(at); return r }), s.ColumnStart(func() int { _, c := place(at); return c }), s.ColumnSpan(2))
 		}
 	})
@@ -552,7 +553,7 @@ func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick fu
 
 // choice is the tile of a format, whose texts it adds to texts. The codec is
 // said by the line under the tiles, and by the tile's label.
-func choice(opt planner.Option, side float32, texts *[]ui.Element, chosen func() bool, pick func()) ui.Element {
+func choice(opt planner.Option, sized func(planner.Option) planner.Option, side float32, texts *[]ui.Element, chosen func() bool, pick func()) ui.Element {
 	head := strings.ToUpper(string(opt.Container))
 	if opt.Kind == planner.Photo {
 		head = kui.PhotosName(lang(), opt)
@@ -570,10 +571,10 @@ func choice(opt planner.Option, side float32, texts *[]ui.Element, chosen func()
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.When(chosen, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
 		ui.Animate(&ui.Transition{Colors: true})).
-		Role(ui.RoleRadio).Checked(chosen).Label(optionLabel(opt)).OnClick(pick).Children(func() {
+		Role(ui.RoleRadio).Checked(chosen).Label(func() string { return optionLabel(sized(opt)) }).OnClick(pick).Children(func() {
 		*texts = append(*texts, ui.Text(head).Style(font(14), s.FontWeight(s.Semibold), s.NoWrap(true), s.NoShrink(true)))
-		if sub := optionSize(opt); sub != "" {
-			*texts = append(*texts, ui.Text(sub).Style(tight(12), s.NoWrap(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.When(chosen, s.Of(s.TextColor(s.Palette.AccentText)))))
+		if optionSize(opt) != "" {
+			*texts = append(*texts, ui.Text(func() string { return optionSize(sized(opt)) }).Style(tight(12), s.NoWrap(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.When(chosen, s.Of(s.TextColor(s.Palette.AccentText)))))
 		}
 	})
 }

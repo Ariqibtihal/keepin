@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
@@ -111,13 +112,15 @@ func (a *app) view() {
 // toasts shows what was just done above the navigation, which it would
 // otherwise cover.
 func (a *app) toasts(barHeight func() float32) {
-	safe := ui.Current().SafeArea()
+	safe, glassy := ui.Current().SafeArea(), kui.Glassy()
 	ui.ToastViewportBase(func(v ui.Element) {
 		v.Style(s.Position(s.Absolute), s.Left(gutter), s.Right(gutter), s.Align(s.Center), s.Gap(8), s.Dynamic(func() s.Attr {
 			// The layer of messages reaches under Android's bar or keyboard.
 			up := safe.Get().Bottom + 12
 			if safe.Get().Bottom <= keyboard {
-				up += barHeight()
+				if up += barHeight(); glassy() {
+					up += 8
+				}
 			}
 			return s.Of(s.Bottom(up))
 		}))
@@ -135,7 +138,7 @@ func (a *app) toasts(barHeight func() float32) {
 func (a *app) shell() {
 	// No background here: the window fills itself with that color already, and
 	// a phone's GPU would shade every pixel of the screen twice.
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir).Children(func() {
 		a.backdrop()
 		// Every page stays made, hidden, so that it is found as it was left.
 		for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
@@ -180,14 +183,20 @@ func followThumb() ui.Element {
 	return ui.Column().DragAxis(s.Horizontal).OnPointer(func(ui.PointerEvent) {}).PassThrough(true).Role(ui.RoleNone)
 }
 
+// barRoom is what the navigation takes from the end of a page in glass, where it
+// floats over it.
+const barRoom = 78
+
 // scroll is a page that scrolls as a whole, its last item clear of the
 // navigation below it.
 func scroll(content func()) ui.Element {
+	glassy := kui.Glassy()
 	var page ui.Element
 	followThumb().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		page = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.Padding(12, gutter, 24, gutter), s.Gap(16)).Children(content)
+				ui.Show(glassy, func() { ui.Box().Style(s.Height(barRoom)) })
 			})
 		})
 	})
@@ -228,17 +237,31 @@ func (a *app) navigation() ui.Element {
 		{tr("Riwayat", "History"), kui.IconHistory}, {tr("Pengaturan", "Settings"), kui.IconSettings},
 	}
 	fill := kui.NavFill(func(t *ui.Theme) s.Color { return t.Background })
-	bar := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Background(fill), s.Align(s.Center)).Role(ui.RoleTabList).
+	// In glass it is a pane that floats over the page, which shows through it bent.
+	glassy := kui.Glassy()
+	bar := ui.Column().Style(s.NoShrink(true), s.Align(s.Center), s.Dynamic(func() s.Attr {
+		if glassy() {
+			return s.Of(s.Position(s.Absolute), s.Left(14), s.Right(14), s.Bottom(8), s.Radius(32))
+		}
+		return s.Of(s.Width(s.Fill), s.Background(fill()))
+	})).MaterialFunc(func() ui.Material {
+		if glassy() {
+			return glass.Glass{}
+		}
+		return nil
+	}).Role(ui.RoleTabList).
 		Label(tr("Navigasi utama", "Main navigation"))
 	// The keyboard takes its place, as with the system's own bars.
 	bar.Hidden(func() bool { return safe.Get().Bottom > keyboard })
 	bar.Children(func() {
 		// The fill goes on under Android's own bar, which the content stays
 		// above.
-		ui.Box().Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(safe.Get().Bottom), s.Background(fill()))
-		}))
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+		ui.Show(func() bool { return !glassy() }, func() {
+			ui.Box().Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(safe.Get().Bottom), s.Background(fill()))
+			}))
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+		})
 		ui.Row().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.PaddingX(4)).Children(func() {
 			for i, it := range items {
 				on := func() bool { return a.page.Get() == i }

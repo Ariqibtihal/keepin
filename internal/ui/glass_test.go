@@ -29,10 +29,13 @@ func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 			c := colorsOf(tint)
 			bg, surface, nav := rgbOf(c.background[i]), rgbOf(c.surface[i]), rgbOf(c.nav[i])
 			neutral, chosen := rgbOf(c.neutralBg[i]), rgbOf(c.chosenRow[i])
-			texts := []rgb{rgbOf(c.text[i]), rgbOf(c.muted[i])}
+			texts, lit := []rgb{rgbOf(c.text[i]), rgbOf(c.muted[i])}, surface
+			if dark {
+				lit = surface.mix(rgb{255, 255, 255}, sheen)
+			}
 			look := func(what string, p rgb) {
 				pane := p.mix(surface, paneShare)
-				for on, at := range map[string]rgb{"the page": p, "a card": pane, "the navigation": p.mix(nav, navShare), "a bar": p.mix(bg, navShare),
+				for on, at := range map[string]rgb{"the page": p, "a card": pane, "the lit end of a card": p.mix(lit, paneShare), "the navigation": p.mix(nav, navShare), "a bar": p.mix(bg, navShare),
 					"a tag": pane.mix(neutral, fillShare), "a row": pane.mix(chosen, fillShare)} {
 					for _, fg := range texts {
 						if r := readable(at, fg); r < 4.5 {
@@ -133,6 +136,47 @@ func TestBackdropMoves(t *testing.T) {
 	}
 }
 
+// It moves on for a while after the user did something, comes to rest without
+// a jolt, asks for no frame from then on, and sets off again.
+func TestBackdropComesToRest(t *testing.T) {
+	defer func(was func(*ui.Painter) bool) { drawnByGPU = was }(drawnByGPU)
+	paints := 0
+	drawnByGPU = func(*ui.Painter) bool { paints++; return true }
+	stir := &Stirrer{}
+	tt := ui.NewTester(func() {
+		ui.ZStack().Style(fill).Children(func() {
+			BackdropLayer(BackdropOptions{Kind: func() settings.Backdrop {
+				return settings.Backdrop{Kind: settings.BackdropWaves, Clear: 100, Moves: true}
+			}, Tint: func(bool) string { return "candy" }, Version: func() int { return 0 }, Stir: stir})
+		})
+	}, 200, 300)
+	defer tt.Close()
+	for end := time.Now().Add(10 * time.Second); paints == 0; time.Sleep(5 * time.Millisecond) {
+		if tt.Frame(); time.Now().After(end) {
+			t.Fatal("nothing shows")
+		}
+	}
+	pass := func(d time.Duration) (*image.RGBA, int) {
+		before := paints
+		for ; d > 0; d -= 16 * time.Millisecond {
+			tt.Advance(16 * time.Millisecond)
+		}
+		return tt.Image(), paints - before
+	}
+	if _, n := pass(2 * time.Second); n < 100 {
+		t.Errorf("%d paintings in two seconds of use", n)
+	}
+	a, _ := pass(stirFor + 6*easeTo)
+	b, n := pass(20 * time.Second)
+	if n > 0 || differ(a, b) > 0 {
+		t.Errorf("at rest it was painted %d times, %d pixels changed", n, differ(a, b))
+	}
+	stir.Stir()
+	if c, n := pass(3 * time.Second); n < 150 || differ(b, c) < 100 {
+		t.Errorf("stirred it was painted %d times, %d pixels changed", n, differ(b, c))
+	}
+}
+
 // A rest holds it where it is, and it goes on from there.
 func TestBackdropRests(t *testing.T) {
 	defer func(was func(*ui.Painter) bool) { drawnByGPU = was }(drawnByGPU)
@@ -193,7 +237,7 @@ func TestChooseGlass(t *testing.T) {
 	h := lookHarness(t, settings.Defaults(), nil)
 	flip := func() { // it moves from then on, so nothing settles
 		t.Helper()
-		if err := h.tt.Click("Kaca"); err != nil {
+		if err := h.tt.Click("Glazing"); err != nil {
 			t.Fatal(err)
 		}
 		h.moment()

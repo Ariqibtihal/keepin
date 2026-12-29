@@ -34,7 +34,8 @@ var fontsOnce sync.Once
 
 // RegisterFonts registers Figtree (SIL OFL 1.1), Keepin Web's typeface.
 // Characters Figtree lacks fall back to the system's: Segoe UI for
-// Cyrillic, Nirmala UI for Devanagari (see fontFor for Chinese).
+// Cyrillic, Nirmala UI for Devanagari, Leelawadee UI for Thai (see fontFor
+// for Chinese, Japanese and Korean).
 func RegisterFonts() error {
 	var err error
 	fontsOnce.Do(func() {
@@ -48,14 +49,19 @@ func RegisterFonts() error {
 }
 
 // fontFor is the font of an interface in lang, font being the one chosen in
-// the settings. Chinese names its own:
+// the settings. Chinese, Japanese and Korean name their own:
 // Windows falls back by its regional format, and outside China draws one
 // sentence in a Japanese font with the characters that one lacks in
 // another of another weight. Linux has Noto for it, whose own order puts the
 // Japanese forms first.
 func fontFor(font string, lang i18n.Lang) string {
-	if lang == i18n.ZH {
+	switch lang {
+	case i18n.ZH:
 		return FontFamily(font) + ", Microsoft YaHei UI, Noto Sans CJK SC"
+	case i18n.JA:
+		return FontFamily(font) + ", Yu Gothic UI, Noto Sans CJK JP"
+	case i18n.KO:
+		return FontFamily(font) + ", Malgun Gothic, Noto Sans CJK KR"
 	}
 	return FontFamily(font)
 }

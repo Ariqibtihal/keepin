@@ -17,8 +17,33 @@ func (h *harness) pickLanguage(label, name string) {
 		h.t.Fatal(err)
 	}
 	h.until(name, func() bool { _, ok := h.tt.AccessByRole(ui.RoleListItem, name); return ok })
-	if err := h.tt.Click(name); err != nil {
-		h.t.Fatal(err)
+	// The list is longer than the window: its last ones are scrolled to.
+	for range 40 {
+		if h.tt.Click(name) == nil {
+			return
+		}
+		at, _ := h.tt.Find("English")
+		h.tt.Scroll(ui.Point{X: at.X + at.W/2, Y: 200}, 0, 60)
+		h.tt.Frame()
+	}
+	h.t.Fatalf("%s cannot be reached in the list", name)
+}
+
+// Every tab of the narrowest window is whole, in every language and typeface,
+// with a count beside the queue.
+func TestTabsFit(t *testing.T) {
+	for _, l := range i18n.Languages() {
+		for _, f := range settings.Fonts() {
+			st := settings.Defaults()
+			st.Language, st.Font = string(l.Lang), f
+			h := newHarness(t, 560, 520, false, st)
+			h.jobs.set(queueFixture())
+			h.tt.Frame()
+			name := i18n.T(l.Lang, "nav.settings")
+			if a, ok := h.tt.Find(name); !ok || a.X+a.W > 560-12 {
+				t.Errorf("%s in %q: %s ends at %.0f of 560", l.Lang, f, name, a.X+a.W)
+			}
+		}
 	}
 }
 

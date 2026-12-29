@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,13 +24,23 @@ func lang() i18n.Lang {
 }
 
 // translations are the app's texts in the further languages, by the English
-// text (lang_<code>.go). The formats, dates and errors are i18n's.
-var translations = map[i18n.Lang]map[string]string{
-	i18n.ES: spanish,
-	i18n.RU: russian,
-	i18n.HI: hindi,
-	i18n.PT: portuguese,
-	i18n.ZH: chinese,
+// text (lang_<code>.go), made at the first use of a language. The formats, dates and errors are i18n's.
+var translations = map[i18n.Lang]func() map[string]string{
+	i18n.ES:  sync.OnceValue(spanish),
+	i18n.RU:  sync.OnceValue(russian),
+	i18n.HI:  sync.OnceValue(hindi),
+	i18n.PT:  sync.OnceValue(portuguese),
+	i18n.ZH:  sync.OnceValue(chinese),
+	i18n.MS:  sync.OnceValue(malay),
+	i18n.VI:  sync.OnceValue(vietnamese),
+	i18n.TH:  sync.OnceValue(thai),
+	i18n.FIL: sync.OnceValue(filipino),
+	i18n.JA:  sync.OnceValue(japanese),
+	i18n.KO:  sync.OnceValue(korean),
+	i18n.DE:  sync.OnceValue(german),
+	i18n.FR:  sync.OnceValue(french),
+	i18n.IT:  sync.OnceValue(italian),
+	i18n.TR:  sync.OnceValue(turkish),
 }
 
 // tr picks the text of the language shown: the English one where a further
@@ -40,8 +51,10 @@ func tr(id, en string) string {
 	if l == i18n.ID {
 		return id
 	}
-	if t := translations[l][en]; t != "" {
-		return t
+	if texts := translations[l]; texts != nil {
+		if t := texts()[en]; t != "" {
+			return t
+		}
 	}
 	return en
 }

@@ -28,7 +28,7 @@ func T(lang Lang, key string) string {
 	if l.Lang == ID {
 		return e[0]
 	}
-	if s := l.texts[key]; s != "" {
+	if s := l.text(key); s != "" {
 		return s
 	}
 	return e[1]
@@ -43,7 +43,7 @@ func Translated(lang Lang, key string) string {
 	case EN:
 		return e[1]
 	}
-	return of(lang).texts[key]
+	return of(lang).text(key)
 }
 
 // F formats the string of key with args.

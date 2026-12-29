@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -136,11 +137,23 @@ func tabNav(m *Model) {
 	})
 }
 
+// longTabs tells that the names of the tabs, as in German and French, need the
+// room of their icons in the narrowest window, most being the letters with room.
+func longTabs(lang i18n.Lang, most int) bool {
+	n := utf8.RuneCountInString(i18n.T(lang, settingsItem.key))
+	for _, it := range navItems {
+		n += utf8.RuneCountInString(i18n.T(lang, it.key))
+	}
+	return n > most
+}
+
 func navButton(m *Model, it navItem, compact bool) {
 	// The update history is part of Settings.
 	selected := func() bool {
 		return m.screen.Get() == it.screen || it.screen == scrSettings && m.screen.Get() == scrUpdates
 	}
+	// The wide typefaces take the room their names need from around them.
+	wide := func() bool { f := m.font.Get(); return f == settings.FontJetBrains || f == settings.FontLora }
 	// Selected is a binding, so the button (and its keyboard focus) stays
 	// as the screen changes; screen readers hear which one is current.
 	b := ui.ButtonBase().OnClick(func() { m.goTo(it.screen) }).
@@ -155,12 +168,17 @@ func navButton(m *Model, it navItem, compact bool) {
 		b.Style(s.Width(s.Fill)).TooltipPlacement(ui.Placement{Side: ui.SideRight, Offset: 6})
 	} else {
 		b.TooltipPlacement(ui.Placement{Side: ui.SideBottom, Offset: 6})
-		// The wide typefaces take the room their names need from around them.
-		wide := func() bool { f := m.font.Get(); return f == settings.FontJetBrains || f == settings.FontLora }
 		b.Style(s.When(wide, s.Of(s.PaddingX(8), s.Gap(6))))
 	}
 	b.Children(func() {
-		ui.Icon(it.icon).Style(s.Width(18), s.Height(18))
+		icon := func() bool {
+			most := 36
+			if wide() {
+				most = 34
+			}
+			return !compact || !longTabs(m.lang.Get(), most)
+		}
+		ui.Show(icon, func() { ui.Icon(it.icon).Style(s.Width(18), s.Height(18)) })
 		ui.Text(m.t(it.key)).Style(s.FontSize(sizeBody), s.NoWrap(true), s.Grow(1))
 		if it.screen == scrQueue {
 			// The count of jobs not finished, as in "Antrean 3" (PRD 5.3).

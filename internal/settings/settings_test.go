@@ -97,7 +97,7 @@ func TestByteOrderMark(t *testing.T) {
 }
 
 func TestNormalize(t *testing.T) {
-	s := Settings{Language: "fr", Theme: "neon", Tint: "plaid", Font: "papyrus", Quality: "4k", MaxActive: 9, Folder: "relative/dir"}.Normalize()
+	s := Settings{Language: "sw", Theme: "neon", Tint: "plaid", Font: "papyrus", Quality: "4k", MaxActive: 9, Folder: "relative/dir"}.Normalize()
 	d := Defaults()
 	if s.Language != d.Language || s.Theme != d.Theme || s.Tint != TintKeepin || s.Font != FontFigtree || s.Quality != d.Quality || s.MaxActive != d.MaxActive || s.Folder != "" {
 		t.Fatalf("normalized %+v", s)

@@ -390,7 +390,11 @@ files, and shows the English text for what they lack:
 | `cmd/keepin-mobile/lang_<code>.go` | the Android app's texts | the English text, exactly as in the code |
 
 To add a language, write both files after another language's, then add one line
-to `languages` and one to `translations` in `cmd/keepin-mobile/text.go`.
+to `languages` and one to `translations` in `cmd/keepin-mobile/text.go`. Each
+file is a function, called once a language is first shown, so that the others
+take up no memory. The text of Linux's menus is `cmd/keepin/locales/<code>.json`;
+`go run github.com/egoist/mygo/cmd/mygo generate cmd/keepin` brings
+`catalog_gen.go` up to date after it.
 
 This writes every text of both apps, with its Indonesian and English and the
 translation there is, as JSON. Do not commit the file:
@@ -420,9 +424,10 @@ go test -count=1 -v -run TestTranslations ./internal/i18n ./cmd/keepin-mobile
 Set `TranslationsComplete` in `languages.go` to `true` once every file is full:
 a missing text then fails the tests of both apps.
 
-Figtree has no Cyrillic, Devanagari or Han. Windows draws them in Segoe UI,
-Nirmala UI and Microsoft YaHei UI (`fontFor` in `internal/ui/theme.go`), Linux in
-the fonts it has, Noto Sans CJK SC first for Chinese, and Android in its own
+Figtree has no Cyrillic, Devanagari, Thai, Han, kana or Hangul. Windows draws them
+in Segoe UI, Nirmala UI, Leelawadee UI, Microsoft YaHei UI, Yu Gothic UI and
+Malgun Gothic (`fontFor` in `internal/ui/theme.go`), Linux in the fonts it has,
+Noto Sans CJK first for Chinese, Japanese and Korean, and Android in its own
 fonts. The other typefaces to choose from (`internal/ui/fonts.go`) lack
 some of these too and fall back the same way. To look at every language:
 

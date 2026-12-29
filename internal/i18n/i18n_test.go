@@ -42,7 +42,7 @@ func TestFormats(t *testing.T) {
 			t.Errorf("got %q, want %q", c.got, c.want)
 		}
 	}
-	if Parse("EN") != EN || Parse("") != ID || Parse("fr") != ID {
+	if Parse("EN") != EN || Parse("") != ID || Parse("sw") != ID {
 		t.Error("Parse")
 	}
 }

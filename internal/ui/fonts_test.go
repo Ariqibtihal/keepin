@@ -204,11 +204,15 @@ func TestFontRefused(t *testing.T) {
 	}
 }
 
-// Chinese has its own font after each, for Windows' own choice would mix two.
-func TestFontForChinese(t *testing.T) {
+// Chinese, Japanese and Korean have their own font after each, for Windows'
+// own choice would mix two.
+func TestFontForEastAsia(t *testing.T) {
 	for _, f := range settings.Fonts() {
-		if got := fontFor(f, i18n.ZH); got != FontFamily(f)+", Microsoft YaHei UI, Noto Sans CJK SC" {
-			t.Errorf("%q: %s", f, got)
+		for lang, own := range map[i18n.Lang]string{i18n.ZH: "Microsoft YaHei UI, Noto Sans CJK SC", i18n.JA: "Yu Gothic UI, Noto Sans CJK JP",
+			i18n.KO: "Malgun Gothic, Noto Sans CJK KR"} {
+			if got := fontFor(f, lang); got != FontFamily(f)+", "+own {
+				t.Errorf("%q in %s: %s", f, lang, got)
+			}
 		}
 		if got := fontFor(f, i18n.RU); got != FontFamily(f) {
 			t.Errorf("%q: %s", f, got)
@@ -241,7 +245,7 @@ func TestFontShots(t *testing.T) {
 		}
 		h.settle()
 		h.shot(id + "-pilihan")
-		for _, lang := range []string{"id", "en", "es", "pt-BR", "ru", "hi", "zh-CN"} {
+		for _, lang := range []string{"id", "en", "es", "pt-BR", "ru", "hi", "zh-CN", "vi", "th", "ja", "ko", "de", "tr"} {
 			st.Language, st.Theme = lang, settings.ThemeDark
 			n := newP4Harness(t, p4Opts{jobs: picJobs(), hist: p4History(), pics: somePictures(), st: st, w: 560, h: 520})
 			n.settle()

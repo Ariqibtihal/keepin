@@ -77,6 +77,7 @@ keeps every version there listed here.
 - Android: while a proxy of your own or DNS over HTTPS is in use, updates are
   checked only when Keepin is open, as Android's background check cannot
   follow them.
+- Only the language shown is held in memory.
 - Chinese texts are drawn in Noto Sans CJK SC where Microsoft YaHei UI is not
   installed.
 

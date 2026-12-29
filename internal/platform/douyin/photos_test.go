@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/platform"
 )
 
@@ -61,6 +62,32 @@ func TestNoteHoldsPictures(t *testing.T) {
 		}
 		if th, ok := m.BestThumbnail(); !ok || !strings.HasPrefix(th.URL, host) {
 			t.Errorf("thumbnail %q", th.URL)
+		}
+	}
+}
+
+// The clip of a live photo in a shape not seen yet leaves the picture; a
+// picture without an address leaves nothing.
+func TestOddPictures(t *testing.T) {
+	const clip = `{"play_addr":{"uri":"v0200fg10000c2egtqtovkemgno0u7o0","url_list":["%s/playwm/"]}}`
+	for _, r := range []struct {
+		old, odd string
+		streams  int // 0 for none
+	}{
+		{clip, `[]`, 3}, {clip, `"x"`, 3}, {clip, `null`, 3}, {clip, `{"play_addr":[1]}`, 3},
+		{`"width":592`, `"width":"592"`, 4}, {`"width":592`, `"width":null`, 4},
+		{`"images":[`, `"images":[null,`, 0}, {`"images":[`, `"images":[{"url_list":null},`, 0}, {`"images":[`, `"images":[7,`, 0},
+	} {
+		c := serve(t, func(w http.ResponseWriter, req *http.Request) {
+			fmt.Fprint(w, strings.ReplaceAll(strings.Replace(note, r.old, r.odd, 1), "%s", "https://"+req.Host))
+		})
+		m, err := c.Fetch(context.Background(), parse(t, "https://www.douyin.com/note/"+id))
+		if r.streams == 0 {
+			if !apperr.Is(err, apperr.NoFormat) {
+				t.Errorf("%s: %+v, %v", r.odd, m, err)
+			}
+		} else if err != nil || m.Photos() != 3 || len(m.Streams) != r.streams {
+			t.Errorf("%s: %+v, %v", r.odd, m, err)
 		}
 	}
 }

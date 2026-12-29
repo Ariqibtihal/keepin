@@ -148,15 +148,23 @@ func (s *Store) Remove(key string) {
 
 // Decode reads a JPEG, PNG, GIF or WebP of a bearable size.
 func Decode(data []byte) (image.Image, error) {
-	head, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
+	if err := Bearable(data); err != nil {
 		return nil, err
-	}
-	if head.Width <= 0 || head.Height <= 0 || head.Width > maxPixels/head.Height {
-		return nil, errors.New("picture too large")
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	return img, err
+}
+
+// Bearable refuses a picture that would take too much memory to decode.
+func Bearable(data []byte) error {
+	head, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	if head.Width <= 0 || head.Height <= 0 || head.Width > maxPixels/head.Height {
+		return errors.New("picture too large")
+	}
+	return nil
 }
 
 // Fit returns img no longer than side.

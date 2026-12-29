@@ -389,3 +389,53 @@ func TestPicturesGoneWhileFinalizing(t *testing.T) {
 		t.Errorf("files %q", got)
 	}
 }
+
+// A picture that had to take another name goes back when a later one cannot
+// move: the resume point does not know that name, and the picture would be
+// lost to the job and left behind.
+func TestSettleFailsWithoutStrayPictures(t *testing.T) {
+	waits := heldWaits
+	heldWaits = nil
+	defer func() { heldWaits = waits }()
+	_, e := newAlbum(t)
+	h := &heldAlbum{}
+	e.Storage = h
+	dir := t.TempDir()
+	job := albumJob(t, e, dir)
+	var sv saves
+	job.Saved = sv.add
+	if _, err := e.Run(context.Background(), job, nil); !apperr.Is(err, apperr.FolderDenied) {
+		t.Fatal(err)
+	}
+	cp := sv.get()
+	os.WriteFile(cp.Files[0].Final, []byte("mine"), 0o600)
+	for _, f := range cp.Files[1:] {
+		os.WriteFile(f.Final, nil, 0o600)
+	}
+	e.Storage = &pickyStorage{refuse: "(2).webp"}
+	if _, err := e.Settle(dir, job.Key, cp); !apperr.Is(err, apperr.FolderDenied) {
+		t.Fatal(err)
+	}
+	e.Storage = portableStorage{}
+	job.Resume = &cp
+	res, err := e.Run(context.Background(), job, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); len(got) != 6 || filepath.Base(res.Path) != "Liburan- hari 1 (1) (2).jpg" {
+		t.Errorf("files %q", got)
+	}
+}
+
+// pickyStorage moves nothing to a name with that end.
+type pickyStorage struct {
+	portableStorage
+	refuse string
+}
+
+func (p *pickyStorage) Move(src, dst string) error {
+	if strings.HasSuffix(dst, p.refuse) {
+		return errors.New("being used by another process")
+	}
+	return p.portableStorage.Move(src, dst)
+}

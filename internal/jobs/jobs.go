@@ -731,6 +731,7 @@ func (m *Manager) Retry(id int) {
 	e.job.Speed, e.job.ETA = 0, -1
 	if e.cp == nil {
 		e.job.Done, e.job.Total = 0, 0
+		e.job.FilesDone, e.job.FilesAll = 0, 0
 	}
 	e.job.Duplicate = m.duplicateLocked(e)
 	m.resumeLocked(e)
@@ -1205,6 +1206,7 @@ func (m *Manager) failLocked(e *entry, err error, ran bool) {
 		// way when the run stopped is not kept (PRD 4.4).
 		if e.cp != nil && !e.job.State.Finished() {
 			e.job.Done = stored(e.cp)
+			e.job.FilesDone, e.job.FilesAll = savedFiles(e.job.Option, e.cp)
 		}
 	}()
 	if e.canceling {

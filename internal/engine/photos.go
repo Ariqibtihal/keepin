@@ -309,17 +309,31 @@ func (e *Engine) settlePhotos(dir, key string, cp Checkpoint) (*Result, error) {
 		return nil, err
 	}
 	work, files := WorkDir(dir, key), append([]File(nil), cp.Files...)
+	// Those moved under a name cp does not have go back when a later one
+	// fails: a next try, which goes on with cp, would not find them.
+	var back []func()
+	fail := func(err error) (*Result, error) {
+		for _, undo := range back {
+			undo()
+		}
+		return nil, err
+	}
 	for i := range files {
 		f := &files[i]
 		if f.Final == "" {
-			return nil, apperr.New(apperr.FolderDenied, "a picture has no name yet") // placePhotos gives it one
+			return fail(apperr.New(apperr.FolderDenied, "a picture has no name yet")) // placePhotos gives it one
 		}
 		if f.placed(work) {
 			continue
 		}
-		var err error
-		if f.Final, err = e.settle(dir, filepath.Join(work, f.Out), f.Final); err != nil {
-			return nil, err
+		out := filepath.Join(work, f.Out)
+		final, err := e.settle(dir, out, f.Final)
+		if err != nil {
+			return fail(err)
+		}
+		if final != f.Final {
+			f.Final = final
+			back = append(back, func() { _ = e.Storage.Move(final, out) })
 		}
 	}
 	Discard(dir, key)

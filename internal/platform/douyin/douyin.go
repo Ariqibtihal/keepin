@@ -142,7 +142,7 @@ func find(body []byte, id string) (*item, error) {
 	}
 	for name, raw := range a.Loader {
 		var in loaded
-		if !strings.Contains(name, "page") || json.Unmarshal(raw, &in) != nil {
+		if !strings.Contains(name, "page") || webpage.Unread(json.Unmarshal(raw, &in)) {
 			continue
 		}
 		for i := range in.Info.Items {

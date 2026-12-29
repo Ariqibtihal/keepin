@@ -1,8 +1,10 @@
 package rednote
 
 import (
+	"strings"
 	"testing"
 
+	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/platform"
 )
 
@@ -32,5 +34,31 @@ func TestPostHoldsPictures(t *testing.T) {
 	}
 	if s.Hosts()["evil.example"] {
 		t.Error("a foreign host was asked")
+	}
+}
+
+// What only pictures have may be of a shape not seen yet: a video is read as
+// before, and a picture without the part that is odd.
+func TestOddPictureFieldsAreLeftOut(t *testing.T) {
+	c, _ := serve(t, text(200, strings.Replace(body, `{"url":"https://evil.example/c.jpg"}`, `{"url":"https://evil.example/c.jpg","fileId":7,"infoList":{},"stream":[]}`, 1)))
+	if m, err := fetch(t, c, long); err != nil || m.Photos() != 0 || len(m.Streams) == 0 || len(m.Thumbnails) != 1 {
+		t.Errorf("video: %+v, %v", m, err)
+	}
+	c, _ = serve(t, text(200, strings.Replace(pictures, `"livePhoto":false`, `"stream":[],"infoList":null`, 1)))
+	if m, err := fetch(t, c, long); err != nil || m.Photos() != 2 || len(m.Streams) != 3 {
+		t.Errorf("pictures: %+v, %v", m, err)
+	}
+	// One without an address is not left out: the post would not be whole.
+	for _, odd := range []string{`"imageList":[null,`, `"imageList":["x",`, `"imageList":[{"url":null},`} {
+		c, _ = serve(t, text(200, strings.Replace(pictures, `"imageList":[`, odd, 1)))
+		if m, err := fetch(t, c, long); !apperr.Is(err, apperr.NoFormat) {
+			t.Errorf("%s: %+v, %v", odd, m, err)
+		}
+	}
+	for _, odd := range []string{`"imageList":null,"x":[`, `"imageList":{},"x":[`, `"x":[`} {
+		c, _ = serve(t, text(200, strings.Replace(pictures, `"imageList":[`, odd, 1)))
+		if m, err := fetch(t, c, long); !apperr.Is(err, apperr.NoVideo) {
+			t.Errorf("%s: %+v, %v", odd, m, err)
+		}
 	}
 }

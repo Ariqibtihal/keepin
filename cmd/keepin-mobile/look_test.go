@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,8 +59,12 @@ func TestChooseColors(t *testing.T) {
 
 func TestChooseBackground(t *testing.T) {
 	root := t.TempDir()
+	var mu sync.Mutex // the picker answers off the window's thread
 	chosen, fail, asked := false, error(nil), 0
+	answer := func(ok bool, err error) { mu.Lock(); chosen, fail = ok, err; mu.Unlock() }
 	p := &fakePhone{picture: func(to string) (bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		asked++
 		if chosen || fail != nil {
 			if err := os.WriteFile(to, photo(90, 160, 200), 0o600); err != nil {
@@ -80,12 +85,12 @@ func TestChooseBackground(t *testing.T) {
 	tt.Advance(time.Second)
 
 	click(t, tt, "Gambar sendiri") // and back out of Android's picker
-	until(t, tt, "the question", func() bool { return asked == 1 })
+	until(t, tt, "the question", func() bool { mu.Lock(); defer mu.Unlock(); return asked == 1 })
 	tt.Advance(time.Second)
 	if kind() != settings.BackdropWaves {
 		t.Fatalf("nothing chosen: %q", kind())
 	}
-	chosen = true
+	answer(true, nil)
 	click(t, tt, "Gambar sendiri")
 	until(t, tt, "the picture", func() bool { return kind() == settings.BackdropPicture })
 	was, err := os.ReadFile(a.backdropFile())
@@ -94,7 +99,7 @@ func TestChooseBackground(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	// One that fails says so and leaves the one before.
-	chosen, fail = false, errors.New("unreadable")
+	answer(false, errors.New("unreadable"))
 	click(t, tt, "Ganti gambar")
 	until(t, tt, "the reason", func() bool { return tt.HasText("Gambar ini tidak dapat dipakai") })
 	if now, _ := os.ReadFile(a.backdropFile()); string(now) != string(was) || kind() != settings.BackdropPicture {

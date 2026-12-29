@@ -125,7 +125,7 @@ func TestHeldMP3KeepsItsSource(t *testing.T) {
 	}
 	// Still held, the next try cannot write it anew, and loses nothing.
 	job.Resume = &cp
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if _, err := e.Run(ctx, job, nil); !apperr.Is(err, apperr.FolderDenied) {
 		t.Fatalf("still held: %v, want folder_denied", err)

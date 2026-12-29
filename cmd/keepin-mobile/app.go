@@ -107,12 +107,14 @@ type app struct {
 	dir, root string
 	version   string
 	engine    jobs.Engine
-	route     *netroute.Route // the way out of the engine's requests, nil for an engine without one
+	route     *netroute.Route  // the way out of the engine's requests, nil for an engine without one
+	network   *kui.NetworkForm // Settings > Network as last shown, nil before
 	queue     *jobs.Manager
 	phone     device
 	service   *service
 	history   *history.Store
 	settings  *settings.Store
+	unread    bool // the settings could not be read yet: the defaults are in use
 	pictures  *pictures
 	diag      *diag.Log
 	updates   *updates

@@ -75,6 +75,20 @@ func NewNetworkForm(h NetworkHost) *NetworkForm {
 	return f
 }
 
+// Refresh shows what is in use now, which something else than the form has
+// changed.
+func (f *NetworkForm) Refresh() {
+	cfg := f.h.Route.Config()
+	f.used.Set(cfg)
+	f.Mode.Set(cfg.Mode)
+	f.IP.Set(cfg.IP)
+	f.DNS.Set(cfg.DNS)
+	f.DNSURL.Set(cfg.DNSURL)
+	f.fill(cfg.Proxy)
+	f.Bypass.Set(strings.Join(cfg.Direct(), ", "))
+	f.changed()
+}
+
 // fill writes p into the fields.
 func (f *NetworkForm) fill(p netroute.Proxy) {
 	if p.Kind == "" {
@@ -340,7 +354,8 @@ func (f *NetworkForm) Limits() string {
 	mode, dns := f.Mode.Get(), f.DNS.Get()
 	var keys []string
 	if dns != netroute.SystemDNS {
-		if mode != netroute.None {
+		// A SOCKS4 proxy takes no names: Keepin asks for those itself.
+		if mode != netroute.None && !(mode == netroute.Manual && f.Kind.Get() == netroute.SOCKS4) {
 			keys = append(keys, "network.limit.proxydns")
 		}
 		keys = append(keys, "network.limit.ytdlp")

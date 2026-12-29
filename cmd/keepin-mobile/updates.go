@@ -286,6 +286,7 @@ func (a *app) noteVersion() {
 		return
 	}
 	a.prefs.Set(now)
+	a.readLate()
 }
 
 // showNews shows what changed in the releases, newest first.

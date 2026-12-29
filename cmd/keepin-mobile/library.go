@@ -56,6 +56,7 @@ func (a *app) loadSettings() {
 	if _, err := a.settings.Load(); err != nil {
 		log.Printf("keepin: settings: %v", err)
 	}
+	a.unread = a.settings.Unread()
 	if a.fresh = errors.Is(missing, fs.ErrNotExist); a.fresh {
 		// One transfer at a time until the user asks for more: phones have
 		// less memory and bandwidth than the computers the default is for.
@@ -84,7 +85,25 @@ func (a *app) set(edit func(*settings.Settings)) error {
 	if now.Language != was.Language || now.Theme != was.Theme || now.Font != was.Font { // the view follows the colors
 		a.dress()
 	}
+	a.readLate()
 	return nil
+}
+
+// readLate goes the settings' way out once a file that could not be read at
+// start has been, by whichever change: until then the system's is taken.
+func (a *app) readLate() {
+	if !a.unread || a.settings.Unread() {
+		return
+	}
+	a.unread = false
+	if a.route == nil {
+		return
+	}
+	a.route.Use(a.prefs.Peek().Network)
+	if a.network != nil {
+		a.network.Refresh()
+	}
+	a.routeChanged()
 }
 
 // tint is the tint that shows: the chosen one, or with the setting on that of

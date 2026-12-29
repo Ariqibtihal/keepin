@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// proxyWait bounds a proxy's way to the site, from the first byte to it.
+// proxyWait bounds the way to a proxy, and that through it to the site.
 var proxyWait = 30 * time.Second
 
 // proxyRoots are the authorities a proxy over TLS is checked against, nil for
@@ -51,16 +51,58 @@ func (s *state) direct(pinned string) dialFunc {
 // dialIPs is dialAny; tests, whose sites are on this device, replace it.
 var dialIPs = dialAny
 
-// reach connects to the proxy itself, whose name the system resolves.
-func (p Proxy) reach(ctx context.Context, _, _ string) (net.Conn, error) {
-	conn, err := dialer().DialContext(ctx, "tcp", p.Address())
-	if err != nil {
-		if ctx.Err() == context.Canceled {
-			return nil, ctx.Err()
-		}
-		return nil, failed(true, reasonOf(err))
+// reach connects to the proxy itself, over the user's version of IP and, to
+// one of the HTTPS kind, TLS. The system resolves its name.
+func (s *state) reach(ctx context.Context, p Proxy) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, proxyWait)
+	defer cancel()
+	network := any4or6(s.network(""))
+	if loopback(p.Host) {
+		network = "tcp"
 	}
-	return conn, nil
+	conn, err := dialer().DialContext(ctx, network, p.Address())
+	why := reasonOf(err)
+	if err == nil {
+		conn = nameless{conn}
+	}
+	if err == nil && p.Kind == HTTPS {
+		secure := tls.Client(conn, &tls.Config{ServerName: p.Host, RootCAs: proxyRoots})
+		if err = secure.HandshakeContext(ctx); err != nil {
+			conn.Close()
+			if why = reasonOf(err); why == Unreachable {
+				why = Speech
+			}
+		}
+		conn = secure
+	}
+	switch {
+	case err == nil:
+		return conn, nil
+	case ctx.Err() == context.Canceled:
+		return nil, ctx.Err()
+	}
+	return nil, failed(true, why)
+}
+
+// nameless is a connection to a proxy, whose errors do not tell its address:
+// they may end in a log.
+type nameless struct{ net.Conn }
+
+func (c nameless) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	return n, unnamed(err)
+}
+
+func (c nameless) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	return n, unnamed(err)
+}
+
+func unnamed(err error) error {
+	if e, ok := err.(*net.OpError); ok {
+		return &net.OpError{Op: e.Op, Net: e.Net, Err: e.Err}
+	}
+	return err
 }
 
 // through connects to the site through a tunnel of p's.
@@ -82,7 +124,7 @@ func (s *state) through(p Proxy) dialFunc {
 		}
 		ctx, cancel := context.WithTimeout(ctx, proxyWait)
 		defer cancel()
-		conn, err := p.reach(ctx, "", "")
+		conn, err := s.reach(ctx, p)
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +132,7 @@ func (s *state) through(p Proxy) dialFunc {
 		ends, _ := ctx.Deadline()
 		conn.SetDeadline(ends)
 		stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Unix(1, 0)) })
-		tunnel, err := p.tunnel(ctx, conn, to)
+		err = p.tunnel(conn, to)
 		if !stop() && err == nil {
 			err = ctx.Err()
 		}
@@ -101,13 +143,13 @@ func (s *state) through(p Proxy) dialFunc {
 			}
 			why := reasonOf(err)
 			if why == Unreachable && !isFailure(err) {
-				why = Speech // it hung up, or spoke TLS of its own
+				why = Speech // it hung up
 			}
 			// The proxy works, but not the way from it to the site.
 			return nil, failed(!atSite(err), why)
 		}
 		conn.SetDeadline(time.Time{})
-		return tunnel, nil
+		return conn, nil
 	}
 }
 
@@ -141,20 +183,14 @@ type target struct {
 
 // tunnel asks the proxy behind conn for a way to to. A *Failure tells what
 // the proxy said; any other error is the connection's.
-func (p Proxy) tunnel(ctx context.Context, conn net.Conn, to target) (net.Conn, error) {
+func (p Proxy) tunnel(conn net.Conn, to target) error {
 	switch p.Kind {
 	case SOCKS5:
-		return conn, p.socks5(conn, to)
+		return p.socks5(conn, to)
 	case SOCKS4, SOCKS4a:
-		return conn, p.socks4(conn, to)
-	case HTTPS:
-		secure := tls.Client(conn, &tls.Config{ServerName: p.Host, RootCAs: proxyRoots})
-		if err := secure.HandshakeContext(ctx); err != nil {
-			return nil, err
-		}
-		conn = secure
+		return p.socks4(conn, to)
 	}
-	return conn, p.connect(conn, to)
+	return p.connect(conn, to)
 }
 
 // connect is HTTP's CONNECT.

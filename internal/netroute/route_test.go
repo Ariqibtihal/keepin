@@ -675,3 +675,185 @@ func TestTest(t *testing.T) {
 		t.Error("a test changed the settings in use")
 	}
 }
+
+// The version of IP is that of the way to the proxy too, but for one on this
+// device.
+func TestVersionOfTheWayToTheProxy(t *testing.T) {
+	srv := site(t)
+	p := startProxy(t, srv.Listener.Addr().String(), nil)
+	at := p.proxy(HTTP)
+	if _, err := get(using(Config{Mode: Manual, IP: IPv6, Proxy: at}).Transport(trusting(srv)), "https://example.com/"); err != nil {
+		t.Errorf("a proxy on this device: %v", err)
+	}
+	// 0.0.0.0 leads here as well, but is an IPv4 address like any other.
+	ln, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ln.Close()
+	var met sync.WaitGroup
+	taken := make(chan struct{}, 4)
+	met.Go(func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+			taken <- struct{}{}
+		}
+	})
+	defer met.Wait()
+	defer ln.Close()
+	at.Host, at.Port = "0.0.0.0", ln.Addr().(*net.TCPAddr).Port
+	for _, site := range []string{"https://example.com/", "http://example.com/"} {
+		if _, err := get(using(Config{Mode: Manual, IP: IPv6, Proxy: at}).Transport(nil), site); reasonOf(err) != Unreachable || !ofProxy(err) {
+			t.Errorf("%s: %v", site, err)
+		}
+	}
+	select {
+	case <-taken:
+		t.Error("IPv6 only, and an IPv4 proxy was reached")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// A request in the clear goes whole to a proxy over TLS too, and one whose
+// certificate is not its own is the proxy's failure, told without its name.
+func TestPlainRequestOverTLS(t *testing.T) {
+	srv := site(t)
+	p := startProxy(t, "", &tls.Config{Certificates: srv.TLS.Certificates, NextProtos: []string{"h2", "http/1.1"}})
+	p.user, p.password = "u", "p"
+	r := using(Config{Mode: Manual, Proxy: p.proxy(HTTPS)})
+	for _, site := range []string{"http://pictures.example/a.jpg", "https://pictures.example/a.jpg"} {
+		_, err := get(r.Transport(nil), site)
+		if reasonOf(err) != Speech || apperr.CodeOf(err) != apperr.ProxyFailed || strings.Contains(err.Error(), "127.0.0.1") || strings.Contains(err.Error(), "x509") {
+			t.Errorf("%s: %v", site, err)
+		}
+	}
+	proxyRoots = trusting(srv).TLSClientConfig.RootCAs
+	defer func() { proxyRoots = nil }()
+	if got, err := get(r.Transport(nil), "http://pictures.example/a.jpg"); err != nil || got != "plain" {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
+// A program asks other hosts than its page's: a page on the list is reached
+// without the proxy, and nothing else with it.
+func TestProgram(t *testing.T) {
+	const proxy = "http://p.example:80"
+	page := &url.URL{Scheme: "https", Host: "www.Example.com"}
+	r := New()
+	for _, c := range []struct {
+		bypass []string
+		proxy  string
+		except []string
+	}{
+		{[]string{"*.cdn.test", "other.test", "*.at.test:8443", "a*.test", "10.0.0.0/8"}, proxy, []string{".cdn.test"}},
+		{[]string{"www.example.com", ".cdn.test"}, proxy, []string{".cdn.test", "www.example.com"}},
+		{[]string{"*example*"}, proxy, []string{"www.example.com"}},
+		{[]string{"*"}, "", nil},
+	} {
+		r.Use(Config{Mode: Manual, Proxy: Proxy{Kind: HTTP, Host: "p.example", Port: 80}, Bypass: c.bypass})
+		u, except, err := r.Program(page)
+		if u == nil {
+			u = &url.URL{}
+		}
+		if err != nil || u.String() != c.proxy || !slices.Equal(except, c.except) {
+			t.Errorf("%q: %v, %q, %v", c.bypass, u, except, err)
+		}
+	}
+	r.Use(Config{Mode: Manual, Bypass: []string{"www.example.com"}})
+	if _, _, err := r.Program(page); apperr.CodeOf(err) != apperr.ProxyFailed {
+		t.Errorf("a proxy without an address: %v", err)
+	}
+	r.Use(Config{Mode: None})
+	if u, except, err := r.Program(page); u != nil || except != nil || err != nil {
+		t.Errorf("no proxy: %v, %q, %v", u, except, err)
+	}
+}
+
+// What a proxy or a resolver answers never hangs a request or passes for a
+// way to the site, however it is cut or bent.
+func TestHostileAnswers(t *testing.T) {
+	old := proxyWait
+	proxyWait = 400 * time.Millisecond
+	defer func() { proxyWait = old }()
+	long := strings.Repeat("X-A: "+strings.Repeat("a", 1000)+"\r\n", 200)
+	for name, c := range map[string]struct{ kind, answer string }{
+		"endless header":         {HTTP, "HTTP/1.1 200 OK\r\n" + long},
+		"bytes after the answer": {HTTP, "HTTP/1.1 200 OK\r\n\r\nmore"},
+		"no status":              {HTTP, "HTTP/1.1\r\n\r\n"},
+		"another method":         {SOCKS5, "\x05\x09"},
+		"half a reply":           {SOCKS5, "\x05\x00\x05\x00\x00"},
+		"unknown address":        {SOCKS5, "\x05\x00\x05\x00\x00\x07\x00\x00\x00\x00"},
+		"short name":             {SOCKS5, "\x05\x00\x05\x00\x00\x03\xffabc"},
+		"unknown code":           {SOCKS4a, "\x00\x01\x00\x00\x00\x00\x00\x00"},
+		"half of SOCKS4":         {SOCKS4a, "\x00\x5a"},
+	} {
+		for _, hangsUp := range []bool{true, false} {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			closed := make(chan struct{}) // Keepin left no connection open
+			go func() {
+				defer close(closed)
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				in := make([]byte, 1)
+				conn.Read(in)
+				io.WriteString(conn, c.answer)
+				if hangsUp {
+					conn.(*net.TCPConn).CloseWrite()
+				}
+				io.Copy(io.Discard, conn)
+			}()
+			p := (&fakeProxy{addr: ln.Addr().String()}).proxy(c.kind)
+			start := time.Now()
+			_, err = get(using(Config{Mode: Manual, Proxy: p}).Transport(nil), "https://example.com/")
+			if !ofProxy(err) || time.Since(start) > 5*time.Second {
+				t.Errorf("%s, hangs up %v: %v after %v", name, hangsUp, err, time.Since(start))
+			}
+			select {
+			case <-closed:
+			case <-time.After(5 * time.Second):
+				t.Errorf("%s, hangs up %v: the connection stays", name, hangsUp)
+			}
+			ln.Close()
+		}
+	}
+}
+
+// A connection the proxy breaks later is told without the proxy's address.
+func TestBrokenTunnel(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			in := bufio.NewReader(conn)
+			if req, err := http.ReadRequest(in); err == nil && req.Method == http.MethodConnect {
+				io.WriteString(conn, "HTTP/1.1 200 OK\r\n\r\n")
+				in.ReadByte()
+			}
+			conn.(*net.TCPConn).SetLinger(0) // a reset
+			conn.Close()
+		}
+	}()
+	tr := using(Config{Mode: Manual, Proxy: (&fakeProxy{addr: ln.Addr().String()}).proxy(HTTP)}).Transport(nil)
+	for _, site := range []string{"https://example.com/", "http://example.com/"} {
+		if _, err := get(tr, site); err == nil || strings.Contains(err.Error(), "127.0.0.1") {
+			t.Errorf("%s: %v", site, err)
+		}
+	}
+}

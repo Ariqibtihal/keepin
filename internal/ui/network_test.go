@@ -322,3 +322,51 @@ func TestNetworkShots(t *testing.T) {
 		}
 	}
 }
+
+// A file that could not be read at start is read with the first change saved:
+// its way out is then in use, and the group already open shows it.
+func TestNetworkReadLate(t *testing.T) {
+	kept := settings.Defaults()
+	kept.Network = netroute.Config{Mode: netroute.Manual, Proxy: netroute.Proxy{Kind: netroute.SOCKS5, Host: "proxy.example", Port: 1080}, IP: netroute.IPv4}
+	n := newNetHarness(t, 960, 2200, false, settings.Defaults())
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := (&settings.Store{Path: path}).Save(kept); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Rename(path, path+".held"), os.Mkdir(path, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	st := &settings.Store{Path: path}
+	st.Load()
+	d := Deps{Looker: n.looker, Jobs: n.jobs, Settings: st, Initial: st.Current(), DefaultDir: `C:\x`, Version: "0.6.0-test", Network: n.route}
+	tt := ui.NewTesterWith(View(d, func(*App) {}, nil), 960, 2200, ui.TesterOptions{})
+	defer tt.Close()
+	n.tt.Close()
+	n.tt = tt
+	tt.Key(ui.Cmd, ui.KeyComma)
+	n.until("settings", func() bool { return tt.HasText("Uji koneksi") })
+	if err := errors.Join(os.Remove(path), os.Rename(path+".held", path)); err != nil {
+		t.Fatal(err)
+	}
+	n.press("Gelap") // any other setting
+	if got := n.route.Config(); !reflect.DeepEqual(got, kept.Network) {
+		t.Fatalf("in use: %+v", got)
+	}
+	n.until("the proxy", func() bool { return tt.HasExactText("Sedang dipakai") && tt.Checked("Hanya IPv4") })
+	if n.field("Alamat proxy") != "proxy.example:1080" {
+		t.Errorf("the address shown is %q", n.field("Alamat proxy"))
+	}
+}
+
+// Who resolves the names is told as it is: a SOCKS4 proxy does not.
+func TestNetworkLimitsOfSOCKS4(t *testing.T) {
+	f := NewNetworkForm(NetworkHost{Route: netroute.New(), Lang: func() i18n.Lang { return i18n.EN }})
+	f.Mode.Set(netroute.Manual)
+	f.DNS.Set(netroute.Quad9)
+	for _, k := range netroute.Kinds() {
+		f.Kind.Set(k)
+		if got := strings.Contains(f.Limits(), i18n.T(i18n.EN, "network.limit.proxydns")); got == (k == netroute.SOCKS4) {
+			t.Errorf("%s: %q", k, f.Limits())
+		}
+	}
+}

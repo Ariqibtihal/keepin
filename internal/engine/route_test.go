@@ -58,6 +58,39 @@ func TestPinnedMediaIsRenewedOnAnotherNetwork(t *testing.T) {
 	}
 }
 
+// A resolver that knows no address of the pinned version of IP says so as a
+// failed name, and the media is asked over any other all the same.
+func TestPinnedMediaWithoutAName(t *testing.T) {
+	f := newFake(t)
+	e := newEngine(f)
+	lk, err := e.Lookup(context.Background(), "https://youtu.be/"+videoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt, _ := planner.Choose(lk.Options, planner.Auto)
+	for i := range opt.Streams {
+		opt.Streams[i].DialNetwork = "tcp6"
+	}
+	e.Downloader.HTTP = &http.Client{Transport: &noName{RoundTripper: e.Downloader.HTTP.Transport, left: 1}}
+	if _, err = e.Run(context.Background(), Job{Media: lk.Media, Option: opt, Dir: t.TempDir(), Key: NewKey()}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// noName fails as a resolver without the name, for the first requests.
+type noName struct {
+	http.RoundTripper
+	left int
+}
+
+func (n *noName) RoundTrip(req *http.Request) (*http.Response, error) {
+	if n.left > 0 {
+		n.left--
+		return nil, apperr.New(apperr.NameFailed, "name")
+	}
+	return n.RoundTripper.RoundTrip(req)
+}
+
 // Truly offline, a pinned download stays offline and asks nothing.
 func TestPinnedMediaOffline(t *testing.T) {
 	f := newFake(t)

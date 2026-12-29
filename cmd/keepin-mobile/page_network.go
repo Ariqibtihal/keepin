@@ -41,6 +41,9 @@ func (p *phoneProxy) get() phone.Proxy {
 		return k.Proxy
 	}
 	have, err := p.phone.Proxy()
+	if err == nil && have.Host != "" && have.Port <= 0 {
+		return have // Android has not run its setup script yet: asked again
+	}
 	if err != nil {
 		log.Printf("keepin: proxy of the phone: %v", err)
 		return phone.Proxy{} // asked again for the next request
@@ -63,8 +66,11 @@ func (p *phoneProxy) of(req *http.Request) (*url.URL, error) {
 		return u, err
 	}
 	have := p.get()
-	if have.Host == "" || have.Port == 0 || netroute.Bypassed(strings.Split(have.Bypass, ","), req.URL) {
+	if have.Host == "" || netroute.Bypassed(strings.Split(have.Bypass, ","), req.URL) {
 		return nil, nil
+	}
+	if have.Port <= 0 {
+		return nil, netroute.ErrAddress // there is one, which cannot be asked yet
 	}
 	return &url.URL{Scheme: "http", Host: netroute.Proxy{Host: have.Host, Port: have.Port}.Address()}, nil
 }
@@ -96,6 +102,7 @@ func (a *app) networkSettings() {
 			err := a.set(func(p *settings.Settings) { edit(&p.Network) })
 			return a.prefs.Peek().Network, err
 		}})
+	a.network = f
 	t := func(key string) string { return f.Text(key)() }
 	group(t("network.title"), func() {
 		choose(t("network.proxy"), f.Text("network.proxy.note"), func() {

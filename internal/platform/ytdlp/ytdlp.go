@@ -278,7 +278,8 @@ var extractors = map[link.Platform]string{
 	link.YouTube: `youtube.*`, link.TikTok: `(vm\.)?tiktok.*`, link.Instagram: `instagram.*`, link.Facebook: `facebook.*`, link.X: `twitter.*`,
 }
 
-// wayOut is how one run of yt-dlp reaches the site.
+// wayOut is how one run of yt-dlp reaches the site: proxied tells that the
+// page itself is asked for through the proxy.
 type wayOut struct {
 	args, env []string
 	proxied   bool
@@ -295,7 +296,7 @@ func (c *Client) wayOut(page string) (wayOut, error) {
 	if err != nil {
 		return wayOut{}, apperr.New(apperr.InvalidLink, "the page's address")
 	}
-	p, err := c.Net.For(u)
+	p, except, err := c.Net.Program(u)
 	if err != nil {
 		return wayOut{}, err
 	}
@@ -303,7 +304,8 @@ func (c *Client) wayOut(page string) (wayOut, error) {
 		return wayOut{args: []string{"--proxy", ""}}, nil // not the system's either
 	}
 	// The names in lower case win over others inherited.
-	return wayOut{env: []string{"http_proxy=" + p.String(), "https_proxy=" + p.String(), "all_proxy=" + p.String(), "no_proxy="}, proxied: true}, nil
+	return wayOut{env: []string{"http_proxy=" + p.String(), "https_proxy=" + p.String(), "all_proxy=" + p.String(), "no_proxy=" + strings.Join(except, ",")},
+		proxied: !slices.Contains(except, strings.ToLower(u.Hostname()))}, nil
 }
 
 func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l link.Link, pot string, dialNet string, deadline time.Time) ([]byte, []byte, error) {

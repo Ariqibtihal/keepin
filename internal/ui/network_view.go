@@ -21,6 +21,7 @@ func networkGroup(m *Model) {
 			err := m.update(func(st *settings.Settings) { edit(&st.Network) })
 			return m.saved.Network, err
 		}})
+	m.network = f
 
 	networkRow(m, "network.proxy", "network.proxy.note", func() {
 		networkChoice(m, "network.proxy", f.Mode, f.Modes(), f.ModeName, f.SetMode)

@@ -1,6 +1,7 @@
 package netroute
 
 import (
+	"cmp"
 	"net"
 	"net/netip"
 	"net/url"
@@ -48,7 +49,7 @@ func parseRule(e string) (rule, error) {
 	if h, port, err := net.SplitHostPort(e); err == nil {
 		host, r.port = h, port
 	}
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	host = strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"), ".")
 	if ip, err := netip.ParseAddr(host); err == nil {
 		r.prefix = netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen())
 		return r, nil
@@ -105,6 +106,18 @@ func (b bypass) has(u *url.URL) bool {
 		}
 	}
 	return false
+}
+
+// names are the domains of b, as no_proxy writes them, and "*" for all hosts.
+// A name alone is left out: no_proxy would take all below it too.
+func (b bypass) names() (list []string) {
+	for _, r := range b {
+		domain, ok := strings.CutPrefix(r.glob, "*")
+		if ok && r.port == "" && (domain == "" || domain[0] == '.' && !strings.Contains(domain, "*")) {
+			list = append(list, cmp.Or(domain, "*"))
+		}
+	}
+	return list
 }
 
 func portOf(u *url.URL) string {

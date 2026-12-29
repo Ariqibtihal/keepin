@@ -17,8 +17,8 @@ import (
 )
 
 // yt-dlp goes out as Keepin does: through its proxy, whose password no
-// argument shows, past it for a site on the list, and never by the system's
-// proxy when the route says none.
+// argument shows, past it for the site on the list alone, and never by the
+// system's proxy when the route says none.
 func TestGoesTheSameWay(t *testing.T) {
 	proxy := netroute.Proxy{Kind: netroute.SOCKS5, Host: "p.example", Port: 1080, User: "ann", Password: "s3cret/@"}
 	const written = "socks5h://ann:s3cret%2F%40@p.example:1080"
@@ -28,14 +28,16 @@ func TestGoesTheSameWay(t *testing.T) {
 		name, page string
 		cfg        netroute.Config
 		proxied    bool
+		except     string   // the hosts reached without it
 		runs       []string // the version of IP of each run
 	}{
-		{"none", page, netroute.Config{Mode: netroute.None}, false, []string{""}},
-		{"manual", page, netroute.Config{Mode: netroute.Manual, Proxy: proxy}, true, []string{""}},
-		{"on the list", page, netroute.Config{Mode: netroute.Manual, Proxy: proxy, Bypass: []string{"*.tiktok.com"}}, false, []string{""}},
-		{"IPv4", yt, netroute.Config{Mode: netroute.None, IP: netroute.IPv4}, false, []string{"-4"}},
-		{"IPv6, but through a proxy", yt, netroute.Config{Mode: netroute.Manual, Proxy: proxy, IP: netroute.IPv6}, true, []string{""}},
-		{"any", yt, netroute.Config{Mode: netroute.None}, false, []string{"", "-4", "-6"}},
+		{"none", page, netroute.Config{Mode: netroute.None}, false, "", []string{""}},
+		{"manual", page, netroute.Config{Mode: netroute.Manual, Proxy: proxy}, true, "", []string{""}},
+		{"on the list", page, netroute.Config{Mode: netroute.Manual, Proxy: proxy, Bypass: []string{"*.tiktok.com"}}, true, ".tiktok.com,www.tiktok.com", []string{""}},
+		{"all on the list", page, netroute.Config{Mode: netroute.Manual, Proxy: proxy, Bypass: []string{"*"}}, false, "", []string{""}},
+		{"IPv4", yt, netroute.Config{Mode: netroute.None, IP: netroute.IPv4}, false, "", []string{"-4"}},
+		{"IPv6, but through a proxy", yt, netroute.Config{Mode: netroute.Manual, Proxy: proxy, IP: netroute.IPv6}, true, "", []string{""}},
+		{"any", yt, netroute.Config{Mode: netroute.None}, false, "", []string{"", "-4", "-6"}},
 	} {
 		var calls []tool.Command
 		cl := client(&fakeRunner{}, nil, components.YtDlp)
@@ -65,6 +67,9 @@ func TestGoesTheSameWay(t *testing.T) {
 				if slices.Contains(cmd.Env, v+written) != c.proxied {
 					t.Errorf("%s: environment %q", c.name, cmd.Env)
 				}
+			}
+			if c.proxied && !slices.Contains(cmd.Env, "no_proxy="+c.except) {
+				t.Errorf("%s: environment %q", c.name, cmd.Env)
 			}
 			if i < len(c.runs) && c.runs[i] == "" && (slices.Contains(cmd.Args, "-4") || slices.Contains(cmd.Args, "-6")) ||
 				i < len(c.runs) && c.runs[i] != "" && !slices.Contains(cmd.Args, c.runs[i]) {

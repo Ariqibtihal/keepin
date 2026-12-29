@@ -229,7 +229,7 @@ func (p *Part) View(look PartLook, lang func() i18n.Lang, opt func() (planner.Op
 					ui.Text(t("part.title")).Style(look.Body, s.FontWeight(s.Medium))
 					ui.Text(t("part.hint")).Style(look.Meta)
 				})
-				ui.Switch(p.on, "").Label(t("part.title"))
+				toggle(p.on).Label(t("part.title"))
 			})
 			ui.Show(p.on.Get, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.End)).Children(func() {

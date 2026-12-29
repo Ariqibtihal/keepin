@@ -367,7 +367,7 @@ func lookSwitch(l Look, key string, on func() bool, set func(bool)) {
 			l.Switch(now, ui.Untrack(l.t(key)))
 			return
 		}
-		ui.Switch(now, "").Label(l.t(key))
+		toggle(now).Label(l.t(key))
 	})
 }
 

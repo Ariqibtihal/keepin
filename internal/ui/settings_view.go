@@ -53,7 +53,7 @@ func settingsScreen(m *Model) {
 							ui.Text(m.t("settings.notify")).Style(bodyText, s.TextColor(s.Palette.TextMuted))
 							ui.Text(m.t("settings.notify.note")).Style(metaText)
 						})
-						ui.Switch(on, "").Label(m.t("settings.notify")).OnChange(func() {
+						toggle(on).Label(m.t("settings.notify")).OnChange(func() {
 							if on.Peek() != m.notify.Peek() {
 								m.setNotify(on.Peek())
 							}
@@ -106,7 +106,7 @@ func settingsScreen(m *Model) {
 						ui.Text(m.t("settings.follow")).Style(bodyText, s.TextColor(s.Palette.TextMuted))
 						ui.Text(m.t("settings.follow.note")).Style(metaText)
 					})
-					ui.Switch(follow, "").Label(m.t("settings.follow")).OnChange(func() {
+					toggle(follow).Label(m.t("settings.follow")).OnChange(func() {
 						if follow.Peek() != m.follow.Peek() {
 							m.follow.Set(follow.Peek())
 							m.save()
@@ -136,7 +136,7 @@ func settingsScreen(m *Model) {
 						ui.Text(m.t("settings.history")).Style(bodyText, s.FontWeight(s.Medium))
 						ui.Text(m.t("settings.history.note")).Style(metaText)
 					})
-					ui.Switch(on, "").Label(m.t("settings.history")).OnChange(func() {
+					toggle(on).Label(m.t("settings.history")).OnChange(func() {
 						if on.Peek() != m.keepHist.Peek() {
 							m.setKeepHistory(on.Peek())
 						}
@@ -324,7 +324,7 @@ func updateChecks(m *Model) {
 			ui.Text(m.t("settings.update.auto")).Style(bodyText, s.FontWeight(s.Medium))
 			ui.Text(m.t("settings.update.auto.note")).Style(metaText)
 		})
-		ui.Switch(on, "").Label(m.t("settings.update.auto")).OnChange(func() {
+		toggle(on).Label(m.t("settings.update.auto")).OnChange(func() {
 			if on.Peek() != m.autoUpd.Peek() {
 				m.setAutoUpdate(on.Peek())
 			}

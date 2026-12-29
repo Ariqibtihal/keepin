@@ -166,11 +166,17 @@ func (a *app) shell() {
 		}
 		return max(top-ui.Untrack(whole.Bounds).Y, 0) + underSheet
 	}
+	// What fades as a whole is drawn once and kept, and each frame puts it down
+	// as one picture: the page stands still behind a sheet that moves.
+	kept := s.Opacity(0.999)
 	whole = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir)
 	whole.Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
 			if h := left(); h > 0 {
-				return s.Of(s.Height(h), s.Overflow(s.Clip))
+				return s.Of(kept, s.Height(h), s.Overflow(s.Clip))
+			}
+			if a.sheet.over.Get() {
+				return kept
 			}
 			return s.Of()
 		})).Children(func() {

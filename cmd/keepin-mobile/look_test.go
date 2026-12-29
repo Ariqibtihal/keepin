@@ -170,6 +170,29 @@ func TestGlazeKeepsTheEndOfAPageClear(t *testing.T) {
 	}
 }
 
+// A switch that is on can be told from one that is off where the color of one's
+// own is white, too. Keepin changes MyGo for it.
+func TestSwitchOnWhite(t *testing.T) {
+	if os.Getenv("KEEPIN_PATCHED_MYGO") == "" {
+		t.Skip("run go run ./cmd/keepin-mobile/patched go test ./cmd/keepin-mobile")
+	}
+	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
+	tt.SetDark(true)
+	a.set(func(s *settings.Settings) { s.Tint, s.Glass = "own:200:0", true })
+	shows(tt, pageSettings, a)
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, i18n.T(lang(), "settings.glass"))
+	if !ok || !sw.Checked {
+		t.Fatalf("no switch: %+v", sw)
+	}
+	tt.Advance(time.Second)
+	img, b := tt.Image(), sw.Bounds
+	y := int(b.Y + b.H/2)
+	knob, track := img.RGBAAt(int(b.X+b.W-16), y), img.RGBAAt(int(b.X+10), y)
+	if track.R < 250 || knob.R > 90 {
+		t.Errorf("the knob is %v on %v", knob, track)
+	}
+}
+
 // TestLookShots draws what the choosers do into KEEPIN_SHOTS, to look at.
 func TestLookShots(t *testing.T) {
 	out := os.Getenv("KEEPIN_SHOTS")

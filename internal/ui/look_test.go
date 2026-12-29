@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -259,6 +260,37 @@ func TestOwnColorsGoToWhite(t *testing.T) {
 					t.Errorf("hue %d, strength %d, side %d: %.2f:1", hue, strength, i, r)
 				}
 			}
+		}
+	}
+}
+
+// A switch that is on can be told from its track where the color of one's own is
+// white, and is a switch to who hears the window.
+func TestSwitchOnWhite(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, tint := range []string{"own:200:0", "sea"} {
+			on := ui.NewSignal(true)
+			tt := ui.NewTesterWith(func() {
+				ui.Current().SetThemes(Theme(tint, false), Theme(tint, true))
+				toggle(on).Label("Lampu")
+			}, 100, 60, ui.TesterOptions{Dark: dark})
+			tt.Advance(time.Second)
+			sw, ok := tt.AccessByRole(ui.RoleSwitch, "Lampu")
+			if !ok || !sw.Checked {
+				t.Fatalf("no switch: %+v", sw)
+			}
+			img, y := tt.Image(), int(sw.Bounds.Y+sw.Bounds.H/2)
+			at := func(x float32) rgb {
+				c := img.RGBAAt(int(sw.Bounds.X+x), y)
+				return rgb{float64(c.R), float64(c.G), float64(c.B)}
+			}
+			if r := readable(at(26), at(6)); r < 1.8 {
+				t.Errorf("%s, dark %v: the knob stands out %.2f:1", tint, dark, r)
+			}
+			if err := tt.Click("Lampu"); err != nil || on.Peek() {
+				t.Errorf("a click does not turn it: %v", err)
+			}
+			tt.Close()
 		}
 	}
 }

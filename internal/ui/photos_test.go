@@ -1,12 +1,17 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
 	"io/fs"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -236,4 +241,72 @@ func TestEntryOfAPostStaysWhileAFileIsThere(t *testing.T) {
 	if h = open(map[string]bool{paths[0]: true, paths[1]: true}); !h.tt.HasText("Berkas tidak ditemukan") {
 		t.Error("nothing says that all of them are gone")
 	}
+}
+
+// Flipping quickly through large pictures reads one at a time, and none of
+// those passed by.
+func TestPreviewReadsOnePictureAtATime(t *testing.T) {
+	var paths []string
+	for i := range 6 {
+		paths = append(paths, fmt.Sprintf(`C:\x\Pasar (%d).jpg`, i+1))
+	}
+	hist := &fakeHistory{entries: []history.Entry{{Key: "p", Title: "Pasar", Platform: "douyin", Format: "JPG × 6",
+		Size: 5e6, Path: paths[0], Files: history.Names(paths), At: p4Now}}}
+	var mu sync.Mutex
+	var read []string
+	at, most := 0, 0
+	hold := make(chan struct{})
+	h := newP4Harness(t, p4Opts{hist: hist, missing: map[string]bool{}, edit: func(d *Deps) {
+		d.ReadPicture = func(p string) ([]byte, error) {
+			mu.Lock()
+			read = append(read, p)
+			at++
+			most = max(most, at)
+			mu.Unlock()
+			<-hold
+			mu.Lock()
+			at--
+			mu.Unlock()
+			return paint(60, 80, 1), nil
+		}
+	}})
+	h.tt.Key(ui.Cmd, ui.KeyH)
+	h.until("history", func() bool { return h.has("Pratinjau Pasar") })
+	h.tt.Click("Pratinjau Pasar")
+	h.until("the first being read", func() bool { mu.Lock(); defer mu.Unlock(); return len(read) == 1 })
+	for i := 2; i <= 6; i++ {
+		h.tt.Click("Berikutnya")
+		h.until("the next page", func() bool { return h.tt.HasText(fmt.Sprintf("File %d dari 6", i)) })
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(hold)
+	h.until("the last picture", func() bool { st := h.app.m.still.Peek(); return st.path == paths[5] && st.bm != nil })
+	mu.Lock()
+	defer mu.Unlock()
+	if most != 1 || !slices.Equal(read, []string{paths[0], paths[5]}) {
+		t.Errorf("%d at once, read %q", most, read)
+	}
+}
+
+// A picture that would take too much memory keeps its number.
+func TestTooLargeAPictureIsNotDrawnToChoose(t *testing.T) {
+	var large, small bytes.Buffer
+	_ = jpeg.Encode(&large, image.NewGray(image.Rect(0, 0, 8000, 5100)), nil)
+	_ = jpeg.Encode(&small, image.NewGray(image.Rect(0, 0, 800, 510)), nil)
+	for b, shows := range map[*bytes.Buffer]bool{&large: false, &small: true} {
+		m := &platform.Media{Streams: platform.PhotoStreams([]platform.Photo{{URL: "https://p3.example/1.jpg"}})}
+		p := PostPhotos(&engine.Lookup{Media: m, Options: planner.Options(m)}, onePicture(b.Bytes()), nil, nil, nil)
+		if bm, err := p.load(context.Background(), 1); (bm != nil) != shows || (err == nil) != shows {
+			t.Errorf("%d bytes: %v, %v", b.Len(), bm, err)
+		}
+	}
+}
+
+type onePicture []byte
+
+func (o onePicture) Photo(_ context.Context, _ *platform.Media, _ int, accept func([]byte) error) ([]byte, error) {
+	if err := accept(o); err != nil {
+		return nil, err
+	}
+	return o, nil
 }

@@ -183,28 +183,27 @@ func (a *app) lookSheet(r row, page *ui.Signal[int]) {
 	names := r.names()
 	at := func() row { return r.one(names[min(page.Get(), len(names)-1)]) }
 	shown, failed := ui.NewSignal[*ui.Bitmap](nil), ui.NewSignal(false)
-	turn := 0
+	var stills kui.Latest
 	ui.Effect(func() {
 		one := at()
-		turn++
-		now := turn
+		stills.Drop()
 		shown.Set(nil)
 		failed.Set(false)
 		if !one.photo() {
 			return
 		}
 		path := a.path(one)
-		go func() {
+		stills.Do(func(wanted func() bool) {
 			bm, err := a.still(path)
 			a.onUI(func() {
-				if now == turn { // another picture shows by now
+				if wanted() { // else another picture shows by now
 					shown.Set(bm)
 					failed.Set(err != nil)
 				}
 			})
-		}()
+		})
 	})
-	ui.OnCleanup(func() { turn++ })
+	ui.OnCleanup(stills.Drop)
 	ui.ZStack().Style(s.Width(s.Fill), s.Radius(16), s.Overflow(s.Clip), s.Background(black), s.Dynamic(func() s.Attr {
 		return s.Height(max(c.Size().Get().Height*0.5, 180))
 	})).Children(func() {

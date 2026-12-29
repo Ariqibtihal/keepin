@@ -342,6 +342,7 @@ type Model struct {
 	// file when it is a picture, and stillErr whether it cannot be shown.
 	page     *ui.Signal[int]
 	still    *ui.Signal[still]
+	stills   Latest
 	stillErr *ui.Signal[bool]
 	// playing is what plays in the preview, nil for nothing, and whole
 	// whether it fills the window.

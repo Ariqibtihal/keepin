@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -16,6 +18,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/media/piccheck"
+	"keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
 )
@@ -46,6 +49,34 @@ type PhotoLooker interface {
 }
 
 var _ PhotoLooker = (*engine.Engine)(nil)
+
+// decoding has one picture of a post at its full size in memory at a time.
+var decoding sync.Mutex
+
+// Latest works off the window's thread, one piece of work at a time, and
+// leaves out what waited when a later one was asked for: who flips through a
+// post of large pictures passes most of them by.
+type Latest struct {
+	turn sync.Mutex
+	last atomic.Int64
+}
+
+// Do has work done, unless another Do or a Drop comes before its turn. work
+// can ask whether it is still wanted.
+func (l *Latest) Do(work func(wanted func() bool)) {
+	n := l.last.Add(1)
+	wanted := func() bool { return l.last.Load() == n }
+	go func() {
+		l.turn.Lock()
+		defer l.turn.Unlock()
+		if wanted() {
+			work(wanted)
+		}
+	}()
+}
+
+// Drop leaves out what was asked for.
+func (l *Latest) Drop() { l.last.Add(1) }
 
 // Photos are the pictures of a found post, each to save or to leave out.
 // Its methods run on the window's thread.
@@ -79,6 +110,11 @@ func PostPhotos(lk *engine.Lookup, looker any, lang func() i18n.Lang, post func(
 	if l, ok := looker.(PhotoLooker); ok {
 		p.load = func(ctx context.Context, n int) (bm *ui.Bitmap, err error) {
 			_, err = l.Photo(ctx, lk.Media, n, func(b []byte) (err error) {
+				decoding.Lock()
+				defer decoding.Unlock()
+				if err := pictures.Bearable(b); err != nil {
+					return err
+				}
 				bm, err = ui.DecodeBitmapScaled(b, previewSide)
 				return err
 			})
@@ -301,17 +337,18 @@ func (m *Model) showStill(path string) {
 	m.still.Set(still{path: path})
 	m.stillErr.Set(false)
 	if path == "" || m.d.ReadPicture == nil {
+		m.stills.Drop()
 		return
 	}
 	c := m.ctx
-	go func() {
+	m.stills.Do(func(wanted func() bool) {
 		b, err := m.d.ReadPicture(path)
 		var bm *ui.Bitmap
 		if err == nil {
 			bm, err = ui.DecodeBitmapScaled(b, stillSide)
 		}
 		c.Post(func() {
-			if m.still.Peek().path != path {
+			if !wanted() {
 				return // another file shows by now
 			}
 			m.still.Set(still{path, bm})
@@ -327,7 +364,7 @@ func (m *Model) showStill(path string) {
 			}
 			m.stillErr.Set(err != nil)
 		})
-	}()
+	})
 }
 
 // filePager steps through the files of one post in the preview.

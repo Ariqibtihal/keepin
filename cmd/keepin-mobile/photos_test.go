@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -331,5 +332,65 @@ func TestPhotoTexts(t *testing.T) {
 	j.State = jobs.Paused
 	if got := jobText(j); got != "Dijeda · 1 dari 2 file tersimpan" {
 		t.Errorf("paused %q", got)
+	}
+}
+
+// Flipping quickly through a post of large pictures has one of them in memory
+// at a time, and none of those passed by.
+func TestLookReadsOnePictureAtATime(t *testing.T) {
+	root := t.TempDir()
+	var names, paths []string
+	for i := range 35 {
+		names = append(names, fmt.Sprintf("Pasar (%d).heic", i+1)) // read by Android
+	}
+	dir := files(t, root, names...)
+	for _, n := range names {
+		paths = append(paths, filepath.Join(dir, n))
+	}
+	h := history.New(filepath.Join(root, "history.json"), nil)
+	if err := h.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Add(history.Entry{Key: "abc", Title: "Pasar", Platform: "douyin", Format: history.Types(paths), Path: paths[0],
+		Files: names, Ext: ".heic", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	at, most, drawn := 0, 0, 0
+	hold := make(chan struct{})
+	a, tt := start(t, root, &fakeEngine{}, &fakePhone{draw: func(from, to string) (phone.Picture, error) {
+		if !strings.HasPrefix(filepath.Base(from), "in-") {
+			return phone.Picture{}, errors.New("no picture of the row")
+		}
+		mu.Lock()
+		drawn++
+		at++
+		most = max(most, at)
+		mu.Unlock()
+		<-hold
+		mu.Lock()
+		at--
+		mu.Unlock()
+		return phone.Picture{Made: true, Width: 90, Height: 120}, os.WriteFile(to, jpegOf(90, 120), 0o600)
+	}})
+	tt.Resize(360, 800)
+	shows(tt, pageHistory, a)
+	act(t, tt, "Pasar", "Lihat")
+	settled(t, tt, "File 1 dari 35")
+	until(t, tt, "the first being read", func() bool { mu.Lock(); defer mu.Unlock(); return drawn == 1 })
+	for i := 2; i <= 35; i++ {
+		click(t, tt, "Berikutnya")
+		tt.Frame()
+	}
+	if !tt.HasText("File 35 dari 35") {
+		t.Fatal("not at the last picture")
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(hold)
+	until(t, tt, "the last picture", func() bool { _, ok := tt.AccessNamed("Memuat gambar"); return !ok })
+	mu.Lock()
+	defer mu.Unlock()
+	if most != 1 || drawn != 2 {
+		t.Errorf("%d pictures at once, %d read", most, drawn)
 	}
 }

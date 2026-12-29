@@ -295,12 +295,12 @@ func cards(l Look, group string, n int, at func() int, choose func(int), label f
 	})
 	ui.Effect(func() { idx.Set(at()) })
 	sg := ui.SegmentedBase(idx)
-	sg.Group.Style(s.Width(s.Fill), s.Gap(10), s.Columns(func() s.TrackList { return s.Repeat(l.Columns(), s.Fr(1)) })).Label(l.t(group))
+	sg.Group.Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Stretch), s.Columns(func() s.TrackList { return s.Repeat(l.Columns(), s.Fr(1)) })).Label(l.t(group))
 	sg.Group.Children(func() {
 		for i := range n {
 			c := sg.Segment()
 			c.Style(s.MinWidth(0), s.Padding(7), s.Gap(6), s.Radius(16), s.BorderWidth(1),
-				s.BorderColor(hairline), s.Background(s.Palette.Surface), s.Align(s.Stretch), s.Direction(s.Vertical),
+				s.BorderColor(hairline), s.Background(s.Palette.Surface), s.Align(s.Stretch), s.Justify(s.Start), s.Direction(s.Vertical),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
 				s.Checked(s.BorderColor(s.Palette.Text), s.BorderWidth(2), s.Padding(6)))
 			c.Label(label(i))

@@ -208,7 +208,7 @@ func smallWindow() {
 // of each tint, in the color it gives.
 func mixChooser(l Look) {
 	c := ui.Current()
-	order := append([]string{""}, settings.Tints()...)
+	order := settings.Tints() // the first, Keepin's own, is no color to mix in and stands for none
 	now := func() string { return l.Settings().Backdrop.Mix }
 	name := func(mix string) string {
 		if mix == "" {

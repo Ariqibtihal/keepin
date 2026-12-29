@@ -279,9 +279,9 @@ func TestPlainRequest(t *testing.T) {
 }
 
 func TestReasons(t *testing.T) {
-	old := proxyWait
-	proxyWait = 300 * time.Millisecond
-	defer func() { proxyWait = old }()
+	old := proxyWait.Load()
+	proxyWait.Store(int64(300 * time.Millisecond))
+	defer func() { proxyWait.Store(old) }()
 	srv := site(t)
 	to := srv.Listener.Addr().String()
 	closed, _ := net.Listen("tcp", "127.0.0.1:0")
@@ -341,7 +341,7 @@ func TestReasons(t *testing.T) {
 	// Canceled is canceled, not a proxy's failure.
 	p := startProxy(t, to, nil)
 	p.mute = true
-	proxyWait = time.Minute
+	proxyWait.Store(int64(time.Minute))
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.com/", nil)
@@ -776,9 +776,9 @@ func TestProgram(t *testing.T) {
 // What a proxy or a resolver answers never hangs a request or passes for a
 // way to the site, however it is cut or bent.
 func TestHostileAnswers(t *testing.T) {
-	old := proxyWait
-	proxyWait = 400 * time.Millisecond
-	defer func() { proxyWait = old }()
+	old := proxyWait.Load()
+	proxyWait.Store(int64(400 * time.Millisecond))
+	defer func() { proxyWait.Store(old) }()
 	long := strings.Repeat("X-A: "+strings.Repeat("a", 1000)+"\r\n", 200)
 	for name, c := range map[string]struct{ kind, answer string }{
 		"endless header":         {HTTP, "HTTP/1.1 200 OK\r\n" + long},

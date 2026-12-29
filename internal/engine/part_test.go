@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,6 +58,17 @@ func partJob(t *testing.T, e *Engine, option string, part clip.Range) Job {
 
 var someSeconds = clip.Range{From: 20500 * time.Millisecond, To: 25250 * time.Millisecond}
 
+// inTurn makes one call of fn end before the next: the tracks of a job tell of
+// their progress side by side.
+func inTurn(fn func(Progress)) func(Progress) {
+	var mu sync.Mutex
+	return func(p Progress) {
+		mu.Lock()
+		defer mu.Unlock()
+		fn(p)
+	}
+}
+
 // Only the bytes of the part are asked for, and the file is named after it.
 func TestPartIsSavedAlone(t *testing.T) {
 	f := newFake(t)
@@ -64,11 +76,11 @@ func TestPartIsSavedAlone(t *testing.T) {
 	e := newEngine(f)
 	job := partJob(t, e, "", someSeconds)
 	var last Progress
-	res, err := e.Run(context.Background(), job, func(p Progress) {
+	res, err := e.Run(context.Background(), job, inTurn(func(p Progress) {
 		if p.Stage == StageDownloading {
 			last = p
 		}
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +140,7 @@ func TestPartOfASourceWithoutIndex(t *testing.T) {
 	e := newEngine(f)
 	job := partJob(t, e, "", clip.Range{From: 1500 * time.Millisecond, To: 2700 * time.Millisecond})
 	whole := false
-	res, err := e.Run(context.Background(), job, func(p Progress) { whole = p.Whole })
+	res, err := e.Run(context.Background(), job, inTurn(func(p Progress) { whole = p.Whole }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,11 +252,11 @@ func TestPartOfAPlaylist(t *testing.T) {
 	e, job, served := playlistJob(t, t.TempDir(), "ab11", nil)
 	job.Part = part
 	var most, total int64
-	whole, err := e.Run(context.Background(), job, func(p Progress) {
+	whole, err := e.Run(context.Background(), job, inTurn(func(p Progress) {
 		if p.Stage == StageDownloading {
 			most, total = max(most, p.Done), p.Total
 		}
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +313,7 @@ func TestPartFromAServerOfNoRanges(t *testing.T) {
 	f.toEnd.Store(true)
 	e := newEngine(f)
 	whole := false
-	res, err := e.Run(context.Background(), partJob(t, e, "a-m4a", someSeconds), func(p Progress) { whole = p.Whole })
+	res, err := e.Run(context.Background(), partJob(t, e, "a-m4a", someSeconds), inTurn(func(p Progress) { whole = p.Whole }))
 	if err != nil {
 		t.Fatal(err)
 	}

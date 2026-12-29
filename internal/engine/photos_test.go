@@ -110,14 +110,14 @@ func TestPostOfPicturesIsSaved(t *testing.T) {
 	dir := t.TempDir()
 	var last Progress
 	var stages []Stage
-	res, err := e.Run(context.Background(), albumJob(t, e, dir), func(p Progress) {
+	res, err := e.Run(context.Background(), albumJob(t, e, dir), inTurn(func(p Progress) {
 		if p.Stage == StageDownloading {
 			last = p
 		}
 		if len(stages) == 0 || stages[len(stages)-1] != p.Stage {
 			stages = append(stages, p.Stage)
 		}
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,11 +260,11 @@ func TestStoppedPostGoesOn(t *testing.T) {
 	again := albumJob(t, e, dir)
 	again.Resume = &cp
 	var first Progress
-	if _, err := e.Run(context.Background(), again, func(p Progress) {
+	if _, err := e.Run(context.Background(), again, inTurn(func(p Progress) {
 		if first.Stage == "" {
 			first = p
 		}
-	}); err != nil {
+	})); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.requests(); !slices.Equal(got, []string{"4.jpeg"}) || first.FilesDone != 4 {

@@ -13,11 +13,15 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
-// proxyWait bounds the way to a proxy, and that through it to the site.
-var proxyWait = 30 * time.Second
+// proxyWait, in nanoseconds, bounds the way to a proxy, and that through it to
+// the site. Tests shorten it.
+var proxyWait atomic.Int64
+
+func init() { proxyWait.Store(int64(30 * time.Second)) }
 
 // proxyRoots are the authorities a proxy over TLS is checked against, nil for
 // the system's; tests replace them.
@@ -54,7 +58,7 @@ var dialIPs = dialAny
 // reach connects to the proxy itself, over the user's version of IP and, to
 // one of the HTTPS kind, TLS. The system resolves its name.
 func (s *state) reach(ctx context.Context, p Proxy) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, proxyWait)
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(proxyWait.Load()))
 	defer cancel()
 	network := any4or6(s.network(""))
 	if loopback(p.Host) {
@@ -122,7 +126,7 @@ func (s *state) through(p Proxy) dialFunc {
 				return nil, err
 			}
 		}
-		ctx, cancel := context.WithTimeout(ctx, proxyWait)
+		ctx, cancel := context.WithTimeout(ctx, time.Duration(proxyWait.Load()))
 		defer cancel()
 		conn, err := s.reach(ctx, p)
 		if err != nil {

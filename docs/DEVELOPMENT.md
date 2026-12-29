@@ -99,6 +99,55 @@ $env:KEEPIN_SHOTS = "$env:TEMP\keepin-shots"; New-Item -ItemType Directory -Forc
 go test -run TestReadmeShots ./internal/ui
 ```
 
+## Linux (beta)
+
+Keepin for Linux is `cmd/keepin` too, for x64 and ARM64. It builds without cgo,
+from any system:
+
+```sh
+GOOS=linux GOARCH=amd64 go build ./cmd/keepin
+GOOS=linux GOARCH=arm64 go vet ./...
+```
+
+Running it needs GTK 4.14 or later; playing videos, GStreamer (`libgtk-4-1`,
+`gstreamer1.0-plugins-base`, `-good` and `-libav` on Debian and Ubuntu). The
+tests need GTK and a display, which may be a virtual one:
+
+```sh
+xvfb-run -a dbus-run-session -- go test ./...
+```
+
+The MyGo CLI writes the packages. Run it on Linux, which WSL is too: files on
+Windows have no mark that they may be executed, and packages made there install
+a program that does not start. `cmd/keepin/mygo.json` says what is in them; its
+`version` is the one in the root's `mygo.json`, which a test holds together. The
+menus' text about Keepin is in `cmd/keepin/locales`, one file for each language.
+They are for the packages alone: the app does not import that folder, which the
+command warns of.
+
+```sh
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13 build -platform linux/amd64,linux/arm64 cmd/keepin
+```
+
+In `dist/linux/linux-amd64` and `linux-arm64` are then the `.deb`, the `.rpm`,
+the `.tar.gz` with `install.sh`, and the `PKGBUILD` with its icons.
+`scripts/linux-start.sh` starts a built Keepin and checks that its window shows,
+draws and closes, as CI does.
+
+What differs from Windows:
+
+- `hostfs` follows the XDG folders: data in `$XDG_DATA_HOME/keepin`, media in
+  the `XDG_DOWNLOAD_DIR` of `user-dirs.dirs`. Files, folders and addresses are
+  opened by the desktop, through MyGo (`cmd/keepin/system_other.go`).
+- `hostexec` ends a tool's whole process group.
+- A saved video without a picture gets one from the FFmpeg component, once that
+  is installed (`cmd/keepin/frames.go`).
+- Keepin does not replace itself: `ui.Deps.Linux` has the interface tell of a
+  new version and open its page.
+- The components' releases for each system are in
+  `internal/components/manifest.json`. FFmpeg's are `.tar.xz`, which
+  `internal/xz` reads.
+
 ## The engine test tool
 
 `keepin-engine.exe` runs the download engine without the window. It is
@@ -275,7 +324,7 @@ The shared core is pure Go and builds for Windows and Android alike. OS
 code lives in adapters.
 
 ```
-cmd/keepin/               Keepin.exe, the Windows app (a host)
+cmd/keepin/               Keepin.exe, the Windows app, and Keepin for Linux (a host)
 cmd/keepin-engine/        command-line test tool (a host)
 cmd/keepin/winres/        writes the icon and name of Keepin.exe, and its installer's icon
 cmd/keepin-mobile/        the Android app (a host); phone/ is its Kotlin side,
@@ -311,6 +360,7 @@ internal/link/            link recognition, validation, bulk paste lines (core)
 internal/fsutil/          safe names, no-overwrite claims, atomic writes (core)
 internal/apperr/          stable error codes and messages (core)
 internal/components/      approved yt-dlp, FFmpeg and Deno: consent, install, checks (core)
+internal/xz/              reads .xz files, as FFmpeg's builds for Linux are (core)
 internal/tool/            how the core runs a component, through the host (core)
 internal/update/          signed update manifests, channels, when to check (core)
 internal/releasenotes/    each release's notes, shown in What's New (core)
@@ -318,7 +368,7 @@ internal/history/         finished downloads, history.json (core)
 internal/diag/            local diagnostics with nothing personal (core)
 internal/owned/           ledger of the files Keepin made, the only ones it removes (core)
 internal/hostfs/          desktop storage, data folder, Explorer, browser (OS adapter)
-internal/hostexec/        runs a component in its own Job Object (OS adapter)
+internal/hostexec/        runs a component in its own Job Object or process group (OS adapter)
 internal/selfupdate/      puts an update in place on close, takes it back (host)
 internal/dataclean/       the uninstaller's removal of Keepin's own files (host)
 internal/integration/     tests against the real publishers and platforms
@@ -372,8 +422,9 @@ Set `TranslationsComplete` in `languages.go` to `true` once every file is full:
 a missing text then fails the tests of both apps.
 
 Figtree has no Cyrillic, Devanagari or Han. Windows draws them in Segoe UI,
-Nirmala UI and Microsoft YaHei UI (`fontFor` in `internal/ui/theme.go`), Android
-in its own fonts. The other typefaces to choose from (`internal/ui/fonts.go`) lack
+Nirmala UI and Microsoft YaHei UI (`fontFor` in `internal/ui/theme.go`), Linux in
+the fonts it has, Noto Sans CJK SC first for Chinese, and Android in its own
+fonts. The other typefaces to choose from (`internal/ui/fonts.go`) lack
 some of these too and fall back the same way. To look at every language:
 
 ```powershell

@@ -590,7 +590,7 @@ func TestAccessibilityTree(t *testing.T) {
 // TestJobNameUsesSavedFile: a saved job is named as its file on disk, which
 // may differ from the source title (found by the UI Automation run).
 func TestJobNameUsesSavedFile(t *testing.T) {
-	j := jobs.Job{Title: "Blending on-the-go  #b3d", HasOption: true, Path: `C:\x\Blending on-the-go #b3d.m4a`}
+	j := jobs.Job{Title: "Blending on-the-go  #b3d", HasOption: true, Path: onDisk(`C:\x\Blending on-the-go #b3d.m4a`)}
 	if got := jobName(j); got != "Blending on-the-go #b3d.m4a" {
 		t.Fatalf("jobName = %q", got)
 	}

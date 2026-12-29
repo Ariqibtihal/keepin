@@ -26,15 +26,16 @@ body:
         - Installer
         - Portable ZIP
         - Android APK
+        - Linux package or archive (beta)
         - Built from source
     validations:
       required: true
   - type: input
     id: system
     attributes:
-      label: Windows or Android version
-      description: On Windows press Win+R and run `winver`. On Android see Settings → About phone, and add the model.
-      placeholder: "Windows 11 23H2 (22631), or Android 15, Pixel 9"
+      label: System version
+      description: On Windows press Win+R and run `winver`. On Android see Settings → About phone, and add the model. On Linux name the distribution, the desktop, and X11 or Wayland.
+      placeholder: "Windows 11 23H2 (22631); Android 15, Pixel 9; or Ubuntu 24.04, GNOME on Wayland"
     validations:
       required: true
   - type: dropdown

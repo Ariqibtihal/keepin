@@ -345,6 +345,8 @@ func updateChecks(m *Model) {
 				return i18n.F(l, "settings.update.lastfailed."+st.Failure, st.FailedAt.Local().Format("2006-01-02 15:04"))
 			case st.Available != nil && st.Ready != "":
 				return i18n.F(l, "settings.update.ready", st.Available.Version)
+			case st.Available != nil && m.d.Linux:
+				return i18n.F(l, "update.told.title", st.Available.Version) + " · " + i18n.T(l, "update.told.how")
 			case st.Available != nil:
 				return i18n.F(l, "settings.update.available", st.Available.Version, i18n.Size(l, st.Available.Size))
 			case !st.CheckedAt.IsZero():
@@ -355,7 +357,7 @@ func updateChecks(m *Model) {
 		// What the release offered changes, from its signed notes address.
 		ui.Show(func() bool {
 			st := m.upd.Get()
-			return st.Available != nil && st.Available.Notes != "" && m.d.OpenURL != nil
+			return st.Available != nil && st.Available.Notes != "" && m.d.OpenURL != nil && !m.d.Linux
 		}, func() {
 			button("ghost", nil, m.t("settings.update.notes"), func() {
 				if st := m.upd.Peek(); st.Available != nil {
@@ -363,7 +365,11 @@ func updateChecks(m *Model) {
 				}
 			}).Style(smallPill)
 		})
-		ui.Show(func() bool { st := m.upd.Get(); return st.Available != nil && st.Ready == "" && m.updBusy.Get() == "" }, func() {
+		releaseButton(m)
+		ui.Show(func() bool {
+			st := m.upd.Get()
+			return st.Available != nil && st.Ready == "" && m.updBusy.Get() == "" && !m.d.Linux
+		}, func() {
 			button("primary", iconDownload, m.t("settings.update.download"), m.downloadUpdate).Style(smallPill)
 		})
 		// Restarting is offered once the queue is done: an update never

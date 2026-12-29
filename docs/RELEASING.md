@@ -53,8 +53,8 @@ clearly and keep Windows protection enabled.
 ## Sign and verify each channel
 
 Stable accepts final versions only; Beta accepts both. Offer every final
-version on both channels of both apps, four manifests: `stable`, `beta`,
-`android-stable` and `android-beta`. An installed final version reads the
+version on both channels of every app: `stable`, `beta`, `android-stable`,
+`android-beta`, and `linux-stable` and `linux-beta` once Keepin for Linux is out. An installed final version reads the
 Stable manifest and a pre-release the Beta one; there is no choice in the app.
 Versions up to 0.5.1 had one, and those set to Beta, like installed
 pre-releases, read the Beta manifest alone and stay behind without it. A
@@ -104,6 +104,37 @@ apksigner verify --print-certs dist\keepin-$version.apk
 installs an update only over an app signed with the same key, so a phone with
 a debug-signed preview has to remove it, and the downloads in it, before the
 first release. Losing the release key ends updates for every installed app.
+
+## Linux (beta)
+
+Set `version` in `cmd/keepin/mygo.json` with the one in the root's, and build
+the packages with the public key, from the same clean revision. Build them on
+Linux, for which WSL with Go in it will do: packages made on Windows install a
+program that cannot be executed, and `sign` refuses them.
+
+```sh
+export MYGO_LDFLAGS="-X main.version=$version -X main.updateKeys=$pub -X main.updateThreshold=1"
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13 build -version $version -platform linux/amd64,linux/arm64 cmd/keepin
+```
+
+Publish from `dist\linux\linux-amd64` and `linux-arm64` the `.deb`, the `.rpm`
+and the `.tar.gz`, and once `install.sh`, which is the same for both. A
+`PKGBUILD` names the archive beside it and its SHA-256: publish each in an
+archive with its two icons, as the two would else have one name. The packages
+are not signed; list them in `SHA256SUMS`.
+
+Keepin for Linux is told of a release and downloads nothing. Its manifest names
+the `.deb` for amd64, from which `sign` reads the version, and the release page
+under `-notes`, which the app opens. Always give it: without one, the app opens
+the list of all releases.
+
+```powershell
+$deb = Get-Item dist\linux\linux-amd64\keepin_*_amd64.deb
+.\dist\keepin-release.exe sign -channel linux-beta -key 'E:\keepin-keys\keepin-update-<id>.pem' -app $deb.FullName -version $version -url "$repo/releases/download/v$version/$($deb.Name)" -notes "$repo/releases/tag/v$version" -out dist\linux-beta.json
+```
+
+The name of a pre-release's `.deb` has a `~`, which GitHub may change as it takes
+the file: check the address in `-url` against the asset.
 
 ## Publish in order
 

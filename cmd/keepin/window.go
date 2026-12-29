@@ -38,6 +38,8 @@ type windowFile struct {
 type windowStore struct {
 	file     fsutil.StateFile
 	displays func() []mygo.Display
+	// fit returns a saved state as it suits the displays (fitWindow).
+	fit func(mygo.WindowState, []mygo.Display) mygo.WindowState
 	// maximized gives where the window is maximized (maximizedAt), false
 	// while it is not. Main thread only.
 	maximized func() (maximizedPlace, bool)
@@ -58,7 +60,7 @@ type maximizedPlace struct {
 
 func newWindowStore(path string, replace func(src, dst string) error) *windowStore {
 	return &windowStore{file: fsutil.StateFile{Path: path, Schema: windowSchema, Replace: replace},
-		displays: mygo.Screen.Displays}
+		displays: mygo.Screen.Displays, fit: fitWindow}
 }
 
 // watch keeps up with win. MyGo keeps a maximized window's place from before,
@@ -115,7 +117,7 @@ func (s *windowStore) LoadWindowStates() (map[string]mygo.WindowState, error) {
 	if f.Window == nil {
 		return nil, nil
 	}
-	st := placeWindow(*f.Window, s.displays())
+	st := s.fit(*f.Window, s.displays())
 	s.mu.Lock()
 	s.state = st
 	s.mu.Unlock()
@@ -191,6 +193,18 @@ func placeWindow(st mygo.WindowState, displays []mygo.Display) mygo.WindowState 
 	r := pixelRect{w: float64(st.Width) * d.ScaleFactor, h: float64(st.Height) * d.ScaleFactor}
 	r.x, r.y = work.x+(work.w-r.w)/2, work.y+(work.h-r.h)/2
 	return placedAt(st, r, d.ScaleFactor)
+}
+
+// sizeWindow returns the state st gives the window where MyGo itself fits it to
+// the displays, in DIPs, as on Linux: there windows have no pixels of their
+// own to tell, and under Wayland no place either.
+func sizeWindow(st mygo.WindowState, _ []mygo.Display) mygo.WindowState {
+	const most = 1 << 14 // DIPs, larger than any desktop
+	if st.Width < windowMinWidth || st.Height < windowMinHeight || st.Width > most || st.Height > most {
+		return mygo.WindowState{}
+	}
+	st.FullScreen = false
+	return st
 }
 
 // windowDisplay returns the display with the most of a window at st, as MyGo

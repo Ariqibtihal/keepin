@@ -3,7 +3,8 @@
 // and a minimal environment, and ends the process and all it started when
 // the job is canceled or the tool is done (PRD 7.2). On Windows every run
 // gets its own Job Object, assigned before the tool's first instruction
-// runs, so no process a tool starts can outlive it or Keepin.
+// runs, so no process a tool starts can outlive it or Keepin; on Linux, a
+// process group.
 //
 // It is OS-specific and not part of the shared core, which reaches it only
 // through tool.Runner.
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"keepin.my.id/desktop/internal/tool"
@@ -62,7 +64,7 @@ var passed = []string{
 
 func baseEnv() []string {
 	var env []string
-	for _, k := range passed {
+	for _, k := range slices.Concat(passed, passedHere) {
 		if v, ok := os.LookupEnv(k); ok {
 			env = append(env, k+"="+v)
 		}

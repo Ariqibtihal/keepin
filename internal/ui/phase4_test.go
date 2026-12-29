@@ -90,7 +90,7 @@ func newP4Harness(t *testing.T, o p4Opts) *harness {
 	d := Deps{Looker: hs.looker, Jobs: hs.jobs, Settings: store, Initial: o.st, DefaultDir: `C:\Users\Anda\Downloads\Keepin`,
 		Version: "0.4.0-test", Reveal: func(string) error { return nil }, Clock: func() time.Time { return p4Now },
 		Exists:       func(p string) bool { return !o.missing[p] },
-		ChooseFolder: func(string) (string, error) { return `D:\Lain`, nil }}
+		ChooseFolder: func(string) (string, error) { return onDisk(`D:\Lain`), nil }}
 	if o.hist != nil {
 		d.History = o.hist
 	}
@@ -110,6 +110,14 @@ func newP4Harness(t *testing.T, o p4Opts) *harness {
 func p4Opt(fetcher string) planner.Option {
 	return planner.Option{ID: "v1080-h264", Kind: planner.Video, Container: planner.MP4, Class: 1080, Width: 1920, Height: 1080,
 		Streams: []platform.Stream{{ID: "137", Size: 40e6, Fetcher: fetcher}}}
+}
+
+// onDisk writes a path of Windows as the system the test runs on has it.
+func onDisk(path string) string {
+	if filepath.Separator == '\\' {
+		return path
+	}
+	return strings.ReplaceAll(path[len("C:"):], `\`, "/")
 }
 
 func p4Job(id int, title string, st jobs.State) jobs.Job {
@@ -181,7 +189,7 @@ func TestQueueOffersWhatEachStateAllows(t *testing.T) {
 	h.shot("61-antrean-pemulihan-terang")
 	for _, c := range []struct{ click, call string }{
 		{"Jeda Unduhan Keepin.mp4", "pause 1"}, {"Lanjutkan Dijeda.mp4", "resume 6"}, {"Unduh Berubah.mp4 dari awal", "startover 4"},
-		{"Ubah folder Penuh.mp4", `changedir D:\Lain 5`}, {"Coba lagi Penuh.mp4", "resume 5"}, {"Coba sekarang", "resume 3"},
+		{"Ubah folder Penuh.mp4", "changedir " + onDisk(`D:\Lain`) + " 5"}, {"Coba lagi Penuh.mp4", "resume 5"}, {"Coba sekarang", "resume 3"},
 	} {
 		if err := h.tt.Click(c.click); err != nil {
 			t.Fatal(err)
@@ -694,7 +702,7 @@ func TestDeniedFolderIsToldWhereChosen(t *testing.T) {
 		h.until("why again", func() bool { return h.tt.HasText(denied) })
 		err = nil
 		h.tt.Click("Ubah folder tujuan")
-		h.until("taken", func() bool { return h.app.m.folder.Peek() == `D:\Lain` && !h.tt.HasText(denied) })
+		h.until("taken", func() bool { return h.app.m.folder.Peek() == onDisk(`D:\Lain`) && !h.tt.HasText(denied) })
 	}
 }
 

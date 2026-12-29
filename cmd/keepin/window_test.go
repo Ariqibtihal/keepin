@@ -87,7 +87,34 @@ func TestPlaceWindow(t *testing.T) {
 func testWindowStore(path string, replace func(src, dst string) error) *windowStore {
 	s := newWindowStore(path, replace)
 	s.displays = func() []mygo.Display { return []mygo.Display{screenAt(0, 0, 1920, 1080, 1, true)} }
+	s.fit = placeWindow // Windows', wherever this runs
 	return s
+}
+
+// Where MyGo fits the window itself, it gets back what it told, which has no
+// pixels; a size that is no window's gives the default.
+func TestSizeWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "window.json")
+	load := func() mygo.WindowState {
+		s := testWindowStore(path, nil)
+		s.fit = sizeWindow
+		states, err := s.LoadWindowStates()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return states[windowKey]
+	}
+	s := testWindowStore(path, nil)
+	save(t, s, mygo.WindowState{Width: 1100, Height: 760, Maximized: true, FullScreen: true})
+	s.wait(10 * time.Second)
+	if got, want := load(), (mygo.WindowState{Width: 1100, Height: 760, Maximized: true}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	for _, st := range []mygo.WindowState{{}, {Width: 100, Height: 700}, {Width: 1000, Height: -5}, {Width: 1 << 20, Height: 700}} {
+		if got := sizeWindow(st, nil); got != (mygo.WindowState{}) {
+			t.Errorf("%+v became %+v", st, got)
+		}
+	}
 }
 
 func save(t *testing.T, s *windowStore, st mygo.WindowState) {

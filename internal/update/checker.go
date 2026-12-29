@@ -49,14 +49,21 @@ const (
 	ChannelBeta   = "beta"
 )
 
+// errToldOnly is the answer to a download on Linux.
+var errToldOnly = errors.New("update: Linux's package manager installs the update")
+
 // errNoRelease is the answer for a channel nothing was published on.
 var errNoRelease = errors.New("update: no release on this channel")
 
 // ValidChannel reports whether ch is a release channel.
 func ValidChannel(ch string) bool { return ch == ChannelStable || ch == ChannelBeta }
 
-// Android is the Product of Keepin for Android.
-const Android = "android"
+// Android and Linux are the Products of Keepin for those systems. Linux is
+// only told of a new version: the system's package manager puts it in place.
+const (
+	Android = "android"
+	Linux   = "linux"
+)
 
 // Served is the name a manifest of product's channel ch carries and is
 // published under. The keys sign for every product, so the name inside the
@@ -69,7 +76,14 @@ func Served(product, ch string) string {
 }
 
 // channelOf is the channel in a served name.
-func channelOf(served string) string { return strings.TrimPrefix(served, Android+"-") }
+func channelOf(served string) string {
+	for _, product := range []string{Android, Linux} {
+		if ch, ok := strings.CutPrefix(served, product+"-"); ok {
+			return ch
+		}
+	}
+	return served
+}
 
 // DefaultChannel is the channel a version follows: Beta for a pre-release
 // such as 0.6.0-beta.1, Stable otherwise.
@@ -92,7 +106,7 @@ type Config struct {
 	// channel's served name.
 	URL  string
 	Keys Keys
-	// Product is what the build is: "" for Windows, or Android.
+	// Product is what the build is: "" for Windows, Android or Linux.
 	Product string
 	// Channel is the channel followed; empty or unknown, the running
 	// version's DefaultChannel. Keepin leaves it empty. Up to 0.5.1 the user
@@ -373,8 +387,11 @@ func (c *Checker) untilClosed(ctx context.Context) (context.Context, context.Can
 
 // ext is what the product's releases are.
 func (c *Checker) ext() string {
-	if c.cfg.Product == Android {
+	switch c.cfg.Product {
+	case Android:
 		return ".apk"
+	case Linux:
+		return ".deb"
 	}
 	return ".exe"
 }
@@ -619,10 +636,13 @@ func (c *Checker) client() *http.Client {
 // Download fetches the available app into Dir and verifies it: its exact
 // size and SHA-256. progress, when set, hears the bytes received of the
 // size. It returns the verified file's path. A download that fails or
-// does not match leaves nothing behind.
+// does not match leaves nothing behind. On Linux it fetches nothing.
 func (c *Checker) Download(ctx context.Context, progress func(done, total int64)) (string, error) {
 	if !c.On() {
 		return "", ErrOff
+	}
+	if c.cfg.Product == Linux {
+		return "", errToldOnly
 	}
 	c.busy.Lock()
 	defer c.busy.Unlock()

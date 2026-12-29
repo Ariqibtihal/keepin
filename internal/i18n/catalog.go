@@ -151,7 +151,6 @@ var catalog = map[string][2]string{
 	"tool.version":           {"Versi", "Version"},
 	"tool.download":          {"Unduhan", "Download"},
 	"tool.installed.size":    {"Ruang terpasang", "Installed size"},
-	"tool.platform":          {"Windows x64", "Windows x64"},
 	"tool.remember":          {"Izin untuk %s akan diingat. Ubah kapan saja di Pengaturan.", "Your choice for %s is remembered. Change it any time in Settings."},
 	"tool.required":          {"Wajib", "Required"},
 	"tool.required.note":     {"Pencarian dan unduhan di semua platform menunggu %s. Cukup pasang sekali. Kelola komponennya di Pengaturan.", "Search and downloads on every platform wait for %s. Install it once. Manage it in Settings."},
@@ -241,6 +240,11 @@ var catalog = map[string][2]string{
 	"settings.folder.denied":    {"Keepin tidak bisa menulis ke folder ini.", "Keepin cannot write to this folder."},
 	"settings.shortcuts":        {"Pintasan papan ketik", "Keyboard shortcuts"},
 	"settings.shortcuts.detail": {"Ctrl+L kolom tautan · Ctrl+J Antrean · Ctrl+H Riwayat · Ctrl+, Pengaturan · Esc hentikan pencarian", "Ctrl+L link field · Ctrl+J Queue · Ctrl+H History · Ctrl+, Settings · Esc stop the lookup"},
+
+	// Linux, where an update is only told of (ui.Deps.Linux).
+	"update.told.title": {"Keepin %s tersedia", "Keepin %s is available"},
+	"update.told.how":   {"Unduh dari halaman rilis, lalu pasang seperti sebelumnya.", "Download it from the release page and install it as you did before."},
+	"update.told.page":  {"Buka halaman rilis", "Open the release page"},
 
 	// Closing
 	"state.paused":                       {"Dijeda", "Paused"},
@@ -399,6 +403,7 @@ var catalog = map[string][2]string{
 	"preview.close":                {"Tutup", "Close"},
 	"preview.play.other":           {"Buka di aplikasi lain", "Open in another app"},
 	"preview.play.nodecoder":       {"Windows tidak bisa memutar file ini di sini, biasanya karena belum punya dekoder H.265 atau AV1. File tetap utuh. Coba Buka di aplikasi lain, misalnya VLC.", "Windows cannot play this file here, usually because it lacks the H.265 or AV1 decoder. The file is fine. Try Open in another app, such as VLC."},
+	"preview.play.gstreamer":       {"Pemutar tidak bisa memutar file ini di sini, biasanya karena plugin GStreamer untuk H.264, H.265, atau AV1 belum ada. File tetap utuh. Coba Buka di aplikasi lain, misalnya VLC.", "The player cannot play this file here, usually because the GStreamer plugin for H.264, H.265 or AV1 is missing. The file is fine. Try Open in another app, such as VLC."},
 	"preview.watch.loading":        {"Menyiapkan video", "Preparing the video"},
 	"preview.watch.failed":         {"Video ini tidak bisa diputar langsung. Unduh dulu untuk menontonnya.", "This video cannot be played directly. Download it to watch it."},
 	"preview.file":                 {"File %d dari %d", "File %d of %d"},

@@ -19,7 +19,7 @@ a file that plays everywhere. No account, no ads, no telemetry.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078D4)](#download)
 [![License: MIT or GPL-3.0](https://img.shields.io/badge/license-MIT%20or%20GPL--3.0-blue)](#license)
 
-[**Download**](#download) · [**Features**](#features) · [**Install**](#install) · [**Android**](#android) · [**Updates**](#updates) · [**Build from source**](#build-from-source) · [**Changelog**](CHANGELOG.md) · [**Security**](SECURITY.md)
+[**Download**](#download) · [**Features**](#features) · [**Install**](#install) · [**Android**](#android) · [**Linux**](#linux-beta) · [**Updates**](#updates) · [**Build from source**](#build-from-source) · [**Changelog**](CHANGELOG.md) · [**Security**](SECURITY.md)
 
 <br />
 
@@ -220,6 +220,33 @@ go with it when you remove it. The app has been tested on one phone with
 Android 15 and, for the most part, on an Android 9 emulator; Android 8 and 10
 to 14 are untested.
 
+## Linux (beta)
+
+The Windows app, for x64 and ARM64 computers with **GTK 4.14 or later**:
+Ubuntu 24.04, Debian 13, Fedora 40, a current Arch, or newer. Packages come with
+the [releases](https://github.com/fraxzu/keepin/releases) from 0.6.0 on. This
+is a first beta: automatic tests build and start it, but it has not yet been
+tried on many real desktops. Tell us [how it
+goes](https://github.com/fraxzu/keepin/issues).
+
+| System | File | Install with |
+| --- | --- | --- |
+| Debian, Ubuntu | `keepin_<version>_amd64.deb` | `sudo apt install ./keepin_<version>_amd64.deb` |
+| Fedora, openSUSE | `keepin-<version>-1.x86_64.rpm` | `sudo dnf install ./keepin-<version>-1.x86_64.rpm`, or `zypper` |
+| Arch | `PKGBUILD`, its two icons and the archive, in one folder | `makepkg -si` |
+| Others, without root | `keepin-<version>-linux-amd64.tar.gz` and `install.sh`, in one folder | `sh install.sh` |
+
+- **Components.** As on Windows, Keepin asks before it downloads yt-dlp
+  (41.4 MB), which it needs. FFmpeg, for MP3 and for pictures of videos saved
+  without one, is optional.
+- **Playing videos** inside Keepin uses GStreamer. For H.264 and AAC, install
+  `gstreamer1.0-libav` (Debian, Ubuntu), `gstreamer1-plugin-libav` (Fedora) or
+  `gst-libav` (Arch), if your system does not bring it.
+- **Updates.** Keepin tells you of a new version and opens its release page.
+  It does not replace itself: install the new package over the old one.
+- **Your data** is in `~/.local/share/keepin` (`$XDG_DATA_HOME`). Media is saved
+  to a `Keepin` folder in your Downloads folder. Removing the package keeps both.
+
 ## Updates
 
 **0.5.0-beta.1 does not check for updates:** install a newer version by hand
@@ -237,7 +264,7 @@ once.
 - **Applied safely.** On Android the system's installer asks you to confirm.
   On Windows an update is put in place when Keepin closes with no
   download unfinished. A version that does not start is taken back
-  automatically.
+  automatically. On Linux you install it yourself.
 - **Checks** run each time you open Keepin, and hourly while it stays open.
   On Android, Keepin also checks about once a day while it is closed, and
   shows a notification when a new version is out.
@@ -311,7 +338,8 @@ go test ./...                      # offline unit and integration tests
 powershell -File scripts\build.ps1 # dist\Keepin.exe and the tools
 ```
 
-A build without update keys never checks for updates. See
+On Linux, `go build ./cmd/keepin` builds the app, and the MyGo command its
+packages. A build without update keys never checks for updates. See
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full setup: tests, the
 race detector, the Android app, screenshots and the
 installer. [ARCHITECTURE.md](ARCHITECTURE.md) explains the layers, and

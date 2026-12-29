@@ -54,6 +54,14 @@ keeps every version there listed here.
   as with what yt-dlp transfers, the whole video is downloaded and then cut on
   the device; the queue says so.
 - `keepin-engine download` takes `--from` and `--to`.
+- Keepin for Linux, a first beta, on x64 and ARM64 with GTK 4.14 or later:
+  packages for Debian and Ubuntu, Fedora and openSUSE, and Arch, and an archive
+  with an install script. yt-dlp, FFmpeg and Deno are installed from the
+  publishers' builds for Linux, with your consent, as on Windows. A new version
+  is told of in the app and opened on its release page, never downloaded by
+  Keepin. Pictures of videos saved without one need FFmpeg.
+- `keepin-release` signs the channels `linux-stable` and `linux-beta`, whose
+  version it reads from the `.deb`.
 
 ### Changed
 
@@ -67,6 +75,8 @@ keeps every version there listed here.
 - Android: while a proxy of your own or DNS over HTTPS is in use, updates are
   checked only when Keepin is open, as Android's background check cannot
   follow them.
+- Chinese texts are drawn in Noto Sans CJK SC where Microsoft YaHei UI is not
+  installed.
 
 ### Fixed
 

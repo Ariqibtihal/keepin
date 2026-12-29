@@ -1,6 +1,6 @@
 # Contributing to Keepin
 
-Thank you for helping. Keepin is a small, local-first app for Windows and Android.
+Thank you for helping. Keepin is a small, local-first app for Windows, Android and Linux.
 Each change is judged by whether it keeps Keepin fast, private and correct.
 
 ## Before you start

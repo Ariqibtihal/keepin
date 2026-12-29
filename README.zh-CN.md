@@ -57,6 +57,10 @@
 
 Android 应用需要 Android 8 或更高版本以及 ARM64 手机。下载可在后台进行，可通过“分享”菜单接收链接，并可将文件复制到图库或音乐（Android 10 及以上）。安装时，在手机上打开 APK，并允许浏览器或文件管理器安装应用。已在一部 Android 15 手机上测试，并在 Android 9 模拟器上测试了大部分功能；Android 8 以及 10 至 14 尚未测试。
 
+## Linux（测试版）
+
+从 0.6.0 起，Keepin 支持 GTK 4.14 或更高版本的 Linux x64 与 ARM64，例如 Ubuntu 24.04、Debian 13 或 Fedora 40。提供 `.deb`、`.rpm`、适用于 Arch 的 `PKGBUILD`，以及附带 `install.sh` 的压缩包。有新版本时 Keepin 会提醒，由你从版本页面自行安装。[安装方法（英文）](README.md#linux-beta)。
+
 <a id="privacy"></a>
 
 ## 隐私

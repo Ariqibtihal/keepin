@@ -51,10 +51,11 @@ func RegisterFonts() error {
 // the settings. Chinese names its own:
 // Windows falls back by its regional format, and outside China draws one
 // sentence in a Japanese font with the characters that one lacks in
-// another of another weight.
+// another of another weight. Linux has Noto for it, whose own order puts the
+// Japanese forms first.
 func fontFor(font string, lang i18n.Lang) string {
 	if lang == i18n.ZH {
-		return FontFamily(font) + ", Microsoft YaHei UI"
+		return FontFamily(font) + ", Microsoft YaHei UI, Noto Sans CJK SC"
 	}
 	return FontFamily(font)
 }

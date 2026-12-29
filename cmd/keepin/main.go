@@ -95,15 +95,19 @@ func main() {
 		dataDir, _ = hostfs.DataDir()
 	}
 	if dataDir != "" {
+		// Made here, for the user alone: what is saved is nobody else's. One
+		// that is there stays as it is, and a failure shows as it is written to.
+		_ = os.MkdirAll(dataDir, 0o700)
 		store.Path = filepath.Join(dataDir, "settings.json")
 	}
 
 	// A new version is put in place when Keepin closes and taken back if
 	// it does not start (PRD 9.4). That is settled first: a version taken
-	// back ends here, before it reads anything.
+	// back ends here, before it reads anything. apply is nil where Keepin
+	// does not replace itself.
 	var apply *selfupdate.Updater
 	var notice *selfupdate.Notice
-	if dataDir != "" {
+	if dataDir != "" && replacesItself {
 		exe, err := os.Executable()
 		if err == nil {
 			exe, err = filepath.EvalSymlinks(exe)
@@ -307,8 +311,8 @@ func main() {
 			}
 			return paths[0], nil
 		},
-		Reveal:      hostfs.Reveal,
-		Play:        hostfs.Play,
+		Reveal:      reveal,
+		Play:        play,
 		ReadPicture: hostfs.ReadPicture,
 		Playback: func(path string) (kui.Playback, error) {
 			// The player would call a file that is gone one it cannot decode.
@@ -394,7 +398,8 @@ func main() {
 		Appearance: appearance,
 		Version:    version,
 		WhatsNew:   whatsNew,
-		OpenURL:    hostfs.OpenURL,
+		OpenURL:    openURL,
+		Linux:      product == update.Linux,
 		HistoryErr: histErr,
 		QueueErr:   queueErr,
 		SaveFile: func(name string) (string, error) {
@@ -430,8 +435,12 @@ func main() {
 			log.Printf("keepin: updates off: %v", kerr) // a doubtful build checks nothing
 		}
 		updDir := filepath.Join(dataDir, "updates")
-		if r := apply.Record(); r.Failed != "" {
-			deps.ApplyFailed = [2]string{r.Failed, r.FailedVersion}
+		var skip func(update.Artifact) bool
+		if apply != nil {
+			if r := apply.Record(); r.Failed != "" {
+				deps.ApplyFailed = [2]string{r.Failed, r.FailedVersion}
+			}
+			skip = func(a update.Artifact) bool { return apply.Refused(a.SHA256) }
 		}
 		if notice != nil {
 			deps.RolledBack = [2]string{notice.Failed, notice.Back}
@@ -443,8 +452,8 @@ func main() {
 		if manifests == "" {
 			manifests = update.Official
 		}
-		updates = update.New(update.Config{URL: manifests, Keys: keys, Running: version, HTTP: eng.Net.Client(),
-			Dir: updDir, Replace: hostfs.Replace, Skip: func(a update.Artifact) bool { return apply.Refused(a.SHA256) }, Owned: ledger})
+		updates = update.New(update.Config{URL: manifests, Keys: keys, Product: product, Running: version, HTTP: eng.Net.Client(),
+			Dir: updDir, Replace: hostfs.Replace, Skip: skip, Owned: ledger})
 		deps.Updates = updates
 		// An update being downloaded stops with nothing left of it, also as
 		// Windows ends the session, when Run may not return.
@@ -453,7 +462,7 @@ func main() {
 			defer cancel()
 			_ = updates.Shutdown(ctx)
 		})
-		if updates.On() && apply.Exe() != "" {
+		if updates.On() && apply != nil && apply.Exe() != "" {
 			deps.Restart = func() {
 				restart.Store(true)
 				win.Close()
@@ -534,7 +543,9 @@ func main() {
 				select {
 				case <-drawing.Done():
 				case <-time.After(3 * time.Second):
-					drawMissing(drawing, pics, hist, store, hostfs.Thumbnail)
+					if draw := drawer(comps, hostexec.Runner{}); draw != nil {
+						drawMissing(drawing, pics, hist, store, draw)
+					}
 				}
 			})
 		}

@@ -189,6 +189,9 @@ type Deps struct {
 	// NetworkChanged runs once the user chose another.
 	Network        *netroute.Route
 	NetworkChanged func()
+	// Linux is Keepin for Linux: updates are told of, not downloaded, and
+	// GStreamer plays the videos.
+	Linux bool
 }
 
 // Updates checks for and downloads new versions: update.Checker.
@@ -1746,7 +1749,7 @@ func (m *Model) checkUpdate(download bool) {
 		a, err := m.d.Updates.Check(ctx)
 		stage := "check"
 		st := m.d.Updates.State()
-		if err == nil && a != nil && download && (st.Ready != "" || st.TriedAt.IsZero() || m.d.Updates.DownloadDue()) {
+		if err == nil && a != nil && download && !m.d.Linux && (st.Ready != "" || st.TriedAt.IsZero() || m.d.Updates.DownloadDue()) {
 			stage = "fetch"
 			// Shown as found at once, not only once it is downloaded.
 			c.Post(func() {
@@ -1836,7 +1839,7 @@ func (m *Model) tellUpdate() {
 	if a := m.updOffer(); a != nil && a.Version != m.updTold {
 		m.updTold = a.Version
 		if m.screen.Peek() != scrSettings {
-			m.ctx.Announce(updTitle(m.lang.Peek(), a))
+			m.ctx.Announce(m.offerTitle(m.lang.Peek(), a))
 		}
 	}
 }

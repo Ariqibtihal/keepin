@@ -12,8 +12,12 @@ import (
 )
 
 func androidChecker(h *channels, s signer, dir, channel, running string) *Checker {
+	return productChecker(h, s, Android, dir, channel, running)
+}
+
+func productChecker(h *channels, s signer, product, dir, channel, running string) *Checker {
 	return New(Config{URL: h.srv.URL + "/{channel}.json", Keys: Keys{Public: map[string]ed25519.PublicKey{KeyID(s.pub): s.pub}, Threshold: 1},
-		Product: Android, Channel: channel, Running: running, Dir: dir, HTTP: h.srv.Client(), Now: func() time.Time { return now }})
+		Product: product, Channel: channel, Running: running, Dir: dir, HTTP: h.srv.Client(), Now: func() time.Time { return now }})
 }
 
 // Android follows manifests of its own, whose download is an APK that goes
@@ -56,24 +60,56 @@ func TestAndroidFollowsItsOwnManifests(t *testing.T) {
 	}
 }
 
-// One set of keys signs for both: neither takes the other's manifest, even
-// served in place of its own.
+// One set of keys signs for all: none takes another's manifest, even served
+// in place of its own.
 func TestNoProductTakesTheOthersRelease(t *testing.T) {
 	h, s := newChannels(t), newSigner(t)
+	products := []string{"", Android, Linux}
 	for _, ch := range []string{ChannelStable, ChannelBeta} {
-		h.publish(t, s, ch, 5, "9.0.0")
-		h.publish(t, s, Served(Android, ch), 5, "9.0.0")
-		win, droid := ch+".json", Served(Android, ch)+".json"
-		h.manifests[win], h.manifests[droid] = h.manifests[droid], h.manifests[win]
-		if a, err := h.checker(s, t.TempDir(), ch, "0.5.0").Check(context.Background()); a != nil || !errors.Is(err, ErrChannel) {
-			t.Errorf("Windows takes Android's %s: %+v, %v", ch, a, err)
+		for _, own := range products {
+			for _, other := range products {
+				h.publish(t, s, Served(other, ch), 5, "9.0.0")
+				h.manifests[Served(own, ch)+".json"] = h.manifests[Served(other, ch)+".json"]
+				a, err := productChecker(h, s, own, t.TempDir(), ch, "0.5.0").Check(t.Context())
+				if own == other {
+					if a == nil || err != nil {
+						t.Errorf("%q does not take its own %s: %v", own, ch, err)
+					}
+				} else if a != nil || !errors.Is(err, ErrChannel) {
+					t.Errorf("%q takes the %s of %q: %+v, %v", own, ch, other, a, err)
+				}
+			}
 		}
-		if a, err := androidChecker(h, s, t.TempDir(), ch, "0.4.0").Check(context.Background()); a != nil || !errors.Is(err, ErrChannel) {
-			t.Errorf("Android takes Windows' %s: %+v, %v", ch, a, err)
+	}
+	for _, served := range []string{"android-linux-stable", "linux-android-stable", "linux-", "linux", "windows-stable"} {
+		if ValidChannel(channelOf(served)) {
+			t.Errorf("%q is a channel", served)
 		}
 	}
 	h.publish(t, s, "android-stable", 6, "9.0.0-beta.1")
 	if a, err := androidChecker(h, s, t.TempDir(), "", "0.4.0").Check(context.Background()); a != nil || !errors.Is(err, ErrChannel) {
 		t.Errorf("a pre-release on Android's Stable: %+v, %v", a, err)
+	}
+}
+
+// Linux is told of a new version and fetches nothing of it: the package
+// manager does.
+func TestLinuxIsOnlyTold(t *testing.T) {
+	h, s := newChannels(t), newSigner(t)
+	want := h.publish(t, s, "linux-beta", 3, "0.6.0-beta.2")
+	c := productChecker(h, s, Linux, t.TempDir(), "", "0.6.0-beta.1")
+	if a, err := c.Check(t.Context()); err != nil || a == nil || *a != want {
+		t.Fatalf("offer %+v, %v", a, err)
+	}
+	if p, err := c.Download(t.Context(), nil); p != "" || !errors.Is(err, errToldOnly) {
+		t.Errorf("download %q, %v", p, err)
+	}
+	if _, _, ok := c.ReadyToApply(); ok || c.DownloadDue() {
+		t.Error("something is to be put in place")
+	}
+	for _, p := range h.asked {
+		if p != "/linux-beta.json" {
+			t.Errorf("asked for %s", p)
+		}
 	}
 }

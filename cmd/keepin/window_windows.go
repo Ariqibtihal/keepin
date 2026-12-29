@@ -6,6 +6,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// fitWindow: Windows' places are in the screens' pixels.
+var fitWindow = placeWindow
+
 var (
 	user32                 = windows.NewLazySystemDLL("user32.dll")
 	procGetWindowPlacement = user32.NewProc("GetWindowPlacement")

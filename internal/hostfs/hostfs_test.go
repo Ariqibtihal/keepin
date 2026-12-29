@@ -43,11 +43,14 @@ func TestPublishNeverReplaces(t *testing.T) {
 	}
 }
 
-func TestOpenURLOnlyHTTPS(t *testing.T) {
+func TestOnlyHTTPSIsOpened(t *testing.T) {
 	for _, u := range []string{"http://github.com/fraxzu/keepin", "file:///C:/Windows/System32/calc.exe", "C:\\Windows\\notepad.exe", "https://user@github.com/", "javascript:alert(1)", ""} {
-		if err := OpenURL(u); err == nil {
-			t.Errorf("opened %q", u)
+		if err := WebAddress(u); err == nil {
+			t.Errorf("took %q", u)
 		}
+	}
+	if err := WebAddress("https://github.com/fraxzu/keepin/releases"); err != nil {
+		t.Error(err)
 	}
 }
 

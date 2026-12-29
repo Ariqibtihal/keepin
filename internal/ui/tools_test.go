@@ -35,7 +35,7 @@ type fakeComps struct {
 }
 
 func newFakeComps(t *testing.T) *fakeComps {
-	rels, err := components.Manifest()
+	rels, err := components.ManifestFor("windows", "amd64")
 	if err != nil {
 		t.Fatal(err)
 	}

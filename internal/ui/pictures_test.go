@@ -88,7 +88,7 @@ func picJobs() []jobs.Job {
 	b := p4Job(2, "Jalan sore di tepi danau", jobs.Downloading)
 	b.Key, b.Done, b.Total, b.Speed, b.ETA, b.Pausable = "b2", 55_000_000, 100_000_000, 3_200_000, 18*time.Second, true
 	c := p4Job(3, "Kelas keramik", jobs.Done)
-	c.Key, c.Path, c.Size = "c3", `C:\x\Kelas keramik.mp4`, 10_271_496
+	c.Key, c.Path, c.Size = "c3", onDisk(`C:\x\Kelas keramik.mp4`), 10_271_496
 	d := p4Job(4, "Video tegak", jobs.Waiting)
 	d.Key = "d4"
 	e := p4Job(5, "Tanpa gambar", jobs.Failed)
@@ -150,7 +150,7 @@ func TestPreviewOfAFinishedJobPlays(t *testing.T) {
 	if err := h.tt.Click("Putar"); err != nil {
 		t.Fatal(err)
 	}
-	if len(played) != 1 || played[0] != `C:\x\Kelas keramik.mp4` {
+	if len(played) != 1 || played[0] != onDisk(`C:\x\Kelas keramik.mp4`) {
 		t.Fatalf("played %v", played)
 	}
 	fail = errors.New("no player")

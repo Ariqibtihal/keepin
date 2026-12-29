@@ -1,7 +1,7 @@
 # Keepin architecture
 
-Keepin is one Go codebase for Windows (Phases 1–5) and Android (Phase 6, a
-preview so far). This page says which code is shared, which is tied to an
+Keepin is one Go codebase for Windows (Phases 1–5), Android (Phase 6, a
+preview so far) and Linux (a beta). This page says which code is shared, which is tied to an
 operating system or a UI, and how the two meet.
 
 The UI framework is **MyGo native UI** (`github.com/egoist/mygo/ui`), the
@@ -14,7 +14,7 @@ run time. The comparison that preceded the decision is kept in
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ Hosts: cmd/keepin (Windows app)  cmd/keepin-engine (CLI)      │
+│ Hosts: cmd/keepin (Windows, Linux)  cmd/keepin-engine (CLI)   │
 │        cmd/keepin-release (owner's offline release tool)      │
 │        cmd/keepin-mobile (Android app, preview)               │
 ├───────────────────────────────────────────────────────────────┤
@@ -75,6 +75,16 @@ pictures the history lacks. It implements
 arguments, no console and a minimal environment, created suspended and
 put in its own Job Object before it runs, so canceling a job, a tool
 leaving a process behind, or Keepin exiting ends the whole process tree.
+
+**Linux.** `cmd/keepin` is the app there too, with its own part of the
+adapters. `internal/hostfs` finds the XDG folders. `internal/hostexec` starts a
+component at the head of a process group, kills the group when the job is
+canceled or the tool is done, and has the kernel end the tool should Keepin be
+killed (`PR_SET_PDEATHSIG`). `cmd/keepin/system_other.go` has the desktop open
+files, folders and addresses, through MyGo. The package manager owns the
+program, so `internal/selfupdate` is left out: `update.Checker` checks the
+product `linux`, refuses to download, and the interface opens the release's
+page.
 
 **Core state for the UI (Phase 2).** `internal/jobs` runs the queue: at
 most four jobs at once (two lookups), ordered snapshots throttled to

@@ -353,6 +353,7 @@ type Model struct {
 	// what shows behind the pages, and backVersion changes with its picture.
 	tintDark    *ui.Signal[string]
 	backdrop    *ui.Signal[settings.Backdrop]
+	glass       *ui.Signal[bool]
 	backVersion *ui.Signal[int]
 	font        *ui.Signal[string] // the typeface, one of settings.Fonts
 	// follow is whether the colors follow the video's picture instead:
@@ -473,6 +474,7 @@ func newModel(d Deps) *Model {
 		tint:        ui.NewSignal(st.Tint),
 		tintDark:    ui.NewSignal(st.TintDark),
 		backdrop:    ui.NewSignal(st.Backdrop),
+		glass:       ui.NewSignal(st.Glass),
 		backVersion: ui.NewSignal(0),
 		follow:      ui.NewSignal(st.FollowPicture),
 		foundTint:   ui.NewSignal(""),
@@ -1163,6 +1165,7 @@ func (m *Model) save() {
 		put(&s.Tint, m.saved.Tint, m.tint.Peek())
 		put(&s.TintDark, m.saved.TintDark, m.tintDark.Peek())
 		put(&s.Backdrop, m.saved.Backdrop, m.backdrop.Peek())
+		put(&s.Glass, m.saved.Glass, m.glass.Peek())
 		put(&s.FollowPicture, m.saved.FollowPicture, m.follow.Peek())
 		put(&s.Font, m.saved.Font, m.font.Peek())
 		put(&s.Layout, m.saved.Layout, m.layout.Peek())
@@ -1227,6 +1230,7 @@ func (m *Model) showSettings(st settings.Settings) {
 	m.tint.Set(st.Tint)
 	m.tintDark.Set(st.TintDark)
 	m.backdrop.Set(st.Backdrop)
+	m.glass.Set(st.Glass)
 	m.follow.Set(st.FollowPicture)
 	m.font.Set(st.Font)
 	m.layout.Set(st.Layout)
@@ -1248,7 +1252,7 @@ type BackdropPicture interface {
 // look is what of the settings the choosers of the colors and the background
 // follow.
 func (m *Model) look() settings.Settings {
-	return settings.Settings{Tint: m.tint.Get(), TintDark: m.tintDark.Get(), Backdrop: m.backdrop.Get()}
+	return settings.Settings{Tint: m.tint.Get(), TintDark: m.tintDark.Get(), Backdrop: m.backdrop.Get(), Glass: m.glass.Get()}
 }
 
 // chooser gives them what they need.
@@ -1259,6 +1263,7 @@ func (m *Model) chooser(columns func() int) Look {
 		m.tint.Set(st.Tint)
 		m.tintDark.Set(st.TintDark)
 		m.backdrop.Set(st.Backdrop)
+		m.glass.Set(st.Glass)
 		m.save()
 	}}
 	if m.d.ChoosePicture != nil && m.d.Backdrop != nil {

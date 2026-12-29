@@ -39,13 +39,30 @@ type drawnFor struct {
 	tint       string
 	dark, tall bool
 	version    int
+	// turn is how far a moving one has gone round, from 0 to 1: that of a still
+	// one is 0.
+	turn float64
+}
+
+// colors are those of w's theme, the index of its mode in them, and from which
+// to which a pattern goes.
+func (w drawnFor) colors() (c colors, i int, bg, main rgb) {
+	if w.dark {
+		i = 1
+	}
+	c = colorsOf(w.tint)
+	return c, i, rgbOf(c.background[i]), rgbOf(c.primary[i])
 }
 
 // BackdropLayer lies behind what comes after it in a stack. It takes no press,
 // and a screen reader passes it by.
 func BackdropLayer(o BackdropOptions) {
 	c := ui.Current()
-	drawn := ui.NewSignal[*ui.Bitmap](nil)
+	drawn, moves := ui.NewSignal[*ui.Bitmap](nil), ui.NewSignal[*moving](nil)
+	show := func(still *ui.Bitmap, m *moving) {
+		drawn.Set(still)
+		moves.Set(m)
+	}
 	want := ui.NewMemo(func() drawnFor {
 		b := o.Kind()
 		if b.Kind == settings.BackdropNone {
@@ -65,7 +82,7 @@ func BackdropLayer(o BackdropOptions) {
 		turn++
 		now := turn
 		if w.Kind == settings.BackdropNone || w.tint != last.tint || w.dark != last.dark {
-			drawn.Set(nil) // that of other colors would hide the texts
+			show(nil, nil) // that of other colors would hide the texts
 		}
 		if last = w; w.Kind == settings.BackdropNone {
 			return
@@ -79,10 +96,16 @@ func BackdropLayer(o BackdropOptions) {
 					return
 				}
 			}
-			bm := ui.NewBitmap(drawBackdrop(w, own))
+			var still *ui.Bitmap
+			var m *moving
+			if w.Moves {
+				m = drawMoving(w, own)
+			} else {
+				still = ui.NewBitmap(drawBackdrop(w, own))
+			}
 			c.Post(func() {
 				if now == turn {
-					drawn.Set(bm)
+					show(still, m)
 				}
 			})
 		}()
@@ -91,6 +114,11 @@ func BackdropLayer(o BackdropOptions) {
 	ui.Show(func() bool { return drawn.Get() != nil }, func() {
 		ui.Image(func() ui.ImageSource { return drawn.Get() }).Fit(ui.Cover).
 			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill)).PassThrough(true).AccessHidden(true)
+	})
+	ui.DynamicOn(moves.Get, func(m *moving) {
+		if m != nil {
+			moveLayer(m)
+		}
 	})
 }
 
@@ -105,12 +133,7 @@ func KeepBackdrop(data []byte) ([]byte, error) {
 
 // drawBackdrop draws w, own being the user's picture.
 func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
-	i := 0
-	if w.dark {
-		i = 1
-	}
-	c := colorsOf(w.tint)
-	bg, main := rgbOf(c.background[i]), rgbOf(c.primary[i])
+	c, i, bg, main := w.colors()
 	var out *image.RGBA
 	clear := float64(w.Clear) / 100
 	if w.Kind == settings.BackdropPicture {
@@ -127,8 +150,11 @@ func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
 		if w.tall {
 			width, height = 480, 960
 		}
+		if w.Moves { // one of many, and nothing in it is small
+			width, height = width/2, height/2
+		}
 		out = image.NewRGBA(image.Rect(0, 0, width, height))
-		pattern(out, w.Kind, bg, main)
+		pattern(out, w.Kind, bg, main, w.turn)
 	}
 	legible(out, c, i, clear)
 	return out
@@ -148,15 +174,25 @@ func (a rgb) mix(b rgb, t float64) rgb {
 	return a
 }
 
+// patternShare is how far a pattern goes to the theme's main color, and
+// waveDepth how much of that each wave adds.
+const patternShare, waveDepth = 0.5, 0.17
+
 // pattern draws a kind in the theme's colors, from its background to its main
-// one.
-func pattern(out *image.RGBA, kind string, bg, main rgb) {
+// one, as it is after turn of its way round.
+func pattern(out *image.RGBA, kind string, bg, main rgb, turn float64) {
 	w, h := float64(out.Rect.Dx()), float64(out.Rect.Dy())
 	side := math.Max(w, h)
 	glow := func(x, y, cx, cy, r float64) float64 {
 		d := math.Hypot(x-cx*w, y-cy*h) / (r * side)
 		return math.Exp(-d * d * 2.5)
 	}
+	// sway is where something is on its way, from where it is at rest.
+	sway := func(far, at float64) float64 { return far * (math.Sin(2*math.Pi*(turn+at)) - math.Sin(2*math.Pi*at)) }
+	ax, ay := 0.05+sway(0.13, 0.05), 0.02+sway(0.09, 0.3)
+	bx, by := 1+sway(0.12, 0.55), 0.45+sway(0.15, 0.1)
+	cx, cy := 0.2+sway(0.17, 0.8), 1.05+sway(0.08, 0.45)
+	slope := 0.35 + sway(0.45, 0)
 	for y := range out.Rect.Dy() {
 		fy := float64(y)
 		for x := range out.Rect.Dx() {
@@ -164,18 +200,19 @@ func pattern(out *image.RGBA, kind string, bg, main rgb) {
 			t := 0.0
 			switch kind {
 			case settings.BackdropGlow:
-				t = 0.85*glow(fx, fy, 0.05, 0.02, 0.42) + 0.6*glow(fx, fy, 1, 0.45, 0.36) + 0.7*glow(fx, fy, 0.2, 1.05, 0.40)
+				t = 0.85*glow(fx, fy, ax, ay, 0.42) + 0.6*glow(fx, fy, bx, by, 0.36) + 0.7*glow(fx, fy, cx, cy, 0.40)
 			case settings.BackdropFade:
-				t = math.Pow((fy/h+fx/w*0.35)/1.35, 1.4)
+				// Counted from the side it falls away from, so that it begins at 0.
+				t = math.Pow((fy/h+fx/w*slope-min(slope, 0))/(1+math.Abs(slope)), 1.4)
 			case settings.BackdropWaves:
-				for n := range 5 {
+				for n := range waveCount {
 					k := float64(n)
-					top := h*(0.30+0.16*k) + h*0.045*math.Sin(fx/w*(3.2+0.7*k)+k*1.9)
+					top := h*waveTop(n) + h*waveRise*math.Sin(fx/w*(3.2+0.7*k)+k*1.9)
 					// One pixel wide, so that the edge is not a stair.
-					t += 0.17 * min(max(fy-top+0.5, 0), 1)
+					t += waveDepth * min(max(fy-top+0.5, 0), 1)
 				}
 			}
-			c := bg.mix(main, min(t, 1)*0.5)
+			c := bg.mix(main, min(t, 1)*patternShare)
 			// Wide fades of near colors show bands without a little noise.
 			noise := float64((x*13+y*7+x*y*3)%16)/16 - 0.5
 			out.SetRGBA(x, y, color.RGBA{level(c[0] + noise), level(c[1] + noise), level(c[2] + noise), 255})

@@ -186,7 +186,12 @@ func BackdropChooser(l Look) {
 			l.ChoosePicture()
 			return
 		}
-		l.Change(func(st *settings.Settings) { st.Backdrop = withKind(st.Backdrop, order[i]) })
+		l.Change(func(st *settings.Settings) {
+			st.Backdrop = withKind(st.Backdrop, order[i])
+			if order[i] == settings.BackdropPicture {
+				SetGlass(st, st.Glass)
+			}
+		})
 	}, func(i int) func() string {
 		return func() string { return BackdropName(l.Lang(), order[i]) }
 	}, func(i int) {
@@ -214,6 +219,9 @@ func BackdropChooser(l Look) {
 				}
 			})
 		})
+		lookSwitch(l, "settings.backdrop.move", func() bool { return now().Moves }, func(on bool) {
+			l.Change(func(st *settings.Settings) { st.Backdrop.Moves = on && st.Backdrop.Kind != settings.BackdropNone })
+		})
 		lookSlider(l, "settings.backdrop.clear", clear, 0, 100, 5, nil, save)
 		ui.Show(func() bool { return now().Kind == settings.BackdropPicture }, func() {
 			lookSlider(l, "settings.backdrop.blur", blur, 0, 100, 5, nil, save)
@@ -221,6 +229,13 @@ func BackdropChooser(l Look) {
 				button("secondary", nil, l.t("settings.backdrop.change"), l.ChoosePicture).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
 			}
 		})
+	})
+}
+
+// GlassSwitch turns glass on and off.
+func GlassSwitch(l Look) {
+	lookSwitch(l, "settings.glass", func() bool { return l.Settings().Glass }, func(on bool) {
+		l.Change(func(st *settings.Settings) { SetGlass(st, on) })
 	})
 }
 
@@ -239,13 +254,14 @@ func withKind(b settings.Backdrop, kind string) settings.Backdrop {
 // ShowPicture has the settings show the picture that was just kept.
 func ShowPicture(st *settings.Settings) {
 	st.Backdrop = withKind(st.Backdrop, settings.BackdropPicture)
+	SetGlass(st, st.Glass)
 }
 
 // smallBackdrop draws a kind of backdrop for its card, in the colors of t.
 func smallBackdrop(kind string, t *ui.Theme) *image.RGBA {
 	of := func(c s.Color) rgb { return rgb{float64(c.R), float64(c.G), float64(c.B)} }
 	out := image.NewRGBA(image.Rect(0, 0, 150, 78))
-	pattern(out, kind, of(t.Background), of(t.Accent))
+	pattern(out, kind, of(t.Background), of(t.Accent), 0)
 	return out
 }
 

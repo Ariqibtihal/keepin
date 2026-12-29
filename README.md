@@ -76,8 +76,9 @@ These are the Windows app's; [Android](#android) has its own list below.
 - **Audio.** Save M4A or WebM/Opus, or MP3 with the optional FFmpeg.
 - **History** of finished downloads by day, with search, a platform filter
   and *Open folder*. You can turn it off.
-- **Your look.** Seventeen color themes, a color of your own, and a background,
-  also from a picture of yours. The accent can follow the video's picture.
+- **Your look.** Seventeen color themes, a color of your own, a glass look, and
+  a background that can move, also from a picture of yours. The accent can follow
+  the video's picture.
 - **Your network.** A proxy (HTTP, HTTPS or SOCKS) or the system's, IPv4 or IPv6
   only, and DNS over HTTPS, with a connection test.
 - **Optional components only with your consent.** yt-dlp, FFmpeg and Deno

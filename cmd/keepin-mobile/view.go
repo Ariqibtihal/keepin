@@ -42,7 +42,7 @@ func mutedText() s.Attr {
 }
 
 func cardStyle() s.Attr {
-	return s.Of(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(14), s.Gap(12))
+	return s.Of(s.Width(s.Fill), kui.Pane(), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(14), s.Gap(12))
 }
 
 var (
@@ -96,6 +96,10 @@ func (a *app) view() {
 		ui.Effect(func() {
 			light, dark := kui.Theme(tint.Get()[0], false), kui.Theme(tint.Get()[1], true)
 			light.FontSize, dark.FontSize = sizeBody*l.scale, sizeBody*l.scale
+			if a.prefs.Get().Glass {
+				kui.WithGlass(light)
+				kui.WithGlass(dark)
+			}
 			light.Font = kui.FontFamily(face.Get())
 			dark.Font = light.Font
 			c.SetThemes(light, dark)
@@ -223,7 +227,7 @@ func (a *app) navigation() ui.Element {
 		{tr("Unduh", "Download"), kui.IconDownload}, {tr("Antrean", "Queue"), kui.IconQueue},
 		{tr("Riwayat", "History"), kui.IconHistory}, {tr("Pengaturan", "Settings"), kui.IconSettings},
 	}
-	fill := s.Palette.Background
+	fill := kui.NavFill(func(t *ui.Theme) s.Color { return t.Background })
 	bar := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Background(fill), s.Align(s.Center)).Role(ui.RoleTabList).
 		Label(tr("Navigasi utama", "Main navigation"))
 	// The keyboard takes its place, as with the system's own bars.
@@ -232,7 +236,7 @@ func (a *app) navigation() ui.Element {
 		// The fill goes on under Android's own bar, which the content stays
 		// above.
 		ui.Box().Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(safe.Get().Bottom), s.Background(fill))
+			return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(safe.Get().Bottom), s.Background(fill()))
 		}))
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 		ui.Row().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.PaddingX(4)).Children(func() {

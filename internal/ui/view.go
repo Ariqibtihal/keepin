@@ -45,6 +45,10 @@ func View(d Deps, onReady func(*App), onQuit func()) func() {
 				d.Appearance(theme) // the title bar and menus follow too
 			}
 			light, dark := Theme(m.shownTint.Get(), false), Theme(m.shownDark.Get(), true)
+			if m.glass.Get() {
+				WithGlass(light)
+				WithGlass(dark)
+			}
 			light.Font = fontFor(m.font.Get(), m.lang.Get())
 			dark.Font = light.Font
 			switch theme {
@@ -209,7 +213,7 @@ func openJobs(m *Model) int {
 func queueSummary(m *Model, root ui.Element) {
 	compact := func() bool { return root.Size().Get().Width > 0 && root.Size().Get().Width < compactWidth }
 	ui.Column().Style(s.Width(s.Fill), s.BorderColor(hairline), s.BorderWidth(s.Pad(1, 0, 0, 0)),
-		s.Background(s.Palette.Background), s.PaddingX(contentPad), s.PaddingY(12), s.Gap(8)).
+		s.Background(NavFill(func(t *ui.Theme) s.Color { return t.Background })), s.PaddingX(contentPad), s.PaddingY(12), s.Gap(8)).
 		Role(ui.RoleRegion).Label(m.t("nav.queue")).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
@@ -609,19 +613,19 @@ func mainLayout(m *Model, root ui.Element) {
 	watchDialog(m)
 	m.followPlayback()
 	wide := ui.NewMemo(func() bool { return root.Size().Get().Width >= narrowWidth || root.Size().Get().Width == 0 })
+	BackdropLayer(BackdropOptions{Kind: m.backdrop.Get, Version: m.backVersion.Get, Tint: func(dark bool) string {
+		if dark {
+			return m.shownDark.Get()
+		}
+		return m.shownTint.Get()
+	}, Picture: func() []byte {
+		if m.d.Backdrop == nil {
+			return nil
+		}
+		return m.d.Backdrop.Get()
+	}})
 	ui.Show(wide, func() { sideNav(m) })
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-		BackdropLayer(BackdropOptions{Kind: m.backdrop.Get, Version: m.backVersion.Get, Tint: func(dark bool) string {
-			if dark {
-				return m.shownDark.Get()
-			}
-			return m.shownTint.Get()
-		}, Picture: func() []byte {
-			if m.d.Backdrop == nil {
-				return nil
-			}
-			return m.d.Backdrop.Get()
-		}})
 		ui.Show(func() bool { return !wide.Get() }, func() { tabNav(m) })
 		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Role(ui.RoleMain).
 			Label(func() string { return i18n.T(m.lang.Get(), "nav."+m.screen.Get()) }).Children(func() {

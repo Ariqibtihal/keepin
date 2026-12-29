@@ -98,6 +98,7 @@ func settingsScreen(m *Model) {
 					})
 					BackdropChooser(m.chooser(func() int { return min(lookColumns(m), 5) }))
 				})
+				GlassSwitch(m.chooser(nil))
 				follow := ui.NewSignal(m.follow.Peek())
 				ui.Effect(func() { follow.Set(m.follow.Get()) }) // back to what is saved
 				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.PaddingY(6)).Children(func() {

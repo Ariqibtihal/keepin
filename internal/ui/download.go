@@ -328,7 +328,7 @@ func settingRow(label func() string, value func() string, control func()) {
 
 // loadingState is the skeleton of a result, with Cancel (PRD 5.2).
 func loadingState(m *Model) {
-	ui.Column().Style(card).Busy(true).Label(m.t("lookup.loading")).Children(func() {
+	ui.Column().Style(card()).Busy(true).Label(m.t("lookup.loading")).Children(func() {
 		ui.Row().Style(s.Gap(20), s.Width(s.Fill), s.Wrap(true)).Children(func() {
 			ui.Box().Style(s.Width(240), s.Height(135), s.Radius(imageRadius), s.Background(neutralBg()))
 			ui.Column().Style(s.Grow(1), s.Gap(12), s.MinWidth(200)).Children(func() {
@@ -378,7 +378,7 @@ func errorState(m *Model) {
 
 // resultState is the preview and the formats of the found media (PRD 5.3).
 func resultState(m *Model, compact func() bool) {
-	ui.Column().Style(card).Children(func() {
+	ui.Column().Style(card()).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Wrap(true)).Children(func() {
 			// The picture keeps its own ratio, with neutral room around it;
 			// a picture that does not load never holds the result back.
@@ -677,7 +677,7 @@ func formatRows(m *Model, compact func() bool) {
 // with their numbers and reasons, to fix or ignore (PRD 4.2).
 func bulkState(m *Model) {
 	ignored := ui.NewSignalFunc(map[int]bool{}, nil)
-	ui.Column().Style(card).Children(func() {
+	ui.Column().Style(card()).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Icon(iconCheck).Style(s.Width(20), s.Height(20), s.TextColor(successFg))
 			ui.Text(func() string {

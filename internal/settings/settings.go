@@ -81,6 +81,8 @@ type Settings struct {
 	TintDark string `json:"tintDark,omitempty"`
 	// Backdrop is what shows behind the pages. A newer member of schema 1.
 	Backdrop Backdrop `json:"backdrop,omitzero"`
+	// Glass lets the backdrop through the cards. A newer member of schema 1.
+	Glass bool `json:"glass,omitempty"`
 	// FollowPicture is whether the colors follow the picture of the video
 	// opened or downloading, and Tint shows without one. A newer member of
 	// schema 1.

@@ -53,7 +53,7 @@ func placeText(p settings.Settings, audio bool) string {
 func group(name string, content func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		section(name)
-		ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(4, 14)).Children(content)
+		ui.Column().Style(s.Width(s.Fill), kui.Pane(), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(4, 14)).Children(content)
 	})
 }
 
@@ -248,6 +248,9 @@ func (a *app) lookSettings() {
 		press(i18n.T(lang(), "settings.tint"), a.tintNames, false, a.askTint)
 		rule()
 		press(i18n.T(lang(), "settings.backdrop"), func() string { return kui.BackdropName(lang(), a.prefs.Get().Backdrop.Kind) }, false, a.askBackdrop)
+		rule()
+		a.toggle(i18n.T(lang(), "settings.glass"), fixed(i18n.T(lang(), "settings.glass.note")),
+			func(p settings.Settings) bool { return p.Glass }, kui.SetGlass)
 		rule()
 		a.toggle(tr("Ikuti gambar video", "Follow the video's picture"),
 			fixed(tr("Warna aksen diambil dari gambar video yang dibuka atau sedang diunduh.", "The accent color comes from the picture of the video you opened or are downloading.")),

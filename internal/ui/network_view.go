@@ -36,7 +36,7 @@ func networkGroup(m *Model) {
 		networkSelect(m, "network.dns", f.DNS, netroute.Resolvers(), f.ResolverName, f.SetDNS)
 	})
 	ui.Show(f.CustomDNS, func() {
-		ui.Column().Style(card, s.Gap(12)).Children(func() {
+		ui.Column().Style(card(), s.Gap(12)).Children(func() {
 			networkField(m, f, "network.dns.url", "", f.DNSURL, f.UseDNS).Placeholder("https://dns.example/dns-query")
 			networkProblem(m, f, "network.problem.dns")
 			networkUse(m, f.DNSUsed, "network.dns.use", f.UseDNS)
@@ -68,7 +68,7 @@ func (m *Model) networkChanged() {
 
 // networkProxy are the fields of the manual proxy.
 func networkProxy(m *Model, f *NetworkForm) {
-	ui.Column().Style(card, s.Gap(12)).Role(ui.RoleGroup).Label(m.t("network.manual")).Children(func() {
+	ui.Column().Style(card(), s.Gap(12)).Role(ui.RoleGroup).Label(m.t("network.manual")).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(m.t("network.kind")).Style(bodyText, s.Grow(1))
 			networkSelect(m, "network.kind", f.Kind, netroute.Kinds(), KindName, f.SetKind)

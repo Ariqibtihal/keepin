@@ -217,7 +217,7 @@ func removeButton(remove func()) ui.Element {
 // tile is a card of the gallery.
 func tile() ui.Element {
 	return ui.Column().Style(s.Width(s.Fill), s.Radius(16), s.BorderWidth(1), s.BorderColor(hairline),
-		s.Background(s.Palette.Surface), s.Overflow(s.Clip))
+		Pane(), s.Overflow(s.Clip))
 }
 
 // thumb is a video's picture as a button that opens its preview. Without a

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
 )
@@ -109,6 +110,32 @@ func TestChooseBackground(t *testing.T) {
 	}
 }
 
+// Glass is a switch of the settings that is kept, and has the pages keep their
+// place.
+func TestChooseGlass(t *testing.T) {
+	root := t.TempDir()
+	a, tt := start(t, root, &fakeEngine{}, &fakePhone{})
+	shows(tt, pageSettings, a)
+	name := i18n.T(lang(), "settings.glass")
+	on := func(tt *ui.Tester) bool {
+		b, ok := tt.AccessByRole(ui.RoleSwitch, name)
+		return ok && b.Checked
+	}
+	if on(tt) {
+		t.Fatal("glass at first")
+	}
+	click(t, tt, name)
+	until(t, tt, "glass", func() bool { return a.prefs.Peek().Glass && on(tt) })
+	if b := a.prefs.Peek().Backdrop; b.Kind != settings.BackdropGlow || !b.Moves || a.page.Peek() != pageSettings {
+		t.Errorf("behind it %+v, on page %d", b, a.page.Peek())
+	}
+	b, again := start(t, root, &fakeEngine{}, &fakePhone{})
+	shows(again, pageSettings, b)
+	if !b.prefs.Peek().Glass || !on(again) {
+		t.Error("gone after a restart")
+	}
+}
+
 // TestLookShots draws what the choosers do into KEEPIN_SHOTS, to look at.
 func TestLookShots(t *testing.T) {
 	out := os.Getenv("KEEPIN_SHOTS")
@@ -121,11 +148,14 @@ func TestLookShots(t *testing.T) {
 		scale            float32
 		open             func(*app)
 		page             int
-		dark             bool
-	}{{"tint", "matcha", "", 1, (*app).askTint, pageSettings, false}, {"tint-own-dark", "own:210:80", settings.BackdropGlow, 1, (*app).askTint, pageSettings, true},
-		{"tint-large", "rose", "", 1.5, (*app).askTint, pageSettings, false}, {"backdrop", "indigo", settings.BackdropPicture, 1, (*app).askBackdrop, pageSettings, false},
-		{"waves", "sea", settings.BackdropWaves, 1, nil, pageDownload, false}, {"picture-dark", "chili", settings.BackdropPicture, 1, nil, pageDownload, true},
-		{"glow-history", "candy", settings.BackdropGlow, 1, nil, pageHistory, false}, {"picture-settings", "reef", settings.BackdropPicture, 1, nil, pageSettings, false}} {
+		dark, glass      bool
+	}{{"tint", "matcha", "", 1, (*app).askTint, pageSettings, false, false}, {"tint-own-dark", "own:210:80", settings.BackdropGlow, 1, (*app).askTint, pageSettings, true, false},
+		{"tint-large", "rose", "", 1.5, (*app).askTint, pageSettings, false, false}, {"backdrop", "indigo", settings.BackdropPicture, 1, (*app).askBackdrop, pageSettings, false, false},
+		{"waves", "sea", settings.BackdropWaves, 1, nil, pageDownload, false, false}, {"picture-dark", "chili", settings.BackdropPicture, 1, nil, pageDownload, true, false},
+		{"glow-history", "candy", settings.BackdropGlow, 1, nil, pageHistory, false, false}, {"picture-settings", "reef", settings.BackdropPicture, 1, nil, pageSettings, false, false},
+		{"glass-dark", "indigo", "", 1, nil, pageSettings, true, true}, {"glass-light", "sea", "", 1, nil, pageSettings, false, true},
+		{"glass-picture", "keepin", settings.BackdropPicture, 1, nil, pageSettings, true, true}, {"glass-waves", "mint", settings.BackdropWaves, 1, (*app).askBackdrop, pageSettings, true, true},
+		{"glass-download", "candy", "", 1, nil, pageDownload, true, true}} {
 		root := t.TempDir()
 		a := newApp(root, &fakeEngine{}, &fakePhone{})
 		if err := os.WriteFile(a.backdropFile(), photo(900, 1600, 220), 0o600); err != nil {
@@ -139,8 +169,9 @@ func TestLookShots(t *testing.T) {
 		a.set(func(s *settings.Settings) {
 			s.Tint = v.tint
 			if v.kind != "" {
-				s.Backdrop = settings.Backdrop{Kind: v.kind, Clear: 60}
+				s.Backdrop = settings.Backdrop{Kind: v.kind, Clear: 60, Moves: v.glass}
 			}
+			kui.SetGlass(s, v.glass)
 		})
 		shows(tt, v.page, a)
 		if v.open != nil {

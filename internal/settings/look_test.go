@@ -50,9 +50,15 @@ func TestLookIsKeptAndChecked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s.Tint != c.tint || s.DarkTint() != c.dark || s.Backdrop != (Backdrop{c.kind, c.clear, c.blur}) {
+		if s.Tint != c.tint || s.DarkTint() != c.dark || s.Backdrop != (Backdrop{Kind: c.kind, Clear: c.clear, Blur: c.blur}) {
 			t.Errorf("%s: %q, %q, %+v", c.name, s.Tint, s.DarkTint(), s.Backdrop)
 		}
+	}
+	if _, err := st.Update(func(s *Settings) { s.Glass, s.Backdrop = true, Backdrop{Kind: BackdropWaves, Clear: 50, Moves: true} }); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := (&Store{Path: path}).Load(); err != nil || !s.Glass || s.Backdrop != (Backdrop{Kind: BackdropWaves, Clear: 50, Moves: true}) {
+		t.Errorf("glass %v, %+v, %v", s.Glass, s.Backdrop, err)
 	}
 	var s Settings
 	s.Tint = "sea"

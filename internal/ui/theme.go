@@ -252,10 +252,16 @@ func themed(role func(more) s.Color) func() s.Color {
 		return role(m)
 	}
 }
-func navBg() func() s.Color      { return themed(func(m more) s.Color { return m.nav }) }
+func navBg() func() s.Color {
+	return throughGlass(themed(func(m more) s.Color { return m.nav }), navShare)
+}
 func trackColor() func() s.Color { return themed(func(m more) s.Color { return m.track }) }
-func neutralBg() func() s.Color  { return themed(func(m more) s.Color { return m.neutralBg }) }
-func chosenRow() func() s.Color  { return themed(func(m more) s.Color { return m.chosenRow }) }
+func neutralBg() func() s.Color {
+	return throughGlass(themed(func(m more) s.Color { return m.neutralBg }), fillShare)
+}
+func chosenRow() func() s.Color {
+	return throughGlass(themed(func(m more) s.Color { return m.chosenRow }), fillShare)
+}
 
 // Theme returns the light or dark theme of a tint of settings or of a
 // picture's hue (PictureTints), Keepin's own for one it does not know.

@@ -71,11 +71,12 @@ func Backdrops() []string {
 }
 
 // Backdrop is what shows behind the pages: how clearly, and how blurred for a
-// picture, both 0 to 100.
+// picture, both 0 to 100, and whether it moves.
 type Backdrop struct {
 	Kind  string `json:"kind"`
 	Clear int    `json:"clear"`
 	Blur  int    `json:"blur,omitempty"`
+	Moves bool   `json:"moves,omitempty"`
 }
 
 // ClearDefault is how clearly a backdrop shows at first.

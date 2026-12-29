@@ -1,0 +1,222 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"math"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"keepin.my.id/desktop/internal/pictures"
+	"keepin.my.id/desktop/internal/settings"
+)
+
+// readable is the contrast of two colors, by WCAG.
+func readable(a, b rgb) float64 {
+	x, y := a.luminance(), b.luminance()
+	return (math.Max(x, y) + 0.05) / (math.Min(x, y) + 0.05)
+}
+
+// Texts can be read on whatever a moving backdrop shows, between two of its
+// frames too, and through glass, in every theme.
+func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
+	t.Parallel()
+	for _, tint := range append(settings.Tints(), "own:60:100", "own:240:100", hueTint(120)) {
+		for i, dark := range []bool{false, true} {
+			c := colorsOf(tint)
+			bg, surface, nav := rgbOf(c.background[i]), rgbOf(c.surface[i]), rgbOf(c.nav[i])
+			neutral, chosen := rgbOf(c.neutralBg[i]), rgbOf(c.chosenRow[i])
+			texts := []rgb{rgbOf(c.text[i]), rgbOf(c.muted[i])}
+			look := func(what string, p rgb) {
+				pane := p.mix(surface, paneShare)
+				for on, at := range map[string]rgb{"the page": p, "a card": pane, "the navigation": p.mix(nav, navShare), "a bar": p.mix(bg, navShare),
+					"a tag": pane.mix(neutral, fillShare), "a row": pane.mix(chosen, fillShare)} {
+					for _, fg := range texts {
+						if r := readable(at, fg); r < 4.5 {
+							t.Fatalf("%s of %q, dark %v, on %s: %.2f:1", what, tint, dark, on, r)
+						}
+					}
+				}
+			}
+			at := func(img *image.RGBA, k int) rgb {
+				return rgb{float64(img.Pix[k]), float64(img.Pix[k+1]), float64(img.Pix[k+2])}
+			}
+			w := drawnFor{Backdrop: settings.Backdrop{Clear: 100, Moves: true}, tint: tint, dark: dark, tall: true}
+			for _, kind := range []string{settings.BackdropGlow, settings.BackdropFade} {
+				var before *image.RGBA
+				for n := 0; n <= moveFrames; n += 4 {
+					w.Kind, w.turn = kind, float64(n)/moveFrames
+					img := drawBackdrop(w, nil)
+					for k := 0; k < len(img.Pix); k += 4 * 211 {
+						look(kind, at(img, k))
+						if before != nil {
+							look(kind+" on its way", at(before, k).mix(at(img, k), 0.5))
+						}
+					}
+					before = img
+				}
+			}
+			w.Kind = settings.BackdropWaves
+			waves := waveColors(w)
+			for n := range waveCount + 1 {
+				look("waves", at(waves, 4*n))
+				if n > 0 {
+					look("the edge of a wave", at(waves, 4*n-4).mix(at(waves, 4*n), 0.5))
+				}
+			}
+		}
+	}
+}
+
+// Nothing of the window is ever left bare, however long it moves.
+func TestMovingBackdropCovers(t *testing.T) {
+	for sec := 0.0; sec < 3600; sec += 0.7 {
+		d := time.Duration(sec * float64(time.Second))
+		x, y := drift(d)
+		if far := float32(driftScale-1) / 2; x < -far || x > far || y < -far || y > far {
+			t.Fatalf("after %v the picture is %.3f, %.3f off", d, x, y)
+		}
+		for n := range waveCount {
+			if x, _ := waveAt(n, d); x < 0 || x > 1 {
+				t.Fatalf("after %v wave %d is at %.3f", d, n, x)
+			}
+		}
+		if at, share := between(d, moveFrames); at < 0 || at >= moveFrames || share < 0 || share > 1 {
+			t.Fatalf("after %v frame %d, %.3f", d, at, share)
+		}
+	}
+	r := ui.Rect{X: 5, Y: 7, W: 300, H: 500}
+	for _, size := range [][2]int{{100, 900}, {900, 100}, {300, 500}} {
+		c := covering(ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, size[0], size[1]))), r, 1)
+		if c.X > r.X+0.01 || c.Y > r.Y+0.01 || c.X+c.W < r.X+r.W-0.01 || c.Y+c.H < r.Y+r.H-0.01 {
+			t.Errorf("%v covers %+v", size, c)
+		}
+	}
+}
+
+// Every kind moves when it is told to, and stands still when it is not, for who
+// asks for less motion, and where the processor draws.
+func TestBackdropMoves(t *testing.T) {
+	defer func(was func(*ui.Painter) bool) { drawnByGPU = was }(drawnByGPU)
+	for _, kind := range settings.Backdrops()[1:] {
+		for _, c := range []struct{ moves, less, gpu, want bool }{{true, false, true, true}, {false, false, true, false}, {true, true, true, false}, {true, false, false, false}} {
+			name := fmt.Sprintf("%s, moves %v, less motion %v, GPU %v", kind, c.moves, c.less, c.gpu)
+			drawnByGPU = func(*ui.Painter) bool { return c.gpu }
+			tt := ui.NewTester(func() {
+				ui.ZStack().Style(fill).Children(func() {
+					BackdropLayer(BackdropOptions{Kind: func() settings.Backdrop { return settings.Backdrop{Kind: kind, Clear: 100, Moves: c.moves} },
+						Tint: func(bool) string { return "candy" }, Version: func() int { return 0 }, Picture: func() []byte { return testPicture() }})
+				})
+			}, 200, 300)
+			tt.SetReduceMotion(c.less)
+			plain := tt.Image()
+			var first *image.RGBA
+			for end := time.Now().Add(10 * time.Second); first == nil && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+				if tt.Frame(); differ(plain, tt.Image()) > 1000 {
+					first = tt.Image()
+				}
+			}
+			if first == nil {
+				t.Fatalf("%s: nothing shows", name)
+			}
+			for range 100 {
+				tt.Advance(100 * time.Millisecond)
+			}
+			if n := differ(first, tt.Image()); (n > 1000) != c.want {
+				t.Errorf("%s: %d pixels changed in ten seconds", name, n)
+			}
+			tt.Close()
+		}
+	}
+}
+
+func testPicture() []byte { b, _ := KeepBackdrop(pictures.Encode(loudPicture(300, 300))); return b }
+
+func differ(a, b *image.RGBA) int {
+	n := 0
+	for k := 0; k < len(a.Pix); k += 4 {
+		if a.Pix[k] != b.Pix[k] || a.Pix[k+1] != b.Pix[k+1] || a.Pix[k+2] != b.Pix[k+2] {
+			n++
+		}
+	}
+	return n
+}
+
+// Glass has something behind it, keeps what the user chose, and is saved.
+func TestChooseGlass(t *testing.T) {
+	h := lookHarness(t, settings.Defaults(), nil)
+	flip := func() { // it moves from then on, so nothing settles
+		t.Helper()
+		if err := h.tt.Click("Kaca"); err != nil {
+			t.Fatal(err)
+		}
+		h.moment()
+	}
+	solid := h.app.m.ctx.Theme().Border
+	flip()
+	if st := h.saved(); !st.Glass || st.Backdrop.Kind != settings.BackdropGlow || !st.Backdrop.Moves {
+		t.Fatalf("glass: %v on %+v", st.Glass, st.Backdrop)
+	}
+	if !glassy(h.app.m.ctx.Theme()) {
+		t.Fatal("the theme is not of glass")
+	}
+	flip()
+	if st := h.saved(); st.Glass || st.Backdrop.Kind != settings.BackdropGlow || h.app.m.ctx.Theme().Border != solid {
+		t.Fatalf("no glass: %v on %+v", st.Glass, st.Backdrop)
+	}
+	st := settings.Settings{Backdrop: settings.Backdrop{Kind: settings.BackdropWaves, Clear: 30}}
+	if SetGlass(&st, true); st.Backdrop != (settings.Backdrop{Kind: settings.BackdropWaves, Clear: 30}) {
+		t.Errorf("waves became %+v", st.Backdrop)
+	}
+	st.Backdrop = settings.Backdrop{Kind: settings.BackdropPicture, Clear: 60}
+	if SetGlass(&st, true); st.Backdrop.Blur != glassBlur {
+		t.Errorf("behind glass a picture is %+v", st.Backdrop)
+	}
+}
+
+// A menu that opens over a page is whole, in glass too.
+func TestGlassLeavesWhatOpensWhole(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		th := WithGlass(Theme("sea", dark))
+		for name, c := range map[string]uint8{"surface": th.Surface.A, "background": th.Background.A, "pressed": th.SurfacePressed.A} {
+			if c != 255 {
+				t.Errorf("%s, dark %v: alpha %d", name, dark, c)
+			}
+		}
+		if glassy(Theme("sea", dark)) {
+			t.Error("every theme is of glass")
+		}
+	}
+}
+
+// Pictures of glass; KEEPIN_SHOTS names the folder.
+func TestGlassShots(t *testing.T) {
+	if os.Getenv("KEEPIN_SHOTS") == "" {
+		t.Skip("set KEEPIN_SHOTS to a folder")
+	}
+	for _, c := range []struct{ name, theme, tint, kind string }{{"dark", settings.ThemeDark, "indigo", ""}, {"light", settings.ThemeLight, "reef", settings.BackdropWaves}} {
+		st := settings.Defaults()
+		st.Theme, st.Tint = c.theme, c.tint
+		if c.kind != "" {
+			st.Backdrop = settings.Backdrop{Kind: c.kind, Clear: 90, Moves: true}
+		}
+		SetGlass(&st, true)
+		h := newP4Harness(t, p4Opts{jobs: picJobs(), hist: p4History(), pics: somePictures(), st: st, w: 1000, h: 720})
+		h.search(bunnyURL)
+		h.until("result", func() bool { return h.tt.HasText("1920 × 1080") })
+		h.moment()
+		h.shot("kaca-" + c.name)
+	}
+}
+
+// moment lets what is drawn off the window's thread arrive. What moves never
+// settles.
+func (h *harness) moment() {
+	for range 60 {
+		h.tt.Frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+}

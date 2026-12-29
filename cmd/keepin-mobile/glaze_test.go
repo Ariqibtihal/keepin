@@ -142,6 +142,14 @@ func TestFingerOnThePicturesPreview(t *testing.T) {
 	}
 	until(t, tt, "the sheet standing", func() bool { tt.Advance(50 * time.Millisecond); return a.sheet.top.Peek() != 0 })
 	still()
+	// It is read off the window's thread, and goes across from then on.
+	until(t, tt, "the picture read", func() bool {
+		at := ui.Point{X: frame.X + frame.W/2, Y: frame.Y + frame.H/2}
+		swipe(tt, at, ui.Point{X: -12}, ui.Point{X: -30}, ui.Point{X: -50})
+		time.Sleep(200 * time.Millisecond) // it is kept a moment after
+		tt.Frame()
+		return a.prefs.Peek().Backdrop.X != 0
+	})
 	was := frame
 	up()
 	still()

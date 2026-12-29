@@ -156,37 +156,44 @@ func (a *app) toasts(barHeight func() float32) {
 func (a *app) shell() {
 	// No background here: the window fills itself with that color already, and
 	// a phone's GPU would shade every pixel of the screen twice.
-	safe := ui.Current().SafeArea()
-	var whole ui.Element
-	// left is what a sheet that stands over the page leaves of it, or 0 for all.
+	c := ui.Current()
+	safe := c.SafeArea()
+	// left is what a sheet that stands over the page leaves of the window, or 0
+	// for all of it.
 	left := func() float32 {
-		top := a.sheet.top.Get()
-		if in := safe.Get(); top == 0 || in.Left != 0 || in.Right != 0 { // what is beside the page would go
-			return 0
+		if top := a.sheet.top.Get(); top > 0 {
+			return top + underSheet
 		}
-		return max(top-ui.Untrack(whole.Bounds).Y, 0) + underSheet
+		return 0
 	}
 	// What fades as a whole is drawn once and kept, and each frame puts it down
 	// as one picture: the page stands still behind a sheet that moves.
 	kept := s.Opacity(0.999)
-	whole = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir)
+	whole := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir)
 	whole.Children(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
+		// All of the window, where the page keeps clear of Android's bars, of a
+		// camera and of the keyboard: the background is behind them, too, and
+		// stays where it is as they come and go.
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			in, size := safe.Get(), c.Size().Get()
+			at := s.Of(s.Position(s.Absolute), s.Left(-in.Left), s.Top(-in.Top), s.Width(size.Width), s.Height(size.Height))
 			if h := left(); h > 0 {
-				return s.Of(kept, s.Height(h), s.Overflow(s.Clip))
+				return s.Of(at, kept, s.Height(min(h, size.Height)), s.Overflow(s.Clip))
 			}
 			if a.sheet.over.Get() {
-				return kept
+				return s.Of(at, kept)
 			}
-			return s.Of()
+			return at
 		})).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.NoShrink(true), s.Dynamic(func() s.Attr {
-				if left() > 0 {
-					return s.Height(whole.Size().Get().Height)
-				}
-				return s.Of()
+			ui.Box().Style(s.Dynamic(func() s.Attr {
+				size := c.Size().Get()
+				return s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(size.Width), s.Height(size.Height))
+			})).PassThrough(true).Children(a.backdrop)
+			ui.Column().Style(s.Dynamic(func() s.Attr {
+				in, size := safe.Get(), c.Size().Get()
+				return s.Of(s.Position(s.Absolute), s.Left(in.Left), s.Top(in.Top),
+					s.Width(max(size.Width-in.Left-in.Right, 0)), s.Height(max(size.Height-in.Top-in.Bottom, 0)))
 			})).Children(func() {
-				a.backdrop()
 				// Every page stays made, hidden, so that it is found as it was left.
 				for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
 					ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center)).

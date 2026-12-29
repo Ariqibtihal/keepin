@@ -84,6 +84,12 @@ type Backdrop struct {
 	X    int `json:"x,omitempty"`
 	Y    int `json:"y,omitempty"`
 	Zoom int `json:"zoom,omitempty"`
+	// Hue turns the colors of a picture, by -180 to 180 degrees; Sat, Light and
+	// Contrast are more or less of what it has, from -100 to 100.
+	Hue      int `json:"hue,omitempty"`
+	Sat      int `json:"sat,omitempty"`
+	Light    int `json:"light,omitempty"`
+	Contrast int `json:"contrast,omitempty"`
 	// Speed, Force and Often are how fast it moves, how far, and how close
 	// together its waves are, each from -100 to 100 around how it is made to be.
 	// The waves' height and number are those of a still one, too.
@@ -106,9 +112,10 @@ func (b Backdrop) normal() Backdrop {
 	}
 	b.Clear, b.Blur = min(max(b.Clear, 0), 100), min(max(b.Blur, 0), 100)
 	b.X, b.Y, b.Zoom = min(max(b.X, -500), 500), min(max(b.Y, -500), 500), min(max(b.Zoom, 0), MaxZoom)
-	for _, v := range []*int{&b.Speed, &b.Force, &b.Often} {
+	for _, v := range []*int{&b.Speed, &b.Force, &b.Often, &b.Sat, &b.Light, &b.Contrast} {
 		*v = min(max(*v, -100), 100)
 	}
+	b.Hue = min(max(b.Hue, -180), 180)
 	if b.Mix != "" && !knownTint(b.Mix) {
 		b.Mix = ""
 	}

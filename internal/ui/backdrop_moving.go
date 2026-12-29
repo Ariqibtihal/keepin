@@ -307,7 +307,7 @@ func moveLayer(m *moving, o BackdropOptions, gone *time.Duration) {
 			wake()
 		}
 	})
-	ui.Box().Ref(&layer).Style(o.place()).PassThrough(true).AccessHidden(true).
+	ui.Box().Ref(&layer).Style(behind).PassThrough(true).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			if p.ReduceMotion() || !drawnByGPU(p) {
 				m.paint(p, r, 0)

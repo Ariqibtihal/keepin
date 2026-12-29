@@ -39,8 +39,6 @@ type BackdropOptions struct {
 	Rest func() bool
 	// Stir tells it of what the user does; without one it moves on and on.
 	Stir *Stirrer
-	// Within has it fill what it is in, as a preview, not the window.
-	Within bool
 }
 
 // drawnFor is what a bitmap was drawn for.
@@ -85,6 +83,7 @@ func BackdropLayer(o BackdropOptions) {
 		if b.Kind != settings.BackdropPicture {
 			w.Blur, w.version, w.tall = 0, 0, size.Height > size.Width
 			w.X, w.Y, w.Zoom = 0, 0, 0
+			w.Hue, w.Sat, w.Light, w.Contrast = 0, 0, 0, 0
 			if b.Kind != settings.BackdropWaves {
 				w.Often = 0
 			}
@@ -132,7 +131,7 @@ func BackdropLayer(o BackdropOptions) {
 	ui.OnCleanup(func() { turn++ })
 	ui.Show(func() bool { return drawn.Get() != nil }, func() {
 		ui.Image(func() ui.ImageSource { return drawn.Get() }).Fit(ui.Cover).
-			Style(o.place()).PassThrough(true).AccessHidden(true)
+			Style(behind).PassThrough(true).AccessHidden(true)
 	})
 	ui.DynamicOn(moves.Get, func(m *moving) {
 		if m != nil {
@@ -141,18 +140,8 @@ func BackdropLayer(o BackdropOptions) {
 	})
 }
 
-// place is that of the layer: the whole page, and past its sides, where a phone
-// on its side has a camera or its own bar.
-func (o BackdropOptions) place() s.Attr {
-	if o.Within {
-		return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0))
-	}
-	safe := ui.Current().SafeArea()
-	return s.Dynamic(func() s.Attr {
-		in := safe.Get()
-		return s.Of(s.Position(s.Absolute), s.Left(-in.Left), s.Right(-in.Right), s.Top(0), s.Height(s.Fill))
-	})
-}
+// behind is the place of the layer: all of what it is in.
+var behind = s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0))
 
 // KeepBackdrop makes a picture the user chose into what is kept of it.
 func KeepBackdrop(data []byte) ([]byte, error) {
@@ -179,6 +168,7 @@ func drawBackdrop(w drawnFor, own image.Image) *image.RGBA {
 			radius /= 2
 		}
 		out = pictures.Blurred(img, int(math.Round(radius)))
+		adjust(out, w.Backdrop)
 		tone(out, c, i)
 		faded(out, rgbOf(c.background[i]), clear)
 		return out

@@ -5,6 +5,8 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+
+	"keepin.my.id/desktop/internal/settings"
 )
 
 // A photo behind the pages is to be seen: a face, not a dark patch where one was.
@@ -36,6 +38,40 @@ func (c colors) photoBounds(i int) (lo, hi float64) {
 		}
 	}
 	return lo, hi
+}
+
+// adjust gives a photo the colors its user asked for: turned round the color
+// wheel, fuller or grayer, brighter, and with more or less between its dark and
+// its bright parts. Texts can be read on it all the same: tone comes after.
+func adjust(img *image.RGBA, b settings.Backdrop) {
+	if b.Hue == 0 && b.Sat == 0 && b.Light == 0 && b.Contrast == 0 {
+		return
+	}
+	more := func(v int, less, most float64) float64 { // times: less at -100, most at 100
+		if f := float64(v) / 100; f < 0 {
+			return 1 + f*(1-less)
+		} else {
+			return 1 + f*(most-1)
+		}
+	}
+	sat, contrast := more(b.Sat, 0, 2.5), more(b.Contrast, 0.25, 2.2)
+	gain := math.Pow(2, 1.6*float64(b.Light)/100)
+	sin, cos := math.Sincos(float64(b.Hue) * math.Pi / 180)
+	sin, cos = sin*sat, cos*sat
+	// The matrices of SVG's hueRotate and saturate, which keep the lightness.
+	const r, g, bl = 0.2126, 0.7152, 0.0722
+	m := [3][3]float64{
+		{r + cos*(1-r) - sin*r, g - cos*g - sin*g, bl - cos*bl + sin*(1-bl)},
+		{r - cos*r + sin*0.143, g + cos*(1-g) + sin*0.140, bl - cos*bl - sin*0.283},
+		{r - cos*r - sin*(1-r), g - cos*g + sin*g, bl + cos*(1-bl) + sin*bl},
+	}
+	for k := 0; k+3 < len(img.Pix); k += 4 {
+		p := img.Pix[k : k+4 : k+4]
+		x, y, z := float64(p[0]), float64(p[1]), float64(p[2])
+		for i := range m {
+			p[i] = level(((m[i][0]*x+m[i][1]*y+m[i][2]*z)*gain-128)*contrast + 128)
+		}
+	}
 }
 
 // tone draws the tones of a photo together into what the texts allow: in the

@@ -30,7 +30,9 @@ keeps every version there listed here.
   strength, and other colors for the dark than for the light.
 - A background behind the pages: a glow, a gradient, waves, or a picture of your
   own, as opaque as you like. Another color can be mixed into the drawn ones. A
-  picture is placed on a preview of the app: drag it, make it larger, blur it.
+  picture is cropped on a preview of the app: drag it, make it larger, blur it,
+  and turn its hue, saturation, brightness and contrast. On Android it lies
+  behind the bars of the system, too, and stays put under the keyboard.
   Texts stay readable on every one.
 - *Moving background*: the glow and the gradient change slowly, the waves run and
   a picture drifts. It rests while Keepin is out of sight, for who asks the system

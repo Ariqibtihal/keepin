@@ -242,12 +242,26 @@ func BackdropChooser(l Look) {
 			})
 		})
 		picture := func() bool { return now().Kind == settings.BackdropPicture }
-		ui.Show(func() bool { return picture() && l.Picture != nil }, func() { backdropEditor(l, at, save) })
+		ui.Show(func() bool { return picture() && l.Picture != nil }, func() {
+			if !l.Preview {
+				backdropEditor(l, at, save)
+				return
+			}
+			// It stays at the top while the sliders below it are used.
+			ui.Column().Style(s.Width(s.Fill), s.Position(s.Sticky), s.Top(0), s.ZIndex(1), s.PaddingY(8), s.Background(s.Palette.Background)).
+				Children(func() { backdropEditor(l, at, save) })
+		})
+		ui.Show(picture, func() {
+			lookSlider(l, "settings.backdrop.zoom", at.zoom, 0, settings.MaxZoom, 5, nil, save)
+			if l.ChoosePicture != nil {
+				button("secondary", nil, l.t("settings.backdrop.change"), l.ChoosePicture).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
+			}
+		})
 		kind := func() string { return now().Kind }
 		ui.Show(func() bool { return !picture() && l.Preview }, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(136), s.NoShrink(true), s.Radius(18), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(controlEdge), s.Background(s.Palette.Background)).
 				AccessHidden(true).Children(func() {
-				BackdropLayer(BackdropOptions{Kind: now, Tint: l.Tint, Picture: func() []byte { return nil }, Version: func() int { return 0 }, Within: true})
+				BackdropLayer(BackdropOptions{Kind: now, Tint: l.Tint, Picture: func() []byte { return nil }, Version: func() int { return 0 }})
 			})
 		})
 		lookSwitch(l, "settings.backdrop.move", func() bool { return now().Moves }, func(on bool) {
@@ -266,19 +280,25 @@ func BackdropChooser(l Look) {
 			lookSlider(l, "settings.backdrop.height", at.force, -100, 100, 10, nil, save)
 		})
 		ui.Show(func() bool { return moves() && !waves() }, func() { lookSlider(l, "settings.backdrop.force", at.force, -100, 100, 10, nil, save) })
-		ui.Show(func() bool { b := now(); return b.Speed != 0 || b.Force != 0 || b.Often != 0 }, func() {
-			button("secondary", nil, l.t("settings.backdrop.reset"), func() {
-				l.Change(func(st *settings.Settings) { st.Backdrop.Speed, st.Backdrop.Force, st.Backdrop.Often = 0, 0, 0 })
-			}).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
-		})
 		lookSlider(l, "settings.backdrop.clear", at.clear, 0, 100, 5, nil, save)
 		ui.Show(func() bool { return !picture() }, func() { mixChooser(l) })
 		ui.Show(picture, func() {
-			lookSlider(l, "settings.backdrop.zoom", at.zoom, 0, settings.MaxZoom, 5, nil, save)
 			lookSlider(l, "settings.backdrop.blur", at.blur, 0, 100, 5, nil, save)
-			if l.ChoosePicture != nil {
-				button("secondary", nil, l.t("settings.backdrop.change"), l.ChoosePicture).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
-			}
+			lookSlider(l, "settings.tint.hue", at.hue, -180, 180, 10, func(f float32) s.Color { return s.Hex(oklch(0.68, 0.14, float64(f)*360+210)) }, save)
+			lookSlider(l, "settings.backdrop.sat", at.sat, -100, 100, 10, nil, save)
+			lookSlider(l, "settings.backdrop.light", at.light, -100, 100, 10, nil, save)
+			lookSlider(l, "settings.backdrop.contrast", at.contrast, -100, 100, 10, nil, save)
+		})
+		ui.Show(func() bool {
+			b := now()
+			return b.Speed != 0 || b.Force != 0 || b.Often != 0 || picture() && (b.Hue != 0 || b.Sat != 0 || b.Light != 0 || b.Contrast != 0)
+		}, func() {
+			button("secondary", nil, l.t("settings.backdrop.reset"), func() {
+				l.Change(func(st *settings.Settings) {
+					b := &st.Backdrop
+					b.Speed, b.Force, b.Often, b.Hue, b.Sat, b.Light, b.Contrast = 0, 0, 0, 0, 0, 0, 0
+				})
+			}).Style(l.size(sizeBody), s.AlignSelf(s.Start), s.MinHeight(44))
 		})
 	})
 }
@@ -307,6 +327,7 @@ func withKind(b settings.Backdrop, kind string) settings.Backdrop {
 func ShowPicture(st *settings.Settings) {
 	st.Backdrop = withKind(st.Backdrop, settings.BackdropPicture)
 	st.Backdrop.X, st.Backdrop.Y, st.Backdrop.Zoom, st.Backdrop.Blur, st.Backdrop.Clear = 0, 0, 0, 0, 100
+	st.Backdrop.Hue, st.Backdrop.Sat, st.Backdrop.Light, st.Backdrop.Contrast = 0, 0, 0, 0
 }
 
 // smallBackdrop draws a kind of backdrop for its card, in the colors of t and

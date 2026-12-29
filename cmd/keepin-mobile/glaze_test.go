@@ -151,7 +151,11 @@ func TestFingerOnThePicturesPreview(t *testing.T) {
 	}
 	up := func() {
 		at := ui.Point{X: frame.X + frame.W/2, Y: frame.Y + frame.H/2}
-		swipe(tt, at, ui.Point{X: 1, Y: -12}, ui.Point{X: 1, Y: -40}, ui.Point{X: 2, Y: -80}, ui.Point{X: 2, Y: -120})
+		path := []ui.Point{{X: 1, Y: -12}, {X: 1, Y: -40}, {X: 2, Y: -80}, {X: 2, Y: -120}}
+		for range 20 { // it stops before it lifts, and throws nothing
+			path = append(path, ui.Point{X: 2, Y: -120})
+		}
+		swipe(tt, at, path...)
 	}
 	until(t, tt, "the sheet standing", func() bool { tt.Advance(50 * time.Millisecond); return a.sheet.top.Peek() != 0 })
 	still()
@@ -177,6 +181,45 @@ func TestFingerOnThePicturesPreview(t *testing.T) {
 	still()
 	if frame != was {
 		t.Errorf("the sheet went from %v to %v with the picture", was, frame)
+	}
+}
+
+// The background is behind Android's bars, too, and stays where it is while the
+// keyboard comes and goes: it once moved up and grew smaller with the page.
+func TestBackgroundStaysBehindTheKeyboard(t *testing.T) {
+	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
+	tt.Resize(360, 740)
+	if err := os.WriteFile(a.backdropFile(), photo(900, 1600, 120), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetInsets(34, 0, 48, 0)
+	plain := tt.Image()
+	a.set(func(s *settings.Settings) {
+		s.Backdrop = settings.Backdrop{Kind: settings.BackdropPicture, Clear: 100}
+		s.Glass = true
+	})
+	steady := func() (img *image.RGBA) {
+		until(t, tt, "the background", func() bool {
+			was := img
+			time.Sleep(150 * time.Millisecond)
+			tt.Advance(100 * time.Millisecond)
+			img = tt.Image()
+			return was != nil && slices.Equal(was.Pix, img.Pix) && img.At(2, 300) != plain.At(2, 300)
+		})
+		return img
+	}
+	before := steady()
+	for _, y := range []int{4, 30, 700, 735} { // the bars at the top and at the bottom
+		if before.At(2, y) == plain.At(2, y) {
+			t.Errorf("no background at %d", y)
+		}
+	}
+	tt.SetInsets(34, 0, 330, 0)
+	after := steady()
+	for y := range 400 {
+		if before.At(2, y) != after.At(2, y) {
+			t.Fatalf("with the keyboard the background moved, at %d", y)
+		}
 	}
 }
 

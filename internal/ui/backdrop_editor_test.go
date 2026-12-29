@@ -1,11 +1,14 @@
 package ui
 
 import (
+	"image"
+	"image/color"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
+	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/settings"
 )
@@ -23,7 +26,7 @@ func TestPlaceThePicture(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	name := "Geser gambar untuk mengatur posisinya."
+	name := i18n.T(i18n.ID, "settings.backdrop.place")
 	var frame ui.Rect
 	h.until("the preview, where it stays", func() bool {
 		h.settle()
@@ -114,5 +117,48 @@ func TestMixAColor(t *testing.T) {
 	group("Tanpa campuran")
 	if got := h.saved().Backdrop.Mix; got != "" {
 		t.Errorf("still %q", got)
+	}
+}
+
+// A picture takes the colors its user asks for, and texts can be read on it
+// whatever they are.
+func TestColorsOfThePicture(t *testing.T) {
+	at := func(b settings.Backdrop, c color.RGBA) color.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+		img.SetRGBA(0, 0, c)
+		adjust(img, b)
+		return img.RGBAAt(0, 0)
+	}
+	red := color.RGBA{200, 60, 50, 255}
+	if c := at(settings.Backdrop{}, red); c != red {
+		t.Errorf("untouched it is %v", c)
+	}
+	if c := at(settings.Backdrop{Sat: -100}, red); max(c.R, c.G, c.B)-min(c.R, c.G, c.B) > 2 {
+		t.Errorf("without color it is %v", c)
+	}
+	if c := at(settings.Backdrop{Hue: 180}, red); c.R >= c.G || c.R >= c.B {
+		t.Errorf("turned round it is %v", c)
+	}
+	if c := at(settings.Backdrop{Light: 50}, red); c.R <= red.R || c.G <= red.G {
+		t.Errorf("brighter it is %v", c)
+	}
+	if a, b := at(settings.Backdrop{Contrast: 60}, color.RGBA{200, 200, 200, 255}), at(settings.Backdrop{Contrast: 60}, color.RGBA{60, 60, 60, 255}); a.R <= 200 || b.R >= 60 {
+		t.Errorf("with contrast %v and %v", a, b)
+	}
+	own := loudPicture(200, 300)
+	for _, b := range []settings.Backdrop{{Light: 100, Contrast: 100, Sat: 100}, {Light: -100, Contrast: -100}, {Hue: 120, Sat: 100, Light: 60}} {
+		b.Kind, b.Clear = settings.BackdropPicture, 100
+		for i, dark := range []bool{false, true} {
+			w := drawnFor{Backdrop: b, tint: "sea", dark: dark, tall: true}
+			c, _ := w.colors()
+			text := rgbOf(c.text[i])
+			img := drawBackdrop(w, own)
+			for k := 0; k < len(img.Pix); k += 4 * 97 {
+				p := rgb{float64(img.Pix[k]), float64(img.Pix[k+1]), float64(img.Pix[k+2])}
+				if r := readable(p, text); r < 4.5 {
+					t.Fatalf("%+v, dark %v: %.2f:1", b, dark, r)
+				}
+			}
+		}
 	}
 }

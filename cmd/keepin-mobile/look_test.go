@@ -213,7 +213,8 @@ func TestLookShots(t *testing.T) {
 		{"glass-dark", "indigo", "", 1, nil, pageSettings, true, true}, {"glass-light", "sea", "", 1, nil, pageSettings, false, true},
 		{"glass-picture", "keepin", settings.BackdropPicture, 1, nil, pageSettings, true, true}, {"glass-waves", "mint", settings.BackdropWaves, 1, (*app).askBackdrop, pageSettings, true, true},
 		{"glass-download", "candy", "", 1, nil, pageDownload, true, true}, {"waves-dark", "sea", settings.BackdropWaves, 1, nil, pageDownload, true, false},
-		{"tint-white", "own:210:0", "", 1, (*app).askTint, pageSettings, true, false}} {
+		{"tint-white", "own:210:0", "", 1, (*app).askTint, pageSettings, true, false},
+		{"picture-sheet", "sea", settings.BackdropPicture, 1, (*app).askBackdrop, pageSettings, true, true}} {
 		root := t.TempDir()
 		a := newApp(root, &fakeEngine{}, &fakePhone{})
 		if err := os.WriteFile(a.backdropFile(), photo(900, 1600, 220), 0o600); err != nil {
@@ -235,6 +236,12 @@ func TestLookShots(t *testing.T) {
 		if v.open != nil {
 			ui.Untrack(func() int { v.open(a); return 0 })
 			tt.Advance(time.Second)
+		}
+		if v.name == "picture-sheet" { // its sliders, the picture above them
+			for range 12 {
+				tt.Scroll(ui.Point{X: 20, Y: 600}, 0, 60)
+				tt.Advance(50 * time.Millisecond)
+			}
 		}
 		for range 100 { // the drawing is made off the window's thread
 			tt.Frame()

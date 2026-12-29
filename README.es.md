@@ -38,14 +38,18 @@ Lee los [problemas conocidos](README.md#known-issues) (en inglés) antes de inst
 ## Funciones
 
 - **Doce plataformas:** YouTube, TikTok, Instagram, Facebook, X, Threads, Pinterest, Douyin, Bilibili, Bstation, Shopee Video y RedNote. [Detalles, en inglés](README.md#platforms).
+- **Publicaciones de fotos:** las de TikTok, Douyin y RedNote se guardan como imágenes, todas o solo las que elijas.
+- **Solo la parte que quieras:** indica el inicio y el final, y se guarda esa parte sin recodificar.
 - **Reproductor propio:** mira lo que guardaste dentro de Keepin y muchos vídeos antes de guardarlos.
 - **Mira antes de guardar:** cada enlace muestra las calidades que el vídeo ofrece de verdad, hasta 4K, con su tamaño.
 - **Archivos que se reproducen en cualquier parte:** los vídeos de YouTube se guardan en MP4 sin recodificar.
 - **Audio** en M4A, WebM/Opus o MP3 (en Windows, el MP3 necesita FFmpeg, que es opcional).
 - **Cola** con pausa, reanudación y reintento. Una descarga interrumpida continúa desde los datos ya guardados.
 - **Historial** con búsqueda y filtro por plataforma.
+- **A tu gusto:** diecisiete temas, un color propio y un fondo, también con una imagen tuya.
+- **Red:** proxy (HTTP, HTTPS, SOCKS), solo IPv4 o IPv6, y DNS sobre HTTPS.
 - **Pequeño y nativo:** un único programa en Go con [MyGo](https://github.com/egoist/mygo), sin motor de navegador.
-- La aplicación está en siete idiomas, entre ellos español, con tema claro y oscuro.
+- La aplicación está en diecisiete idiomas, entre ellos español, con tema claro y oscuro.
 
 <a id="download"></a>
 

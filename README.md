@@ -61,6 +61,11 @@ These are the Windows app's; [Android](#android) has its own list below.
   Instagram, Facebook and X go through
   [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Keepin sets up with your
   consent at the first start. [What each one gives](#platforms).
+- **Posts of pictures.** Slideshows and photo posts of TikTok, Douyin and
+  RedNote are saved as pictures, all of them or the ones you choose. A live
+  photo keeps its clip.
+- **Only the part you want.** Give a start and an end, and Keepin saves that
+  part of the video or its audio, without re-encoding.
 - **A player of its own.** Watch what you saved inside Keepin, and many
   videos before you save them.
 - **A queue for many links.** Paste several links, one per line. Each is
@@ -71,12 +76,16 @@ These are the Windows app's; [Android](#android) has its own list below.
 - **Audio.** Save M4A or WebM/Opus, or MP3 with the optional FFmpeg.
 - **History** of finished downloads by day, with search, a platform filter
   and *Open folder*. You can turn it off.
+- **Your look.** Seventeen color themes, a color of your own, and a background,
+  also from a picture of yours. The accent can follow the video's picture.
+- **Your network.** A proxy (HTTP, HTTPS or SOCKS) or the system's, IPv4 or IPv6
+  only, and DNS over HTTPS, with a connection test.
 - **Optional components only with your consent.** yt-dlp, FFmpeg and Deno
   are downloaded from versions Keepin approves, with their size shown first
   and their official checksums verified before they run.
 - **Updates.** Signed release manifests, verified downloads, automatic
   rollback, and What's New after each update.
-- **Built for everyone.** Seven interface languages, light and dark themes,
+- **Built for everyone.** Seventeen interface languages, light and dark themes,
   full keyboard use (`Ctrl+L`, `Ctrl+J`, `Ctrl+H`, `Ctrl+,`), screen
   reader labels, and layouts from 560 px wide at any display scale.
 
@@ -170,15 +179,15 @@ or protected videos.
 | Platform | Good to know |
 | --- | --- |
 | YouTube | Up to 4K. One video per link, no playlists or live streams. |
-| TikTok | Up to 1080p. Episodes of TikTok's own short dramas are not given to signed-out visitors. |
+| TikTok | Up to 1080p, and slideshows as pictures. Episodes of TikTok's own short dramas are not given to signed-out visitors. |
 | Instagram, Facebook, X | Public posts with one video. |
 | Threads | Public posts with one video. |
 | Pinterest | Video pins uploaded to Pinterest. |
-| Douyin | Public videos, share links included. |
+| Douyin | Public videos, share links included. Notes, slides and live photos as pictures. |
 | Bilibili | 480p, the most the site gives signed out. A link with `?p=2` saves that part. |
 | Bstation | Up to 720p. Episodes for members are not given. |
 | Shopee Video | One file, with Shopee's mark and end card in the picture. Tried with links from Indonesia. |
-| RedNote | Experimental. Many posts open only in its app or with a fresh share link. The mark stays in the picture. |
+| RedNote | Experimental. Videos and pictures. Many posts open only in its app or with a fresh share link. The mark stays in the picture. |
 
 ## Android
 
@@ -187,15 +196,20 @@ MyGo. It needs Android 8 or later on an ARM64 phone.
 
 - The same twelve platforms, with the video's picture before you save.
   Facebook posts must be public.
+- Posts of pictures from TikTok, Douyin and RedNote, and only a part of a video
+  where that is all you want.
 - A player for what you saved, and a notice when a new version is out.
 - Video, or audio as M4A, WebM/Opus or MP3. MP3 is converted on the phone.
 - A queue with pause and resume that goes on in the background, and after the
   app was closed or the connection was lost.
-- Links from other apps through the Share sheet, a history with search, and
+- Links from other apps through the Share sheet, several at once too, a history
+  with search whose rows slide aside to share or delete, and
   copies to the gallery or Music (Android 10 and later) or a folder you
   choose.
-- Seven languages (Indonesia, English, Español, Русский, हिन्दी,
-  Português (Brasil) and 简体中文), light and dark.
+- The Windows app's themes, backgrounds and network settings.
+- Seventeen languages: Indonesia, English, Español, Русский, हिन्दी,
+  Português (Brasil), 简体中文, Bahasa Melayu, Tiếng Việt, ไทย, Filipino, 日本語,
+  한국어, Deutsch, Français, Italiano and Türkçe.
 
 <table>
   <tr>

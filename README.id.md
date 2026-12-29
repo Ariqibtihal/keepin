@@ -38,14 +38,18 @@ Baca [masalah yang diketahui](README.md#known-issues) (Inggris) sebelum memasang
 ## Fitur
 
 - **Dua belas platform:** YouTube, TikTok, Instagram, Facebook, X, Threads, Pinterest, Douyin, Bilibili, Bstation, Shopee Video, dan RedNote. [Rinciannya dalam bahasa Inggris](README.md#platforms).
+- **Pos berisi foto:** slide dan pos foto TikTok, Douyin, dan RedNote disimpan sebagai foto, semuanya atau yang kamu pilih saja.
+- **Potong bagian:** simpan hanya dari menit ke menit yang kamu mau, tanpa enkode ulang.
 - **Pemutar sendiri:** tonton hasil unduhan di dalam Keepin, dan banyak video sebelum disimpan.
 - **Lihat dulu sebelum menyimpan:** setiap tautan menampilkan kualitas yang benar-benar tersedia, hingga 4K, beserta ukurannya.
 - **File yang bisa diputar di mana saja:** video YouTube disimpan sebagai MP4 tanpa enkode ulang.
 - **Audio** sebagai M4A, WebM/Opus, atau MP3 (di Windows, MP3 memerlukan FFmpeg yang opsional).
 - **Antrean** dengan jeda, lanjut, dan coba lagi. Unduhan yang terhenti dilanjutkan dari data yang sudah tersimpan.
 - **Riwayat** dengan pencarian dan filter platform.
+- **Tampilan sesukamu:** tujuh belas tema, warna sendiri, dan latar, termasuk dari fotomu.
+- **Jaringan:** proxy (HTTP, HTTPS, SOCKS), hanya IPv4 atau IPv6, dan DNS over HTTPS.
 - **Kecil dan native:** satu program Go dengan [MyGo](https://github.com/egoist/mygo), tanpa mesin peramban di dalamnya.
-- Aplikasinya tersedia dalam tujuh bahasa, termasuk Indonesia dan Inggris, dengan tema terang dan gelap.
+- Aplikasinya tersedia dalam tujuh belas bahasa, termasuk Indonesia dan Inggris, dengan tema terang dan gelap.
 
 <a id="download"></a>
 

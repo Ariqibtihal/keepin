@@ -10,7 +10,7 @@ notes the app shows for each version live in
 [`internal/releasenotes/notes.json`](internal/releasenotes/notes.json); a test
 keeps every version there listed here.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-30
 
 ### Added
 
@@ -22,6 +22,8 @@ keeps every version there listed here.
 - A saved post is one entry in the queue and the history. Its preview goes from
   picture to picture. On Android, sharing, copying, deleting and saving to the
   gallery, under *Pictures/Keepin*, take all of its files.
+- Ten more interface languages: Malay, Vietnamese, Thai, Filipino, Japanese,
+  Korean, German, French, Italian and Turkish.
 - A new Keepin speaks the language of the device, English where it has none of
   its languages. One that ran before keeps its own.
 - Seventeen color themes in place of five, colors of your own from a hue and a
@@ -445,7 +447,8 @@ First public beta for Windows 10 and 11 (x64).
 - This build does not check for updates.
 - See the release's `KNOWN-ISSUES.md` for the full list.
 
-[Unreleased]: https://github.com/fraxzu/keepin/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/fraxzu/keepin/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fraxzu/keepin/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/fraxzu/keepin/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/fraxzu/keepin/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/fraxzu/keepin/compare/v0.5.2...v0.5.4

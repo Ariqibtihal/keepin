@@ -352,7 +352,6 @@ internal/media/mp4mux/    fragmented/progressive inputs, or a part of them → p
 internal/media/mp4check/  MP4 contract check (core)
 internal/media/mp4probe/  reads a remote MP4's tracks before download (core)
 internal/media/mp3check/  MP3 result check (core)
-internal/media/webm/      WebM/Opus check (core)
 internal/media/piccheck/  type, size and wholeness of a picture; pictest/ makes some (core)
 internal/media/webm/      WebM/Opus check and cut (core); webmtest/ makes test files
 internal/media/mp4test/   synthetic MP4 fixtures for tests (core)

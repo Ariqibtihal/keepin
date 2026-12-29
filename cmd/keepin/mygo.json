@@ -2,7 +2,7 @@
   "name": "Keepin",
   "slug": "keepin",
   "identifier": "id.my.keepin.desktop",
-  "version": "0.5.6",
+  "version": "0.6.0",
   "copyright": "Copyright © 2026 Keepin Desktop contributors",
   "license": "MIT OR GPL-3.0-only",
   "icon": "../../resources/icon.png",

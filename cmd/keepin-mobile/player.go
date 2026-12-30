@@ -102,8 +102,14 @@ func (p *playback) told(st phone.PlayerState) {
 	p.ended.Set(st.Ended)
 	p.drawn.Set(st.Picture && st.Drawn)
 	p.muted.Set(st.Muted)
-	p.at.Set(st.Position)
-	p.length.Set(st.Duration)
+	at, length := st.Position, st.Duration
+	if part := p.row.Part; part.Set() && !p.found {
+		// Android counts what the file holds before its start and never shows.
+		length = min(length, part.To-part.From)
+		at = min(at, length)
+	}
+	p.at.Set(at)
+	p.length.Set(length)
 	if st.Picture && st.Width > 0 && st.Height > 0 {
 		p.shape.Set(float32(st.Width) / float32(st.Height))
 	}

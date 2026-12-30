@@ -76,7 +76,7 @@ func (a *app) linkField() {
 			ui.Show(some, func() {
 				// A disc around the cross tells it from the X of the platform.
 				ui.ButtonBase().Style(s.Width(touch), s.Height(touch), s.Align(s.Center), s.Justify(s.Center), s.Radius(round),
-					s.Pressed(s.Background(s.Palette.SurfaceHover))).Label(tr("Bersihkan tautan", "Clear the link")).OnClick(a.clear).Children(func() {
+					s.Pressed(s.Background(s.Palette.SurfaceHover))).Label(tr("Bersihkan tautan", "Clear the link")).OnClick(a.another).Children(func() {
 					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(13), s.Background(s.Palette.SurfacePressed), s.Align(s.Center), s.Justify(s.Center),
 						s.TextColor(s.Palette.Text)).Children(func() { glyph(kui.IconClose, 15) })
 				})

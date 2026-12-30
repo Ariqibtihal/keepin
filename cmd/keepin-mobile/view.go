@@ -212,9 +212,9 @@ func (a *app) shell() {
 	ui.Watch(a.page.Get, func(_, _ int) { a.swiped.close() })
 	a.sheet.view()
 	ui.Watch(a.sheet.open.Get, func(on, _ bool) {
-		if field := a.field.Peek(); on && field != nil {
+		if on && a.fieldSet != nil {
 			// The keyboard would cover the sheet: busy puts it away.
-			field.Update(a.input.Peek(), true, false)
+			a.fieldSet(a.input.Peek(), true, false)
 		}
 		if seen := a.seen; !on && seen != nil {
 			a.seen = nil
@@ -261,14 +261,15 @@ func scroll(content func()) ui.Element {
 }
 
 // intoSight is content that has just appeared, to which the page scrolls as
-// little as shows it clear of the navigation.
+// little as shows it clear of the navigation. MyGo takes what goes on behind
+// Android's bar to be in sight.
 func intoSight(content func()) {
-	glassy := kui.Glassy()
+	safe, glassy := ui.Current().SafeArea(), kui.Glassy()
 	ui.ZStack().Style(s.Width(s.Fill)).Children(func() {
 		content()
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Dynamic(func() s.Attr {
 			if glassy() {
-				return s.Bottom(-barRoom)
+				return s.Bottom(-barRoom - safe.Get().Bottom)
 			}
 			return s.Bottom(-12)
 		})).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &ui.Animation{Duration: 200 * time.Millisecond}})

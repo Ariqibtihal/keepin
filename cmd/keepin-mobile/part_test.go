@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"keepin.my.id/desktop/cmd/keepin-mobile/phone"
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
+	"keepin.my.id/desktop/internal/history"
 	"keepin.my.id/desktop/internal/jobs"
 )
 
@@ -143,6 +145,23 @@ func TestPartInQueueAndHistory(t *testing.T) {
 	a.refresh()
 	a.page.Set(pageHistory)
 	until(t, tt, "the part", func() bool { return tt.HasText("1:20–\u20602:05") && tt.HasText("00:45") })
+}
+
+// Android counts the pictures before the start of a part, which it needs and does
+// not show: 15 seconds were 16 in the player.
+func TestPlayerTellsThePartsLength(t *testing.T) {
+	a, _ := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
+	end := phone.PlayerState{Position: 15900 * time.Millisecond, Duration: 15900 * time.Millisecond}
+	p := a.newPlayback(row{Entry: history.Entry{Part: clip.Range{From: time.Minute, To: 75 * time.Second}}})
+	p.told(end)
+	if at, length := p.at.Peek(), p.length.Peek(); at != 15*time.Second || length != 15*time.Second {
+		t.Errorf("a part of 15 s ends at %v of %v", at, length)
+	}
+	whole := a.newPlayback(row{})
+	whole.told(end)
+	if got := whole.length.Peek(); got != end.Duration {
+		t.Errorf("a whole video is %v long, not %v", got, end.Duration)
+	}
 }
 
 // A finger that rests on the slider and then scrolls the page leaves the part

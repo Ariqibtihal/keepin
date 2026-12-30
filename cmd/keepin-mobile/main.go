@@ -58,6 +58,7 @@ func main() {
 		})
 		if err == nil {
 			a.field.Set(field)
+			a.fieldSet = field.Update
 		} else {
 			log.Print("Native link field unavailable, using MyGo text input")
 		}
@@ -67,6 +68,7 @@ func main() {
 			a.stopPlaying(a.player.now.Peek())
 			if field != nil {
 				a.field.Set(nil)
+				a.fieldSet = nil
 				field.Close()
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

@@ -149,24 +149,26 @@ type app struct {
 	input, status *ui.Signal[string]
 	wrong         *ui.Signal[bool]
 	field         *ui.Signal[*phone.LinkField]
-	looking       *ui.Signal[bool]
-	connection    *ui.Signal[phone.Connection]
-	noGallery     *ui.Signal[bool] // Android 8 and 9
-	diagnostic    *ui.Signal[string]
-	details       *ui.Signal[bool] // the diagnostic is unfolded
-	refused       *ui.Signal[string]
-	lookup        *ui.Signal[*engine.Lookup]
-	selected      *ui.Signal[int]
-	photos        *ui.Signal[*kui.Photos] // of the post found, nil for a video
-	photoPick     *ui.Signal[string]      // the option of those chosen, "" for none
-	part          *kui.Part               // the part of the video shown to keep
-	thumb         *ui.Signal[*ui.Bitmap]
-	thumbErr      *ui.Signal[bool]
-	thumbTint     *ui.Signal[string] // the colors it asks for, "" without it
-	backVersion   *ui.Signal[int]    // grows with each picture chosen for the background
-	savesPower    *ui.Signal[bool]   // the phone saves its battery, as last asked
-	stir          kui.Stirrer        // of the background
-	jobs          *ui.Signal[[]jobs.Job]
+	// fieldSet is its Update, nil without one.
+	fieldSet    func(text string, busy, focus bool)
+	looking     *ui.Signal[bool]
+	connection  *ui.Signal[phone.Connection]
+	noGallery   *ui.Signal[bool] // Android 8 and 9
+	diagnostic  *ui.Signal[string]
+	details     *ui.Signal[bool] // the diagnostic is unfolded
+	refused     *ui.Signal[string]
+	lookup      *ui.Signal[*engine.Lookup]
+	selected    *ui.Signal[int]
+	photos      *ui.Signal[*kui.Photos] // of the post found, nil for a video
+	photoPick   *ui.Signal[string]      // the option of those chosen, "" for none
+	part        *kui.Part               // the part of the video shown to keep
+	thumb       *ui.Signal[*ui.Bitmap]
+	thumbErr    *ui.Signal[bool]
+	thumbTint   *ui.Signal[string] // the colors it asks for, "" without it
+	backVersion *ui.Signal[int]    // grows with each picture chosen for the background
+	savesPower  *ui.Signal[bool]   // the phone saves its battery, as last asked
+	stir        kui.Stirrer        // of the background
+	jobs        *ui.Signal[[]jobs.Job]
 	// listed is the history, files what Keepin's folder holds.
 	listed, files *ui.Signal[[]row]
 	// day is the date by now the lists were last made at.
@@ -570,8 +572,8 @@ func (a *app) stopLookup() {
 }
 
 func (a *app) syncField() {
-	if field := a.field.Peek(); field != nil {
-		field.Update(a.input.Peek(), a.looking.Peek(), false)
+	if a.fieldSet != nil {
+		a.fieldSet(a.input.Peek(), a.looking.Peek(), false)
 	}
 }
 
@@ -589,8 +591,14 @@ func (a *app) clear() {
 	a.details.Set(false)
 	a.refused.Set("")
 	a.say("")
-	if field := a.field.Peek(); field != nil {
-		field.Update("", false, true)
+	a.syncField() // empty, it lets go of the keyboard
+}
+
+// another clears the field for the next link, which the keyboard waits for.
+func (a *app) another() {
+	a.clear()
+	if a.fieldSet != nil {
+		a.fieldSet("", false, true)
 	}
 }
 

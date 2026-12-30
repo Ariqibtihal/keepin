@@ -131,6 +131,7 @@ func TestResultOfTheTestIsInSight(t *testing.T) {
 			tt.Close()
 			a.pictures.reads.Wait()
 		})
+		tt.SetInsets(30, 0, 48, 0) // Android's bars, which a page goes on behind
 		shows(tt, pageSettings, a)
 		bar, ok := tt.Find("Navigasi utama")
 		if !ok {

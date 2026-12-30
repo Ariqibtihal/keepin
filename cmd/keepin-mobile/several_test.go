@@ -70,6 +70,8 @@ func TestSeveralLinks(t *testing.T) {
 			tt.Advance(time.Second)
 			click(t, tt, "Cari") // the links are still in the field
 			settled(t, tt, "Unduh semua")
+			keyboard := false
+			a.fieldSet = func(text string, busy, focus bool) { keyboard = focus || keyboard && text != "" && !busy }
 			click(t, tt, "Unduh semua")
 			until(t, tt, "the queue", func() bool { return a.page.Peek() == pageQueue && len(a.queue.Snapshot()) == 2 && len(looks) == 2 })
 			<-looks
@@ -77,6 +79,9 @@ func TestSeveralLinks(t *testing.T) {
 			js := a.queue.Snapshot()
 			if js[0].Platform != string(link.YouTube) || js[1].Platform != string(link.TikTok) || js[0].Dir != a.dir {
 				t.Errorf("queued %+v", js)
+			}
+			if keyboard {
+				t.Error("the keyboard came up over the queue")
 			}
 			if a.input.Peek() != "" || !tt.HasText("2 tautan masuk antrean.") {
 				t.Errorf("field %q; shown: %q", a.input.Peek(), tt.Texts())

@@ -130,7 +130,7 @@ func TestPartInQueueAndHistory(t *testing.T) {
 	part := clip.Range{From: 80 * time.Second, To: 125 * time.Second}
 	j := jobs.Job{ID: 1, Key: "k", Title: "Video uji", Platform: "youtube", HasOption: true, Option: video().Options[0], Part: part,
 		Whole: true, State: jobs.Downloading, Duration: 10 * time.Minute, ETA: -1}
-	if got := about(j); got != "YouTube · 720p · MP4 · 1:20–2:05 · diunduh utuh, lalu dipotong" {
+	if got := about(j); got != "YouTube · 720p · MP4 · 1:20–\u20602:05 · diunduh utuh, lalu dipotong" {
 		t.Errorf("the queue says %q", got)
 	}
 	a, tt := start(t, t.TempDir(), &fakeEngine{}, &fakePhone{})
@@ -142,7 +142,7 @@ func TestPartInQueueAndHistory(t *testing.T) {
 	}
 	a.refresh()
 	a.page.Set(pageHistory)
-	until(t, tt, "the part", func() bool { return tt.HasText("1:20–2:05") && tt.HasText("00:45") })
+	until(t, tt, "the part", func() bool { return tt.HasText("1:20–\u20602:05") && tt.HasText("00:45") })
 }
 
 // A finger that rests on the slider and then scrolls the page leaves the part

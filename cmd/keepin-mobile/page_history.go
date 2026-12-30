@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/link"
 	kui "keepin.my.id/desktop/internal/ui"
@@ -238,10 +239,14 @@ func rowFacts(r row, when string) string {
 	keep := func(text string) string { return strings.ReplaceAll(text, " ", "\u00a0") }
 	facts := keep(when) + " · " + strings.ReplaceAll(r.Format, " · ", "\u00a0· ") + " · " + keep(size(r.Size))
 	if r.Part.Set() {
-		facts += " · " + r.Part.String()
+		facts += " · " + partText(r.Part)
 	}
 	return facts
 }
+
+// partText is the part of a video a file is of, "1:20–2:05", which no line breaks
+// at its dash.
+func partText(p clip.Range) string { return strings.Replace(p.String(), "–", "–\u2060", 1) }
 
 // rowSwipes are what a row uncovers: sharing it and taking it off the history
 // as it goes right, deleting its file, which asks first, as it goes left.
@@ -323,7 +328,7 @@ func (a *app) actions(r row) {
 	a.sheet.show(r.Title, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 8, 10), s.Gap(4)).Children(func() {
 			ui.Text(r.Title).Style(font(16), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(3), s.Ellipsis("…"))
-			facts := []string{r.Format, r.Part.String(), r.length(), size(r.Size), dayName(r.At, a.now()) + " " + clock(r.At)}
+			facts := []string{r.Format, partText(r.Part), r.length(), size(r.Size), dayName(r.At, a.now()) + " " + clock(r.At)}
 			if o := r.origin(); o != "" {
 				facts = append([]string{o}, facts...)
 			}

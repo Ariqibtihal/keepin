@@ -108,7 +108,7 @@ func about(j jobs.Job) string {
 		}
 	}
 	if j.Part.Set() {
-		parts = append(parts, j.Part.String())
+		parts = append(parts, partText(j.Part))
 		if j.Whole && j.State == jobs.Downloading {
 			parts = append(parts, i18n.T(lang(), "state.whole"))
 		}

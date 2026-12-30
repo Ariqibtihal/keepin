@@ -358,6 +358,9 @@ func loadingState(m *Model) {
 // code, with what can be done (PRD 11).
 func errorState(m *Model) {
 	banner(kindError, func() string {
+		if m.fail.Get().Several {
+			return i18n.T(m.lang.Get(), "line.several")
+		}
 		return i18n.Error(m.lang.Get(), m.fail.Get().Code)
 	}, func() string {
 		f := m.fail.Get()

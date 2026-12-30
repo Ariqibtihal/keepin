@@ -392,6 +392,20 @@ func TestLookupError(t *testing.T) {
 	h.shot("06-galat-terang")
 }
 
+// Several links in one line are no invalid link: Keepin says how to part them,
+// and asks no platform (PRD 4.2).
+func TestSeveralLinksInOneLine(t *testing.T) {
+	h := newHarness(t, 960, 680, false, settings.Settings{})
+	h.app.m.onPaste(bunnyURL + " https://vt.tiktok.com/ZSabc/")
+	h.tt.Frame()
+	if !h.tt.HasText("Pisahkan tautan, satu per baris.") || h.tt.HasText("Tautan belum lengkap atau tidak valid.") {
+		t.Errorf("shown: %q", h.tt.Texts())
+	}
+	if h.looker.calls != 0 {
+		t.Errorf("%d searches", h.looker.calls)
+	}
+}
+
 func TestBulkPaste(t *testing.T) {
 	h := newHarness(t, 960, 680, false, settings.Defaults())
 	h.tt.SetClipboard("https://youtu.be/aqz-KE-bpKQ\r\nhttps://vt.tiktok.com/ZSabc/\r\n\r\nhttps://www.tiktok.com/@a/video/2\r\nhttps://example.com/x.mp4\r\n")

@@ -239,6 +239,8 @@ type failure struct {
 	Code       apperr.Code
 	Detail     string
 	RetryAfter int
+	// Several is a line that holds more than one link.
+	Several bool
 }
 
 func failureOf(err error) failure {
@@ -786,6 +788,14 @@ func (m *Model) search() {
 	lines := link.Lines(text)
 	if link.IsBulk(lines) {
 		m.queueBulk(lines) // the jobs wait for yt-dlp in the queue
+		return
+	}
+	if len(lines) == 1 && lines[0].Several {
+		m.gen++
+		m.asked = text
+		m.fail.Set(failure{Code: apperr.InvalidLink, Several: true})
+		m.state.Set(lkError)
+		m.ctx.Announce(m.now("line.several"))
 		return
 	}
 	// No platform is contacted, YouTube included, while yt-dlp is not

@@ -111,14 +111,15 @@ These are the Windows app's; [Android](#android) has its own list below.
 
 ## Download
 
-**[Keepin 0.5.6 for Windows and Android](https://github.com/fraxzu/keepin/releases/tag/v0.5.6)**
+**[Keepin 0.6.0 for Windows, Android and Linux](https://github.com/fraxzu/keepin/releases/tag/v0.6.0)**
 
 | System | Package | Size | Use it for |
 | --- | --- | ---: | --- |
-| Windows | [`Keepin-0.5.6-portable.zip`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/Keepin-0.5.6-portable.zip) | 9.43 MB | **Recommended.** Extract to a folder of its own and run `Keepin.exe`. |
-| Windows | [`Keepin-Setup-0.5.6.exe`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/Keepin-Setup-0.5.6.exe) | 8.91 MB | Installs for your Windows account without administrator rights, with a Start menu entry. |
-| Android | [`keepin-0.5.6.apk`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/keepin-0.5.6.apk) | 18.7 MB | Phones with Android 8 or later and ARM64. See [Android](#android). |
-| | [`SHA256SUMS`](https://github.com/fraxzu/keepin/releases/download/v0.5.6/SHA256SUMS) | — | Checksums of the packages. |
+| Windows | [`Keepin-0.6.0-portable.zip`](https://github.com/fraxzu/keepin/releases/download/v0.6.0/Keepin-0.6.0-portable.zip) | 10.01 MB | **Recommended.** Extract to a folder of its own and run `Keepin.exe`. |
+| Windows | [`Keepin-Setup-0.6.0.exe`](https://github.com/fraxzu/keepin/releases/download/v0.6.0/Keepin-Setup-0.6.0.exe) | 9.31 MB | Installs for your Windows account without administrator rights, with a Start menu entry. |
+| Android | [`keepin-0.6.0.apk`](https://github.com/fraxzu/keepin/releases/download/v0.6.0/keepin-0.6.0.apk) | 19.8 MB | Phones with Android 8 or later and ARM64. See [Android](#android). |
+| Linux (beta) | [`keepin_0.6.0_amd64.deb`](https://github.com/fraxzu/keepin/releases/download/v0.6.0/keepin_0.6.0_amd64.deb) | 9.51 MB | Debian and Ubuntu on x64. For Fedora, Arch, others and ARM64, see [Linux](#linux-beta). |
+| | [`SHA256SUMS`](https://github.com/fraxzu/keepin/releases/download/v0.6.0/SHA256SUMS) | — | Checksums of the packages. |
 
 Both Windows packages contain the same app. [All releases](https://github.com/fraxzu/keepin/releases)
 
@@ -132,14 +133,15 @@ Compare the SHA-256 of the file with `SHA256SUMS`. In PowerShell, in your
 downloads folder:
 
 ```powershell
-Get-FileHash -LiteralPath '.\Keepin-0.5.6-portable.zip' -Algorithm SHA256
+Get-FileHash -LiteralPath '.\Keepin-0.6.0-portable.zip' -Algorithm SHA256
 ```
 
 | File | SHA-256 |
 | --- | --- |
-| `Keepin-0.5.6-portable.zip` | `96d634b05eb532a011090d632dfbe3385d3fed177d949a2fb8b0ba4f84bcf47d` |
-| `Keepin-Setup-0.5.6.exe` | `0d421c25151ffa08bcd1e9412458c5c8622a1bbeebbe730c35f4adefd92ce17e` |
-| `keepin-0.5.6.apk` | `e7757e44b5bde2bc6607480a42c06d74daa5adc33221245bd1339015b1c1a0e7` |
+| `Keepin-0.6.0-portable.zip` | `2777014f6da1f39f48e37912c6a1a23617d550bc9cd99f78c035bc8a0bf652fb` |
+| `Keepin-Setup-0.6.0.exe` | `de696e76e1e45ba4185dfaa5e7ea1954b3fc4dcd903631f335f24900d3553586` |
+| `keepin-0.6.0.apk` | `90321d3ba559054053a1f4cb63ea67c0c70addf38a0784e3a385cba819b37ed8` |
+| `keepin_0.6.0_amd64.deb` | `9ce7949443d225ec71cd2bc30e007884fa18d57e5e3c7c21bcc11a9930819582` |
 
 If the values differ, do not run the file.
 
@@ -157,7 +159,7 @@ unrecognized.
 ## Install
 
 - **Portable (recommended).** Extract the ZIP to a new folder and run `Keepin.exe`.
-- **Installer.** Run `Keepin-Setup-0.5.6.exe`. Keepin is installed
+- **Installer.** Run `Keepin-Setup-0.6.0.exe`. Keepin is installed
   for your account in `%LOCALAPPDATA%\Programs\Keepin` and appears in the
   Start menu.
 - **First start.** *Siapkan Keepin untuk mengunduh* shows yt-dlp's
@@ -248,7 +250,7 @@ goes](https://github.com/fraxzu/keepin/issues).
 | --- | --- | --- |
 | Debian, Ubuntu | `keepin_<version>_amd64.deb` | `sudo apt install ./keepin_<version>_amd64.deb` |
 | Fedora | `keepin-<version>-1.x86_64.rpm` | `sudo dnf install ./keepin-<version>-1.x86_64.rpm` |
-| Arch | `PKGBUILD`, its two icons and the archive, in one folder | `makepkg -si` |
+| Arch | `keepin-<version>-pkgbuild-amd64.tar.gz`, extracted beside `keepin-<version>-linux-amd64.tar.gz` | `makepkg -si` |
 | openSUSE and others, without root | `keepin-<version>-linux-amd64.tar.gz` and `install.sh`, in one folder | `sh install.sh` |
 
 - **Components.** As on Windows, Keepin asks before it downloads yt-dlp
@@ -267,7 +269,7 @@ goes](https://github.com/fraxzu/keepin/issues).
 **0.5.0-beta.1 does not check for updates:** install a newer version by hand
 once.
 
-- **Nothing to choose.** A final version such as 0.5.6 is offered the next
+- **Nothing to choose.** A final version such as 0.6.0 is offered the next
   final version. A pre-release such as 0.6.0-beta.1 is offered newer
   pre-releases as well, up to the final version. Up to 0.5.1, *Settings →
   Updates* had a choice of Stable or Beta; it is no longer used.

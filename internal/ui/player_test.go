@@ -3,10 +3,12 @@ package ui
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"keepin.my.id/desktop/internal/platform"
@@ -202,5 +204,33 @@ func TestPlayerButtonsTakeSpace(t *testing.T) {
 	}
 	if !seen["mute"] || !seen["full"] {
 		t.Errorf("Space never reached the buttons: %v", seen)
+	}
+}
+
+// The knob of the video's line keeps its size as it moves, at every scale of the
+// display: at 125 % it was now 17, now 18 pixels wide.
+func TestKnobKeepsItsSize(t *testing.T) {
+	for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2.625} {
+		at := ui.NewSignal[float32](0)
+		tt := ui.NewTester(func() {
+			box := ui.Box().Style(s.Width(80), s.Height(40), s.Background(s.Hex("#000000")))
+			box.Draw(func(p *ui.Painter, r ui.Rect) { disc(p, r.X+20+at.Peek(), r.Y+20, 14, s.Hex("#FFFFFF")) })
+			ui.Effect(func() { at.Get(); box.Repaint() })
+		}, 80, 40)
+		tt.SetScale(scale)
+		least, most := math.Inf(1), 0.0
+		for i := range 20 {
+			at.Set(float32(i) * 0.13)
+			tt.Frame()
+			img, lit := tt.Image(), 0.0
+			for i := 0; i < len(img.Pix); i += 4 {
+				lit += float64(img.Pix[i]) / 255
+			}
+			least, most = min(least, lit), max(most, lit)
+		}
+		tt.Close()
+		if want := math.Pi * 49 * float64(scale*scale); most > least*1.02 || math.Abs(most-want) > want*0.04 {
+			t.Errorf("at %v it covers %.1f to %.1f pixels, not %.1f", scale, least, most, want)
+		}
 	}
 }

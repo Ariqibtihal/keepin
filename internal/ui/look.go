@@ -440,8 +440,8 @@ func lookSlider(l Look, key string, value *ui.Signal[float64], lo, hi, step floa
 					p.Fill(ui.Rect{X: r.X + float32(i)*w, Y: y - 5, W: w + 0.5, H: 10}, track(float32(i)/(parts-1)), 0)
 				}
 			}
-			p.Fill(ui.Rect{X: x, Y: y - knob/2, W: knob, H: knob}, th.Text, knob/2)
-			p.Fill(ui.Rect{X: x + 3, Y: y - knob/2 + 3, W: knob - 6, H: knob - 6}, th.Surface, knob/2-3)
+			disc(p, x+knob/2, y, knob, th.Text)
+			disc(p, x+knob/2, y, knob-6, th.Surface)
 		})
 		ui.Effect(func() {
 			value.Get()
@@ -451,6 +451,14 @@ func lookSlider(l Look, key string, value *ui.Signal[float64], lo, hi, step floa
 			line.Repaint()
 		})
 	})
+}
+
+// disc paints a round of d around x and y, as the knob of a slider. Fill would
+// put each of its edges on a whole pixel by itself, and one that moves then
+// swells and shrinks where the display's scale leaves it a part of a pixel, as at
+// 125 %.
+func disc(p *ui.Painter, x, y, d float32, c s.Color) {
+	p.FillPath(new(ui.Path).Circle(x, y, d/2), c)
 }
 
 // lookColumns is how many cards of the settings page stand beside each other.

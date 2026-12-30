@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"runtime"
 	"slices"
 	"strings"
@@ -251,6 +252,10 @@ func (a *app) lookSettings() {
 		rule()
 		a.toggle(i18n.T(lang(), "settings.glass"), fixed(i18n.T(lang(), "settings.glass.note")),
 			func(p settings.Settings) bool { return p.Glass }, kui.SetGlass)
+		ui.Show(func() bool { return a.prefs.Get().Glass }, func() {
+			rule()
+			press(i18n.T(lang(), "settings.rows"), func() string { return fmt.Sprintf("%d%%", a.prefs.Get().RowsShare()) }, false, a.askRows)
+		})
 		rule()
 		a.toggle(tr("Ikuti gambar video", "Follow the video's picture"),
 			fixed(tr("Warna aksen diambil dari gambar video yang dibuka atau sedang diunduh.", "The accent color comes from the picture of the video you opened or are downloading.")),

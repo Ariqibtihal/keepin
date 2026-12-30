@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
+	"keepin.my.id/desktop/internal/history"
 	"keepin.my.id/desktop/internal/hostfs"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/settings"
@@ -60,12 +62,28 @@ func (a *app) asks(key string, wide int, chooser func(kui.Look)) {
 }
 
 func (a *app) askTint() {
-	a.asks("settings.tint", 6, func(l kui.Look) {
-		kui.GlassSwitch(l)
-		kui.TintChooser(l)
-	})
+	a.asks("settings.tint", 6, kui.TintChooser)
 }
 func (a *app) askBackdrop() { a.asks("settings.backdrop", 5, kui.BackdropChooser) }
+
+// askRows chooses the cards behind the downloads in glass, shown on the newest
+// of them.
+func (a *app) askRows() {
+	a.asks("settings.rows", 1, func(l kui.Look) {
+		kui.RowsChooser(l, func(percent func() int) {
+			rows := ui.Untrack(a.listed.Get)
+			if len(rows) == 0 {
+				rows = []row{{Entry: history.Entry{Title: "Keepin", Platform: "youtube", Format: "MP4 · 1080p", Seconds: 75, Size: 24_100_000, At: time.Now()}}}
+			}
+			for _, r := range rows[:min(2, len(rows))] {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), kui.RowPane(percent)).Children(func() {
+					ui.Row().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Padding(8, 0), s.Gap(12), s.Align(s.Center)).Children(func() { a.rowFace(r, rowFacts(r, clock(r.At))) })
+					ui.Column().Style(s.Width(48), s.Align(s.Center), s.NoShrink(true)).Children(func() { glyph(iconMore, 20) })
+				})
+			}
+		})
+	})
+}
 
 // backdropFile is the user's picture behind the pages.
 func (a *app) backdropFile() string { return filepath.Join(a.root, "backdrop.jpg") }

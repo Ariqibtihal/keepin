@@ -219,14 +219,28 @@ func (a *app) fileRow(r row, dated bool) {
 			when = day
 		}
 	}
+	leading, trailing := a.rowSwipes(r)
+	percent := func() int { return a.prefs.Get().RowsShare() }
+	glassy := kui.Glassy()
+	ui.Box().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+		if glassy() && percent() > 0 {
+			return s.PaddingY(3) // between the cards
+		}
+		return s.Of()
+	})).Children(func() {
+		a.swipeRow(leading, trailing, func() { a.fileFace(r, rowFacts(r, when), percent) })
+	})
+}
+
+// rowFacts are what is told of a file under its title.
+func rowFacts(r row, when string) string {
 	// A line breaks between facts, not inside one.
 	keep := func(text string) string { return strings.ReplaceAll(text, " ", "\u00a0") }
 	facts := keep(when) + " · " + strings.ReplaceAll(r.Format, " · ", "\u00a0· ") + " · " + keep(size(r.Size))
 	if r.Part.Set() {
 		facts += " · " + r.Part.String()
 	}
-	leading, trailing := a.rowSwipes(r)
-	a.swipeRow(leading, trailing, func() { a.fileFace(r, facts) })
+	return facts
 }
 
 // rowSwipes are what a row uncovers: sharing it and taking it off the history
@@ -242,9 +256,9 @@ func (a *app) rowSwipes(r row) (leading, trailing []swipeAction) {
 	return leading, trailing
 }
 
-// fileFace is what a row shows at rest.
-func (a *app) fileFace(r row, facts string) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
+// fileFace is what a row shows at rest, on a card as solid as percent says.
+func (a *app) fileFace(r row, facts string, percent func() int) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), kui.RowPane(percent)).Children(func() {
 		open := func() {
 			switch {
 			case a.swiped.close(): // a tap puts back the row moved aside
@@ -260,29 +274,32 @@ func (a *app) fileFace(r row, facts string) {
 		}
 		says = slices.DeleteFunc(says, func(t string) bool { return t == "" })
 		ui.ButtonBase().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Padding(8, 0), s.Gap(12), s.Radius(14), s.Align(s.Center), s.Justify(s.Start),
-			s.Pressed(s.Background(s.Palette.SurfaceHover)), ui.Animate(&ui.Transition{Colors: true})).Label(strings.Join(says, i18n.T(lang(), "list.comma"))).OnClick(open).Children(func() {
-			ui.ZStack().Style(s.Width(72), s.Height(72), s.NoShrink(true)).Children(func() {
-				a.thumbnail(r.Key, a.media(r), rowIcon(r), 72)
-				if t := r.length(); t != "" {
-					ui.Text(t).Style(s.Position(s.Absolute), s.Right(4), s.Bottom(4), s.FontSize(11), s.FontWeight(s.Semibold), s.Padding(1, 5), s.Radius(6),
-						s.Background(s.RGBA(0, 0, 0, 0.72)), s.TextColor(s.Hex("#FFFFFF")))
-				}
-			})
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Gap(3)).Children(func() {
-				ui.Text(r.Title).Style(font(14), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(2), s.Ellipsis("…"))
-				if o := r.origin(); o != "" {
-					ui.Text(o).Style(mutedText(), s.MaxLines(1), s.Ellipsis("…"))
-				}
-				ui.Text(facts).Style(mutedText(), s.MaxLines(2))
-				if r.Name == "" {
-					badge("warning", gone()).Style(s.AlignSelf(s.Start))
-				}
-			})
-		})
+			s.Pressed(s.Background(s.Palette.SurfaceHover)), ui.Animate(&ui.Transition{Colors: true})).Label(strings.Join(says, i18n.T(lang(), "list.comma"))).OnClick(open).Children(func() { a.rowFace(r, facts) })
 		iconButton(iconMore, trf("Tindakan untuk %s", "Actions for %s", r.Title), func() {
 			a.swiped.close()
 			a.actions(r)
 		})
+	})
+}
+
+// rowFace is the picture of a file and what is told of it.
+func (a *app) rowFace(r row, facts string) {
+	ui.ZStack().Style(s.Width(72), s.Height(72), s.NoShrink(true)).Children(func() {
+		a.thumbnail(r.Key, a.media(r), rowIcon(r), 72)
+		if t := r.length(); t != "" {
+			ui.Text(t).Style(s.Position(s.Absolute), s.Right(4), s.Bottom(4), s.FontSize(11), s.FontWeight(s.Semibold), s.Padding(1, 5), s.Radius(6),
+				s.Background(s.RGBA(0, 0, 0, 0.72)), s.TextColor(s.Hex("#FFFFFF")))
+		}
+	})
+	ui.Column().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Gap(3)).Children(func() {
+		ui.Text(r.Title).Style(font(14), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(2), s.Ellipsis("…"))
+		if o := r.origin(); o != "" {
+			ui.Text(o).Style(mutedText(), s.MaxLines(1), s.Ellipsis("…"))
+		}
+		ui.Text(facts).Style(mutedText(), s.MaxLines(2))
+		if r.Name == "" {
+			badge("warning", gone()).Style(s.AlignSelf(s.Start))
+		}
 	})
 }
 

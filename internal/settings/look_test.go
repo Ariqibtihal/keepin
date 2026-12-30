@@ -67,6 +67,14 @@ func TestLookIsKeptAndChecked(t *testing.T) {
 	if odd != (Backdrop{Kind: BackdropPicture, X: -500, Y: 500, Zoom: MaxZoom}) {
 		t.Errorf("out of range: %+v", odd)
 	}
+	for in, want := range map[string]int{`{"schemaVersion":1,"glass":true}`: RowsDefault, `{"schemaVersion":1,"rows":0}`: 0, `{"schemaVersion":1,"rows":80}`: 80, `{"schemaVersion":1,"rows":-7}`: 0, `{"schemaVersion":1,"rows":900}`: 100} {
+		if err := os.WriteFile(path, []byte(in), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := (&Store{Path: path}).Load(); err != nil || s.RowsShare() != want {
+			t.Errorf("%s: cards of %d, not %d; %v", in, s.RowsShare(), want, err)
+		}
+	}
 	var s Settings
 	s.Tint = "sea"
 	s.SetDarkTint(TintKeepin)

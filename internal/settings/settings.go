@@ -83,6 +83,10 @@ type Settings struct {
 	Backdrop Backdrop `json:"backdrop,omitzero"`
 	// Glass lets the backdrop through the cards. A newer member of schema 1.
 	Glass bool `json:"glass,omitempty"`
+	// Rows is how solid the card behind each download is in glass, in percent;
+	// 0 is none and missing means RowsDefault (RowsShare). A newer member of
+	// schema 1, for phones.
+	Rows *int `json:"rows,omitempty"`
 	// FollowPicture is whether the colors follow the picture of the video
 	// opened or downloading, and Tint shows without one. A newer member of
 	// schema 1.
@@ -399,6 +403,10 @@ func clone(s Settings) Settings {
 	if s.History != nil {
 		h := *s.History
 		s.History = &h
+	}
+	if s.Rows != nil {
+		r := *s.Rows
+		s.Rows = &r
 	}
 	if s.AutoUpdate != nil {
 		a := *s.AutoUpdate

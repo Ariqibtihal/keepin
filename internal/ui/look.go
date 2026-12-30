@@ -310,6 +310,25 @@ func GlassSwitch(l Look) {
 	})
 }
 
+// RowsChooser chooses how solid the cards behind the downloads are in glass.
+// sample draws downloads on the background in use, their cards as solid as it is
+// told, which follow the slider at once.
+func RowsChooser(l Look, sample func(percent func() int)) {
+	now := func() int { return l.Settings().RowsShare() }
+	at := ui.NewSignal(float64(ui.Untrack(now)))
+	ui.Effect(func() { at.Set(float64(now())) })
+	ui.ZStack().Style(s.Width(s.Fill), s.NoShrink(true), s.Radius(18), s.Overflow(s.Clip), s.BorderWidth(1), s.BorderColor(controlEdge), s.Background(s.Palette.Background)).
+		AccessHidden(true).Children(func() {
+		BackdropLayer(BackdropOptions{Kind: func() settings.Backdrop { return l.Settings().Backdrop }, Tint: l.Tint, Picture: l.Picture, Version: l.Version})
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(6)).Children(func() {
+			sample(func() int { return int(at.Get()) })
+		})
+	})
+	lookSlider(l, "settings.rows.share", at, 0, 100, 5, nil, settled(func() {
+		l.Change(func(st *settings.Settings) { st.SetRowsShare(int(at.Peek())) })
+	}))
+}
+
 // withKind is b with another kind, as clear as it was, or as at first.
 func withKind(b settings.Backdrop, kind string) settings.Backdrop {
 	if kind == settings.BackdropNone {

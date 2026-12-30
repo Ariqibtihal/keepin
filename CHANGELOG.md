@@ -44,6 +44,9 @@ keeps every version there listed here.
 - *Glaze*: a clear look. The background shows through the cards, light
   runs along their edges, and on Android the menu bar floats over the page, which
   bends as it passes below.
+- Android: with *Glaze*, each download lies on a card of its own. *Settings →
+  Appearance → Download cards* sets how solid the cards are, from clear to
+  solid, and shows it on your newest downloads and your background.
 - Android: several links pasted or shared at once go to the queue together, in
   the default format, once you confirm.
 - Android: a download moves aside under a finger: to the left to delete its

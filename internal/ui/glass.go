@@ -51,20 +51,37 @@ const sheen = 0.06
 // is soft already. Call it as the view is made.
 func Pane() s.Attr {
 	c := ui.Current()
-	white := func(a float32) s.Color { return s.RGBA(255, 255, 255, a) }
 	return s.Dynamic(func() s.Attr {
-		t := c.Theme()
-		if !glassy(t) {
-			return s.Background(s.Palette.Surface)
+		if t := c.Theme(); glassy(t) {
+			return pane(t, paneShare)
 		}
-		lit, rim := t.Surface, []ui.GradientStop{{Color: white(0.95), At: 0}, {Color: s.RGBA(0, 0, 0, 0.10), At: 0.4}, {Color: s.RGBA(0, 0, 0, 0.07), At: 0.7}, {Color: white(0.85), At: 1}}
-		if t.Dark {
-			lit = lit.Mix(s.Hex("#FFFFFF"), sheen)
-			rim = []ui.GradientStop{{Color: white(0.46), At: 0}, {Color: white(0.10), At: 0.35}, {Color: white(0.06), At: 0.7}, {Color: white(0.28), At: 1}}
-		}
-		return s.Of(ui.GradientFill(ui.LinearGradient{Angle: 180, From: lit.Alpha(paneShare), To: t.Surface.Alpha(paneShare)}),
-			ui.BorderGradient(ui.LinearGradient{Angle: 145, Stops: rim}))
+		return s.Background(s.Palette.Surface)
 	})
+}
+
+// RowPane is the card behind a download in a list, as solid as percent says. It
+// is there in glass only, and with 0 not at all: the row lies on the page then.
+func RowPane(percent func() int) s.Attr {
+	c := ui.Current()
+	return s.Dynamic(func() s.Attr {
+		t, n := c.Theme(), percent()
+		if !glassy(t) || n <= 0 {
+			return s.Of()
+		}
+		return s.Of(pane(t, float32(min(n, 100))/100), s.Radius(18), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.PaddingLeft(10), s.PaddingRight(2))
+	})
+}
+
+// pane is glass that keeps share of its own color.
+func pane(t *ui.Theme, share float32) s.Attr {
+	white := func(a float32) s.Color { return s.RGBA(255, 255, 255, a) }
+	lit, rim := t.Surface, []ui.GradientStop{{Color: white(0.95), At: 0}, {Color: s.RGBA(0, 0, 0, 0.10), At: 0.4}, {Color: s.RGBA(0, 0, 0, 0.07), At: 0.7}, {Color: white(0.85), At: 1}}
+	if t.Dark {
+		lit = lit.Mix(s.Hex("#FFFFFF"), sheen)
+		rim = []ui.GradientStop{{Color: white(0.46), At: 0}, {Color: white(0.10), At: 0.35}, {Color: white(0.06), At: 0.7}, {Color: white(0.28), At: 1}}
+	}
+	return s.Of(ui.GradientFill(ui.LinearGradient{Angle: 180, From: lit.Alpha(share), To: t.Surface.Alpha(share)}),
+		ui.BorderGradient(ui.LinearGradient{Angle: 145, Stops: rim}))
 }
 
 // Glassy reports whether the window's theme is of glass. It is followed.

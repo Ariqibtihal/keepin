@@ -36,7 +36,7 @@ func TestMovingBackdropsAndGlassStayLegible(t *testing.T) {
 			}
 			look := func(what string, p rgb) {
 				pane := p.mix(surface, paneShare)
-				for on, at := range map[string]rgb{"the page": p, "a card": pane, "the lit end of a card": p.mix(lit, paneShare), "the navigation": p.mix(nav, navShare), "a bar": p.mix(bg, navShare),
+				for on, at := range map[string]rgb{"the page": p, "a card": pane, "a solid card": surface, "the lit end of a solid card": lit, "the lit end of a faint card": p.mix(lit, 0.25), "the lit end of a card": p.mix(lit, paneShare), "the navigation": p.mix(nav, navShare), "a bar": p.mix(bg, navShare),
 					"a tag": pane.mix(neutral, fillShare), "a row": pane.mix(chosen, fillShare)} {
 					for _, fg := range texts {
 						if r := readable(at, fg); r < 4.5 {

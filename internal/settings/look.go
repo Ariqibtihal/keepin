@@ -103,6 +103,23 @@ type Backdrop struct {
 // ClearDefault is how clearly a backdrop shows at first.
 const ClearDefault = 75
 
+// RowsDefault is how solid the cards behind the downloads are at first.
+const RowsDefault = 50
+
+// RowsShare is how solid those cards are, in percent.
+func (s Settings) RowsShare() int {
+	if s.Rows == nil {
+		return RowsDefault
+	}
+	return *s.Rows
+}
+
+// SetRowsShare makes them as solid as percent says.
+func (s *Settings) SetRowsShare(percent int) {
+	percent = min(max(percent, 0), 100)
+	s.Rows = &percent
+}
+
 // MaxZoom is the largest Zoom of a Backdrop.
 const MaxZoom = 200
 
@@ -130,4 +147,7 @@ func normalLook(s *Settings) {
 		s.TintDark = ""
 	}
 	s.Backdrop = s.Backdrop.normal()
+	if s.Rows != nil {
+		s.SetRowsShare(*s.Rows)
+	}
 }

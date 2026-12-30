@@ -260,6 +260,21 @@ func scroll(content func()) ui.Element {
 	return page
 }
 
+// intoSight is content that has just appeared, to which the page scrolls as
+// little as shows it clear of the navigation.
+func intoSight(content func()) {
+	glassy := kui.Glassy()
+	ui.ZStack().Style(s.Width(s.Fill)).Children(func() {
+		content()
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Dynamic(func() s.Attr {
+			if glassy() {
+				return s.Bottom(-barRoom)
+			}
+			return s.Bottom(-12)
+		})).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &ui.Animation{Duration: 200 * time.Millisecond}})
+	})
+}
+
 // disabled is el while when is true: it takes no press, and lets a finger
 // through to the page, which would not follow one that set off sideways on it.
 func disabled(el ui.Element, when func() bool) ui.Element { return el.Disabled(when).IgnoreInput(when) }

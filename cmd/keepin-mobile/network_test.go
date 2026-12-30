@@ -114,6 +114,50 @@ func TestNetworkSettings(t *testing.T) {
 	}
 }
 
+// How the test of the connection went is in sight where its button is the last
+// thing above the navigation, which floats over the page in glass.
+func TestResultOfTheTestIsInSight(t *testing.T) {
+	for _, glass := range []bool{false, true} {
+		e := &routeEngine{route: netroute.New()}
+		root := t.TempDir()
+		(&settings.Store{Path: filepath.Join(root, "settings.json")}).Save(settings.Settings{SchemaVersion: 1, Language: "id", Glass: glass,
+			Network: netroute.Config{Mode: netroute.Manual, Proxy: netroute.Proxy{Kind: netroute.HTTP, Host: "127.0.0.1", Port: 1}}})
+		a := newApp(root, e, &fakePhone{})
+		tt := ui.NewTester(a.view, 390, 800)
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			a.close(ctx)
+			tt.Close()
+			a.pictures.reads.Wait()
+		})
+		shows(tt, pageSettings, a)
+		bar, ok := tt.Find("Navigasi utama")
+		if !ok {
+			t.Fatal("no navigation")
+		}
+		var button ui.Rect
+		for range 600 {
+			if button, ok = tt.Find("Uji koneksi"); ok && button.Y+button.H < bar.Y {
+				break
+			}
+			tt.Scroll(middle, 0, 10)
+			tt.Advance(50 * time.Millisecond)
+		}
+		if !ok || button.Y+button.H >= bar.Y {
+			t.Fatalf("glass %v: the button is at %+v", glass, button)
+		}
+		click(t, tt, "Uji koneksi")
+		says := func() string { text, _ := a.network.Result(); return text }
+		until(t, tt, "a result", func() bool { return ui.Untrack(says) != "" })
+		tt.Advance(time.Second)
+		line, ok := tt.Find(ui.Untrack(says))
+		if bar, _ = tt.Find("Navigasi utama"); !ok || line.Y+line.H > bar.Y {
+			t.Errorf("glass %v: the result is at %+v (%v), the navigation at %+v", glass, line, ok, bar)
+		}
+	}
+}
+
 // The phone's proxy is asked for once for a network, and a phone that does
 // not answer is asked again.
 func TestPhoneProxy(t *testing.T) {

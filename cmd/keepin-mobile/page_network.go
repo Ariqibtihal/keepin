@@ -132,16 +132,15 @@ func (a *app) networkSettings() {
 		rule()
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 0), s.Gap(8)).Children(func() {
 			disabled(button("secondary", nil, t("network.test"), f.Test).Style(s.Width(s.Fill)), f.Testing.Get)
-			says := func() string {
-				if f.Testing.Get() {
-					return t("network.testing")
-				}
-				text, _ := f.Result()
-				return text
-			}
-			ui.Show(func() bool { return says() != "" }, func() {
+			ui.Show(f.Testing.Get, func() {
+				intoSight(func() { ui.Text(t("network.testing")).Role(ui.RoleStatus).Style(mutedText()) })
+			})
+			ui.Show(func() bool { text, _ := f.Result(); return text != "" && !f.Testing.Get() }, func() {
 				failed, _ := kui.StatusColors("error")
-				ui.Text(says).Role(ui.RoleStatus).Style(mutedText(), s.When(func() bool { text, ok := f.Result(); return text != "" && !ok }, s.Of(s.TextColor(failed))))
+				intoSight(func() {
+					ui.Text(func() string { text, _ := f.Result(); return text }).Role(ui.RoleStatus).
+						Style(mutedText(), s.When(func() bool { text, ok := f.Result(); return text != "" && !ok }, s.Of(s.TextColor(failed))))
+				})
 			})
 		})
 	})

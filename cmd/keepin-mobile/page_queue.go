@@ -160,13 +160,20 @@ func jobIcon(j jobs.Job) *ui.SVG {
 }
 
 func (a *app) progress(id int) {
-	ui.ProgressBar(func() float64 {
-		switch j := a.job(id); {
-		case j.State == jobs.Downloading, j.State == jobs.Converting, !j.State.Busy():
-			return share(j)
-		}
-		return -1
-	}).Style(s.Width(s.Fill), s.Height(6)).Label(tr("Progres unduhan", "Download progress"))
+	ui.ProgressBar(func() float64 { return bar(a.job(id)) }).Style(s.Width(s.Fill), s.Height(6)).Label(tr("Progres unduhan", "Download progress"))
+}
+
+// bar is what the bar of a job shows, -1 for one that runs to and fro. That is
+// for work under way alone: what waits, was stopped or needs the user stands
+// still, also while its size is unknown.
+func bar(j jobs.Job) float64 {
+	switch {
+	case !j.State.Busy():
+		return max(share(j), 0)
+	case j.State == jobs.Downloading, j.State == jobs.Converting:
+		return share(j)
+	}
+	return -1
 }
 
 // moved tells that there is something to show of a transfer.

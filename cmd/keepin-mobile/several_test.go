@@ -7,6 +7,7 @@ import (
 
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/engine"
+	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/settings"
@@ -95,5 +96,23 @@ func TestSeveralLinks(t *testing.T) {
 	until(t, tt, "the result", func() bool { return a.lookup.Peek() != nil })
 	if a.sheet.open.Peek() || a.input.Peek() != watch || len(found) != 1 {
 		t.Errorf("field %q, %d searches", a.input.Peek(), len(found))
+	}
+}
+
+// Only work under way has a bar that runs to and fro. One of an unknown size
+// did so, too, where Keepin had stopped it or waited for the user.
+func TestBarOfAStoppedJobStandsStill(t *testing.T) {
+	for _, st := range []jobs.State{jobs.Waiting, jobs.NeedsAction, jobs.Paused, jobs.WaitingNetwork, jobs.Failed} {
+		if got := bar(jobs.Job{State: st}); got != 0 {
+			t.Errorf("%s: %v", st, got)
+		}
+		if got := bar(jobs.Job{State: st, Done: 1, Total: 4}); got != 0.25 {
+			t.Errorf("%s, a quarter done: %v", st, got)
+		}
+	}
+	for _, st := range []jobs.State{jobs.Looking, jobs.Downloading, jobs.Verifying} {
+		if got := bar(jobs.Job{State: st}); got != -1 {
+			t.Errorf("%s: %v", st, got)
+		}
 	}
 }

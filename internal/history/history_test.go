@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/fsutil"
 )
 
@@ -178,5 +181,73 @@ func TestChange(t *testing.T) {
 	got := again.Entries()
 	if len(got) != 2 || got[1].Key != "a" || got[1].Seconds != 75 || !got[1].Match("dapur", "") || got[0].Match("dapur", "") {
 		t.Fatalf("entries %+v", got)
+	}
+}
+
+// A post of pictures is one entry with several files, all in one folder. An
+// older history has none of them, and a name that leads elsewhere is not
+// Keepin's.
+func TestSeveralFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "history.json")
+	paths := []string{filepath.Join(dir, "A (1).jpg"), filepath.Join(dir, "A (2).webp")}
+	s := New(path, nil)
+	if err := s.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(Entry{Key: "a", Path: paths[0], Files: Names(paths)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(Entry{Key: "b", Path: paths[0], Files: Names(nil)}); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	s.OnChange(func() { calls++ })
+	_ = s.Change("a", func(e *Entry) { e.Files = append([]string(nil), e.Files...) })
+	if calls != 0 {
+		t.Error("the same files count as a change")
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Count(string(raw), `"files"`) != 1 {
+		t.Errorf("history.json: %s", raw)
+	}
+	again := New(path, nil)
+	if err := again.Load(); err != nil {
+		t.Fatal(err)
+	}
+	got := again.Entries()
+	if !slices.Equal(got[1].Paths(), paths) || !slices.Equal(got[0].Paths(), paths[:1]) {
+		t.Errorf("files %q, %q", got[1].Paths(), got[0].Paths())
+	}
+	if got := Types(append(paths, "a (3).jpg")); got != "JPG × 2 · WEBP × 1" || Types(paths[:1]) != "JPG" {
+		t.Errorf("types %q", got)
+	}
+	bad := Entry{Path: paths[0], Files: []string{"A (1).jpg", "..", `..\x.jpg`, "../x.jpg", "C:x.jpg", "", "."}}
+	if !slices.Equal(bad.Paths(), paths[:1]) {
+		t.Errorf("files %q", bad.Paths())
+	}
+}
+
+// The part a file holds is kept; an entry of the whole media, and one of an
+// older Keepin, has none.
+func TestPartIsKept(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "history.json")
+	s := New(p, nil)
+	e := entry(1)
+	e.Part = clip.Range{From: 80 * time.Second, To: 125 * time.Second}
+	s.Add(entry(2))
+	if err := s.Add(e); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil || strings.Count(string(raw), `"part"`) != 1 {
+		t.Fatalf("%v: %s", err, raw)
+	}
+	again := New(p, nil)
+	if err := again.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Entries(); got[0].Part != e.Part || got[1].Part.Set() {
+		t.Fatalf("entries = %+v", got)
 	}
 }

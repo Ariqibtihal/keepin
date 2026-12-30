@@ -13,10 +13,12 @@ package jobs
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/link"
 	"keepin.my.id/desktop/internal/planner"
@@ -103,10 +105,18 @@ type Job struct {
 	// Option describes the chosen format; Container is its extension's.
 	Option    planner.Option
 	HasOption bool
-	Dir       string
-	State     State
+	// Part is the part of the media asked for, the zero Range for all of
+	// it. Whole tells that the source is downloaded whole all the same, and
+	// cut here; it is known once the download began.
+	Part  clip.Range
+	Whole bool
+	Dir   string
+	State State
 	// Done and Total are bytes; Total is 0 while unknown.
 	Done, Total int64
+	// FilesDone of FilesAll are saved so far, for a post of pictures while it
+	// is downloaded; FilesAll is 0 otherwise.
+	FilesDone, FilesAll int
 	// Converted is the share done of an MP3 conversion while Converting,
 	// from 0 to 1.
 	Converted float64
@@ -120,9 +130,11 @@ type Job struct {
 	Refusal    apperr.Refusal
 	ErrDetail  string
 	RetryAfter int
-	// Path and Size describe the finished file.
-	Path string
-	Size int64
+	// Path and Size describe the finished file. Paths are those of a post of
+	// pictures, Path the first and Size all of them; nil for one file.
+	Path  string
+	Paths []string
+	Size  int64
 	// Attempt counts the runs, from 1.
 	Attempt int
 	// Duplicate marks a link already in the queue, unfinished.
@@ -149,8 +161,23 @@ type Job struct {
 	RetryAt time.Time
 }
 
-// Fraction returns the share done, or -1 while the total is unknown.
+// Files are the paths of what a finished job saved.
+func (j Job) Files() []string {
+	if len(j.Paths) > 0 {
+		return j.Paths
+	}
+	if j.Path != "" {
+		return []string{j.Path}
+	}
+	return nil
+}
+
+// Fraction returns the share done, by files where no total is told, or -1
+// while it is unknown.
 func (j Job) Fraction() float64 {
+	if j.Total <= 0 && j.FilesAll > 0 {
+		return float64(j.FilesDone) / float64(j.FilesAll)
+	}
 	if j.Total <= 0 {
 		return -1
 	}
@@ -167,6 +194,28 @@ type Summary struct {
 // ErrDuplicate is returned when the same choice is already queued and
 // unfinished: one action makes one job (PRD 4.1).
 var ErrDuplicate = errors.New("jobs: already queued")
+
+// Sized is a format of j with the size of the part asked for, an estimate,
+// where it is one.
+func (j Job) Sized(o planner.Option) planner.Option {
+	if j.Part.Set() && j.Duration > 0 && o.Size > 0 {
+		o.Size, o.SizeEstimated = max(int64(float64(o.Size)*j.Part.Length().Seconds()/j.Duration.Seconds()), 1), true
+	}
+	return o
+}
+
+// Lasts is how long the result is: the part's length where one was asked
+// for. 0 when not known.
+func (j Job) Lasts() time.Duration {
+	if !j.Part.Set() {
+		return j.Duration
+	}
+	part := j.Part
+	if j.Duration > part.From {
+		part.To = min(part.To, j.Duration)
+	}
+	return part.Length()
+}
 
 func (j *Job) describe(m *platform.Media) {
 	j.Title, j.Author, j.Duration = m.Title, m.Author, m.Duration
@@ -322,13 +371,20 @@ func (m *Manager) Running() bool {
 // AddChosen queues one download the user chose. The same choice already
 // queued and unfinished returns that job with ErrDuplicate.
 func (m *Manager) AddChosen(media *platform.Media, opt planner.Option, dir string) (Job, error) {
+	return m.AddPart(media, opt, clip.Range{}, dir)
+}
+
+// AddPart is AddChosen for a part of the media, the zero Range for all of
+// it. Two parts of one video are two downloads.
+func (m *Manager) AddPart(media *platform.Media, opt planner.Option, part clip.Range, dir string) (Job, error) {
+	part = part.Clean()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return Job{}, errors.New("jobs: closed")
 	}
 	for _, e := range m.entries {
-		if !e.job.State.Finished() && e.job.MediaID == media.ID && e.job.OptionID == opt.ID && e.job.Dir == dir {
+		if !e.job.State.Finished() && e.job.MediaID == media.ID && e.job.OptionID == opt.ID && e.job.Part == part && e.job.Dir == dir {
 			j := e.job
 			m.mu.Unlock()
 			return j, ErrDuplicate
@@ -344,6 +400,7 @@ func (m *Manager) AddChosen(media *platform.Media, opt planner.Option, dir strin
 	e.job.OptionID = opt.ID
 	e.job.Option = opt
 	e.job.HasOption = true
+	e.job.Part = part
 	e.job.Dir = dir
 	m.holdSilentLocked(e)
 	if e.job.State == Waiting {
@@ -379,7 +436,8 @@ func (m *Manager) AddLines(lines []link.Line, pref planner.Preference, dir strin
 		}
 		dup := false
 		for _, e := range m.entries {
-			if !e.job.State.Finished() && e.job.PageURL == l.Link.URL {
+			// A part of the video is not the whole of it.
+			if !e.job.State.Finished() && e.job.PageURL == l.Link.URL && !e.job.Part.Set() {
 				dup = true
 				break
 			}
@@ -623,6 +681,7 @@ func (m *Manager) StartOver(id int) {
 	e.job.Interrupted = false
 	e.job.Err, e.job.ErrDetail, e.job.RetryAfter = "", "", 0
 	e.job.Done, e.job.Total, e.job.Speed, e.job.ETA = 0, 0, 0, -1
+	e.job.FilesDone, e.job.FilesAll = 0, 0
 	m.resumeLocked(e)
 	m.mu.Unlock()
 	m.notify(true)
@@ -646,6 +705,7 @@ func (m *Manager) ChangeDir(id int, dir string) {
 	e.job.Interrupted = false
 	e.job.Err, e.job.ErrDetail = "", ""
 	e.job.Done, e.job.Total, e.job.Speed, e.job.ETA = 0, 0, 0, -1
+	e.job.FilesDone, e.job.FilesAll = 0, 0
 	m.resumeLocked(e)
 	m.mu.Unlock()
 	m.notify(true)
@@ -680,6 +740,7 @@ func (m *Manager) Retry(id int) {
 	e.job.Speed, e.job.ETA = 0, -1
 	if e.cp == nil {
 		e.job.Done, e.job.Total = 0, 0
+		e.job.FilesDone, e.job.FilesAll = 0, 0
 	}
 	e.job.Duplicate = m.duplicateLocked(e)
 	m.resumeLocked(e)
@@ -780,6 +841,9 @@ func (m *Manager) ToolReady(tool string) {
 func (m *Manager) duplicateLocked(e *entry) bool {
 	for _, o := range m.entries {
 		if o == e || o.job.State.Finished() || (o.job.Duplicate && o.job.State == NeedsAction) {
+			continue
+		}
+		if o.job.Part != e.job.Part {
 			continue
 		}
 		if e.job.Group == 0 {
@@ -1039,7 +1103,7 @@ func (m *Manager) offeredLocked(e *entry, media *platform.Media, options []plann
 
 func (m *Manager) run(ctx context.Context, e *entry, gen int) {
 	m.mu.Lock()
-	job := engine.Job{Media: e.media, Option: e.job.Option, Dir: e.job.Dir, Key: e.job.Key, Resume: e.cp,
+	job := engine.Job{Media: e.media, Option: e.job.Option, Part: e.job.Part, Dir: e.job.Dir, Key: e.job.Key, Resume: e.cp,
 		AllowNoAudio: e.job.Option.NoAudio && e.quietOK == e.job.OptionID,
 		Saved:        func(cp engine.Checkpoint) { m.checkpoint(e, gen, cp) },
 		Renewed:      func(media *platform.Media) { m.renewed(e, gen, media) }}
@@ -1076,7 +1140,7 @@ func (m *Manager) run(ctx context.Context, e *entry, gen int) {
 	e.cp, e.netTries = nil, 0
 	e.canceling, e.pausing, e.stopping = false, false, false // saved: done whatever was asked late
 	e.job.State = Done
-	e.job.Path, e.job.Size = res.Path, res.Size
+	e.job.Path, e.job.Paths, e.job.Size = res.Path, res.Paths, res.Size
 	e.job.Done = res.Downloaded
 	if e.job.Total == 0 {
 		e.job.Total = res.Downloaded
@@ -1118,7 +1182,7 @@ func (m *Manager) checkpoint(e *entry, gen int, cp engine.Checkpoint) {
 		m.mu.Unlock()
 		return
 	}
-	named := cp.Final != "" && (e.cp == nil || e.cp.Final != cp.Final)
+	named := newlyNamed(e.cp, cp)
 	if stored(&cp) > stored(e.cp) {
 		e.netTries = 0 // bytes moved: the connection is back
 	}
@@ -1134,6 +1198,14 @@ func (m *Manager) checkpoint(e *entry, gen int, cp engine.Checkpoint) {
 	m.dirty()
 }
 
+// newlyNamed reports a resume point with a claimed name that old lacks.
+func newlyNamed(old *engine.Checkpoint, cp engine.Checkpoint) bool {
+	if cp.Final == "" {
+		return false
+	}
+	return old == nil || old.Final != cp.Final || !slices.Equal(old.Files, cp.Files)
+}
+
 // failLocked takes in a failure of a run, or of a lookup, which touches no
 // saved bytes: they stay for the next try.
 func (m *Manager) failLocked(e *entry, err error, ran bool) {
@@ -1143,6 +1215,7 @@ func (m *Manager) failLocked(e *entry, err error, ran bool) {
 		// way when the run stopped is not kept (PRD 4.4).
 		if e.cp != nil && !e.job.State.Finished() {
 			e.job.Done = stored(e.cp)
+			e.job.FilesDone, e.job.FilesAll = savedFiles(e.job.Option, e.cp)
 		}
 	}()
 	if e.canceling {
@@ -1164,7 +1237,7 @@ func (m *Manager) failLocked(e *entry, err error, ran bool) {
 		return
 	}
 	switch code {
-	case apperr.Offline:
+	case apperr.Offline, apperr.ProxyFailed, apperr.NameFailed:
 		// Cut off: wait for the connection and try again by itself, from
 		// what was saved (PRD 4.4, 8.2).
 		e.job.State, e.job.Err, e.job.ErrDetail = WaitingNetwork, code, err.Error()
@@ -1226,7 +1299,7 @@ func (m *Manager) progress(e *entry, gen int, p engine.Progress) {
 	}
 	st := stageStates[p.Stage]
 	changed := st != e.job.State
-	e.job.State = st
+	e.job.State, e.job.Whole = st, p.Whole
 	e.job.Pausable = st == Downloading && pausable(e.job.Option)
 	now := m.Now()
 	if st == Downloading {
@@ -1236,6 +1309,7 @@ func (m *Manager) progress(e *entry, gen int, p engine.Progress) {
 			e.still.Reset(m.Still)
 		}
 		e.job.Done, e.job.Total = p.Done, p.Total
+		e.job.FilesDone, e.job.FilesAll = p.FilesDone, p.FilesAll
 		switch {
 		case e.lastAt.IsZero():
 			e.lastAt, e.lastNow = now, p.Done

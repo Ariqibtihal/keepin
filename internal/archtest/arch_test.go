@@ -17,6 +17,7 @@ import (
 // core lists the shared packages, relative to internal/.
 var core = []string{
 	"apperr",
+	"clip",
 	"components",
 	"diag",
 	"engine",
@@ -33,6 +34,7 @@ var core = []string{
 	"media/mpegts",
 	"media/webm",
 	"pictures",
+	"netroute",
 	"planner",
 	"platform",
 	"platform/bilibili",
@@ -52,6 +54,7 @@ var core = []string{
 	"update",
 	"owned",
 	"varfont",
+	"xz",
 }
 
 // forbidden are imports the core must not take: OS-specific APIs, process

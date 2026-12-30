@@ -399,9 +399,12 @@ func TestErrorsMapToCodes(t *testing.T) {
 		"ERROR: [twitter] 1: Unable to download webpage: HTTP Error 404: Not Found":                                                    apperr.Unavailable,
 		"ERROR: [generic] Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>":                                apperr.Offline,
 		"ERROR: [youtube] x: This video is private":                                                                                    apperr.Restricted,
+		"ERROR: [twitter] 1: Unable to download JSON metadata: HTTP Error 503: Service Unavailable":                                    apperr.ServiceDown,
+		"ERROR: [twitter] 1: Could not retrieve guest token":                                                                           apperr.ServiceDown,
+		"ERROR: [twitter] 1: Error(s) while querying API: Dependency: Unspecified":                                                     apperr.ServiceDown,
 		"ERROR: [youtube] x: something new":                                                                                            apperr.Internal,
 	} {
-		err := classify([]byte("WARNING: noise\n" + line + "\n"))
+		err := classify([]byte("WARNING: noise\n"+line+"\n"), false)
 		if apperr.CodeOf(err) != want {
 			t.Errorf("%q → %v, want %s", line, err, want)
 		}
@@ -508,6 +511,33 @@ func TestRunCachesAreTemporary(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(root); len(entries) != 0 {
 		t.Fatalf("the run's folder stayed: %v", entries)
+	}
+}
+
+// A download that is ended early leaves nothing of yt-dlp either, which on
+// Linux unpacks itself into TMPDIR.
+func TestDownloadLeavesNoTemporaryFiles(t *testing.T) {
+	root, unpacked := t.TempDir(), ""
+	cl := client(&fakeRunner{}, nil, components.YtDlp)
+	cl.TempRoot = root
+	cl.Runner = &seqRunner{fn: func(c tool.Command) error {
+		for _, kv := range c.Env {
+			if dir, ok := strings.CutPrefix(kv, "TMPDIR="); ok {
+				unpacked = filepath.Join(dir, "_MEI1", "lib")
+				os.MkdirAll(unpacked, 0o755)
+				os.WriteFile(filepath.Join(unpacked, "libpython.so"), []byte("x"), 0o644)
+			}
+		}
+		return context.Canceled
+	}}
+	if err := cl.Download(t.Context(), "https://www.tiktok.com/@a/video/1", "x", filepath.Join(t.TempDir(), "x.mp4"), nil); err == nil {
+		t.Fatal("no error")
+	}
+	if !strings.HasPrefix(unpacked, root) {
+		t.Fatalf("unpacks into %q", unpacked)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Errorf("left %v", entries)
 	}
 }
 
@@ -862,7 +892,7 @@ func TestJSRuntimesPOTCookiesAndIPFamilies(t *testing.T) {
 	}
 
 	// VerifyHuman refusal is preserved by classify().
-	botErr := classify([]byte("ERROR: [youtube] x: Sign in to confirm you're not a bot\n"))
+	botErr := classify([]byte("ERROR: [youtube] x: Sign in to confirm you're not a bot\n"), false)
 	if apperr.RefusalOf(botErr) != apperr.VerifyHuman {
 		t.Fatalf("classify bot error Refusal = %v, want VerifyHuman", apperr.RefusalOf(botErr))
 	}

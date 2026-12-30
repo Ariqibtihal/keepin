@@ -77,3 +77,19 @@ func TestClaimNeverOverwrites(t *testing.T) {
 		t.Fatalf("claimed %v", got)
 	}
 }
+
+// What a name says of the part it holds stays, however long the title.
+func TestSafeNameKeepsItsSuffix(t *testing.T) {
+	const part = " (1.20-2.05)"
+	for title, want := range map[string]string{"Klip": "Klip" + part, "CON": "CON" + part, "": "x" + part, "Selesai...": "Selesai" + part} {
+		if got := SafeNameWith(title, "x", part); got != want {
+			t.Errorf("%q: %q, want %q", title, got, want)
+		}
+	}
+	for _, r := range []string{"a", "ä", "動", "🎵"} {
+		got := SafeNameWith(strings.Repeat(r, 300), "x", part)
+		if !strings.HasSuffix(got, r+part) || utf8.RuneCountInString(got) > maxNameRunes || len(got) > maxNameBytes || !utf8.ValidString(got) {
+			t.Errorf("%q cut to %q", r, got)
+		}
+	}
+}

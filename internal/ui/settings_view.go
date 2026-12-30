@@ -53,7 +53,7 @@ func settingsScreen(m *Model) {
 							ui.Text(m.t("settings.notify")).Style(bodyText, s.TextColor(s.Palette.TextMuted))
 							ui.Text(m.t("settings.notify.note")).Style(metaText)
 						})
-						ui.Switch(on, "").Label(m.t("settings.notify")).OnChange(func() {
+						toggle(on).Label(m.t("settings.notify")).OnChange(func() {
 							if on.Peek() != m.notify.Peek() {
 								m.setNotify(on.Peek())
 							}
@@ -89,8 +89,16 @@ func settingsScreen(m *Model) {
 						ui.Text(m.t("settings.tint")).Style(bodyText)
 						ui.Text(m.t("settings.tint.note")).Style(metaText)
 					})
-					tintPicker(m)
+					TintChooser(m.chooser(func() int { return lookColumns(m) }))
 				})
+				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.PaddingY(6)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+						ui.Text(m.t("settings.backdrop")).Style(bodyText)
+						ui.Text(m.t("settings.backdrop.note")).Style(metaText)
+					})
+					BackdropChooser(m.chooser(func() int { return min(lookColumns(m), 5) }))
+				})
+				GlassSwitch(m.chooser(nil))
 				follow := ui.NewSignal(m.follow.Peek())
 				ui.Effect(func() { follow.Set(m.follow.Get()) }) // back to what is saved
 				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.PaddingY(6)).Children(func() {
@@ -98,7 +106,7 @@ func settingsScreen(m *Model) {
 						ui.Text(m.t("settings.follow")).Style(bodyText, s.TextColor(s.Palette.TextMuted))
 						ui.Text(m.t("settings.follow.note")).Style(metaText)
 					})
-					ui.Switch(follow, "").Label(m.t("settings.follow")).OnChange(func() {
+					toggle(follow).Label(m.t("settings.follow")).OnChange(func() {
 						if follow.Peek() != m.follow.Peek() {
 							m.follow.Set(follow.Peek())
 							m.save()
@@ -114,6 +122,9 @@ func settingsScreen(m *Model) {
 				})
 			})
 
+			if m.d.Network != nil {
+				group(m.t("network.title"), func() { networkGroup(m) })
+			}
 			group(m.t("settings.components"), func() { componentsGroup(m) })
 			group(m.t("settings.privacy"), func() {
 				ui.Text(m.t("settings.privacy.note")).Style(mutedText)
@@ -125,7 +136,7 @@ func settingsScreen(m *Model) {
 						ui.Text(m.t("settings.history")).Style(bodyText, s.FontWeight(s.Medium))
 						ui.Text(m.t("settings.history.note")).Style(metaText)
 					})
-					ui.Switch(on, "").Label(m.t("settings.history")).OnChange(func() {
+					toggle(on).Label(m.t("settings.history")).OnChange(func() {
 						if on.Peek() != m.keepHist.Peek() {
 							m.setKeepHistory(on.Peek())
 						}
@@ -313,7 +324,7 @@ func updateChecks(m *Model) {
 			ui.Text(m.t("settings.update.auto")).Style(bodyText, s.FontWeight(s.Medium))
 			ui.Text(m.t("settings.update.auto.note")).Style(metaText)
 		})
-		ui.Switch(on, "").Label(m.t("settings.update.auto")).OnChange(func() {
+		toggle(on).Label(m.t("settings.update.auto")).OnChange(func() {
 			if on.Peek() != m.autoUpd.Peek() {
 				m.setAutoUpdate(on.Peek())
 			}
@@ -335,6 +346,8 @@ func updateChecks(m *Model) {
 				return i18n.F(l, "settings.update.lastfailed."+st.Failure, st.FailedAt.Local().Format("2006-01-02 15:04"))
 			case st.Available != nil && st.Ready != "":
 				return i18n.F(l, "settings.update.ready", st.Available.Version)
+			case st.Available != nil && m.d.Linux:
+				return i18n.F(l, "update.told.title", st.Available.Version) + " · " + i18n.T(l, "update.told.how")
 			case st.Available != nil:
 				return i18n.F(l, "settings.update.available", st.Available.Version, i18n.Size(l, st.Available.Size))
 			case !st.CheckedAt.IsZero():
@@ -345,7 +358,7 @@ func updateChecks(m *Model) {
 		// What the release offered changes, from its signed notes address.
 		ui.Show(func() bool {
 			st := m.upd.Get()
-			return st.Available != nil && st.Available.Notes != "" && m.d.OpenURL != nil
+			return st.Available != nil && st.Available.Notes != "" && m.d.OpenURL != nil && !m.d.Linux
 		}, func() {
 			button("ghost", nil, m.t("settings.update.notes"), func() {
 				if st := m.upd.Peek(); st.Available != nil {
@@ -353,7 +366,11 @@ func updateChecks(m *Model) {
 				}
 			}).Style(smallPill)
 		})
-		ui.Show(func() bool { st := m.upd.Get(); return st.Available != nil && st.Ready == "" && m.updBusy.Get() == "" }, func() {
+		releaseButton(m)
+		ui.Show(func() bool {
+			st := m.upd.Get()
+			return st.Available != nil && st.Ready == "" && m.updBusy.Get() == "" && !m.d.Linux
+		}, func() {
 			button("primary", iconDownload, m.t("settings.update.download"), m.downloadUpdate).Style(smallPill)
 		})
 		// Restarting is offered once the queue is done: an update never

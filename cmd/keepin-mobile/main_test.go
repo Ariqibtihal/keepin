@@ -32,6 +32,7 @@ import (
 // fakePhone records what the app asks of the phone.
 type fakePhone struct {
 	mu         sync.Mutex
+	savesPower bool
 	shows      []phone.Work
 	idles      int
 	finished   []string
@@ -44,19 +45,32 @@ type fakePhone struct {
 	themes     []string
 	texts      phone.Texts
 	folder     phone.Folder
+	languages  []string
 	copied     []string // "folder name"
+	shared     []string // paths
 	draw       func(from, to string) (phone.Picture, error)
+	picture    func(to string) (bool, error)
 	install    func(path string) (bool, error)
 	bgSnapshot func(interpreterJS, program, globalName string) (string, error)
 	bgMint     func(integrityTokenB64, contentBinding string) (string, error)
 	old        bool // before Android 10
 	updates    []phone.Updates
 	decoders   func() (phone.Decoders, error)
+	proxy      func() (phone.Proxy, error)
+}
+
+func (p *fakePhone) Proxy() (phone.Proxy, error) {
+	if p.proxy == nil {
+		return phone.Proxy{}, nil
+	}
+	return p.proxy()
 }
 
 func (p *fakePhone) Dress(theme string, t phone.Texts) {
 	p.themes, p.texts = append(p.themes, theme), t
 }
+func (p *fakePhone) Languages() []string { return p.languages }
+func (p *fakePhone) SavesPower() bool    { p.mu.Lock(); defer p.mu.Unlock(); return p.savesPower }
 func (p *fakePhone) Draw(_ context.Context, from, to string, _ int) (phone.Picture, error) {
 	if p.draw == nil {
 		return phone.Picture{}, errors.New("no decoder")
@@ -64,6 +78,12 @@ func (p *fakePhone) Draw(_ context.Context, from, to string, _ int) (phone.Pictu
 	return p.draw(from, to)
 }
 func (p *fakePhone) PickFolder(context.Context) (phone.Folder, error) { return p.folder, nil }
+func (p *fakePhone) PickPicture(_ context.Context, to string, _ int) (bool, error) {
+	if p.picture == nil {
+		return false, nil
+	}
+	return p.picture(to)
+}
 func (p *fakePhone) CopyTo(_ context.Context, folder, _, name, _ string) error {
 	if p.copyWait != nil {
 		<-p.copyWait
@@ -98,7 +118,12 @@ func (p *fakePhone) SaveCopy(string, string) (string, error) {
 	p.copies++
 	return "content://copy", nil
 }
-func (p *fakePhone) Share(string) error        { return nil }
+func (p *fakePhone) Share(paths []string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.shared = append(p.shared, paths...)
+	return nil
+}
 func (p *fakePhone) Play(string, string) error { return errors.New("no player") }
 func (p *fakePhone) Install(_ context.Context, path string) (bool, error) {
 	return p.install(path)
@@ -289,13 +314,24 @@ func TestSweep(t *testing.T) {
 func TestPhoneInput(t *testing.T) {
 	// The phone's own engine tells which platforms it reads; no lookup starts.
 	a, tt := startEngine(t, t.TempDir(), newEngine(), &fakePhone{})
-	if tt.Click("Cari") == nil && a.status.Peek() != "" {
-		t.Fatal("searching is offered without a link")
-	}
+	missing := func() bool { return tt.HasText("Tempel tautan videonya dulu") }
 	a.check() // the keyboard's key
-	tt.Frame()
-	if a.looking.Peek() || !tt.HasText("Tempel tautan videonya dulu") {
+	if tt.Frame(); a.looking.Peek() || missing() {
 		t.Fatalf("empty field: %q", tt.Texts())
+	}
+	click(t, tt, "Cari")
+	if a.looking.Peek() || !missing() {
+		t.Fatalf("searching without a link: %q", tt.Texts())
+	}
+	a.input.Set("https://")
+	if tt.Frame(); missing() {
+		t.Error("the message stays with something in the field")
+	}
+	a.input.Set("")
+	tt.Frame()
+	click(t, tt, "Cari")
+	if tt.Advance(5 * time.Second); missing() {
+		t.Error("the message stays")
 	}
 	for _, name := range []string{"TikTok", "Facebook", "YouTube"} {
 		if !tt.HasText(name) {
@@ -418,13 +454,13 @@ func TestDownload(t *testing.T) {
 		t.Fatal("deleted before the user confirmed")
 	}
 	click(t, tt, "Ya, hapus")
-	until(t, tt, "the entry of a file that is gone", func() bool { return tt.HasText("File sudah dihapus") })
+	until(t, tt, "empty list", func() bool { return tt.HasText("Belum ada unduhan") })
 	if _, err := os.Stat(filepath.Join(dir, "Video uji.m4a")); err == nil {
 		t.Fatal("the file is still there")
 	}
-	tt.Advance(time.Second)
-	act(t, tt, "Video uji", "Hapus dari riwayat")
-	until(t, tt, "empty list", func() bool { return tt.HasText("Belum ada unduhan") })
+	if n := len(a.queue.Snapshot()); n != 0 || len(a.listed.Peek()) != 0 {
+		t.Errorf("%d in the queue, the history has %+v", n, a.listed.Peek())
+	}
 }
 
 // notices are the notifications asked for so far.

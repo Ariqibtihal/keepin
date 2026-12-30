@@ -93,14 +93,25 @@ func stateBadge(j jobs.Job) (text, kind string) {
 	return tr("Perlu tindakan", "Needs you"), "warning"
 }
 
-// about names the platform and the format chosen: "TikTok · 1080p · MP4".
+// about names the platform, the format chosen and the part asked for:
+// "TikTok · 1080p · MP4 · 1:20–2:05".
 func about(j jobs.Job) string {
 	parts := []string{link.Platform(j.Platform).Name()}
 	if j.HasOption {
 		if j.Option.Kind == planner.Video && j.Option.Class > 0 {
 			parts = append(parts, planner.ClassLabel(j.Option.Class))
 		}
-		parts = append(parts, strings.ToUpper(string(j.Option.Container)))
+		if j.Option.Kind == planner.Photo {
+			parts = append(parts, kui.PhotosName(lang(), j.Option))
+		} else {
+			parts = append(parts, strings.ToUpper(string(j.Option.Container)))
+		}
+	}
+	if j.Part.Set() {
+		parts = append(parts, partText(j.Part))
+		if j.Whole && j.State == jobs.Downloading {
+			parts = append(parts, i18n.T(lang(), "state.whole"))
+		}
 	}
 	return strings.Join(parts, " · ")
 }
@@ -114,6 +125,9 @@ func figures(j jobs.Job) (bytes, pace string) {
 	bytes = size(j.Done)
 	if j.Total > 0 {
 		bytes += " / " + size(j.Total)
+	}
+	if files := partsText(j); files != "" {
+		bytes += " · " + files
 	}
 	if j.State != jobs.Downloading {
 		return bytes, ""
@@ -136,6 +150,9 @@ func jobMedia(j jobs.Job) string {
 }
 
 func jobIcon(j jobs.Job) *ui.SVG {
+	if j.HasOption && j.Option.Kind == planner.Photo {
+		return iconGallery
+	}
 	if j.HasOption && j.Option.Kind == planner.Audio {
 		return iconMusic
 	}
@@ -143,18 +160,25 @@ func jobIcon(j jobs.Job) *ui.SVG {
 }
 
 func (a *app) progress(id int) {
-	ui.ProgressBar(func() float64 {
-		switch j := a.job(id); {
-		case j.State == jobs.Downloading, j.State == jobs.Converting, !j.State.Busy():
-			return share(j)
-		}
-		return -1
-	}).Style(s.Width(s.Fill), s.Height(6)).Label(tr("Progres unduhan", "Download progress"))
+	ui.ProgressBar(func() float64 { return bar(a.job(id)) }).Style(s.Width(s.Fill), s.Height(6)).Label(tr("Progres unduhan", "Download progress"))
+}
+
+// bar is what the bar of a job shows, -1 for one that runs to and fro. That is
+// for work under way alone: what waits, was stopped or needs the user stands
+// still, also while its size is unknown.
+func bar(j jobs.Job) float64 {
+	switch {
+	case !j.State.Busy():
+		return max(share(j), 0)
+	case j.State == jobs.Downloading, j.State == jobs.Converting:
+		return share(j)
+	}
+	return -1
 }
 
 // moved tells that there is something to show of a transfer.
 func moved(j jobs.Job) bool {
-	return j.State.Busy() || j.Total > 0 && j.Done > 0 && !j.State.Finished()
+	return j.State.Busy() || (j.Total > 0 && j.Done > 0 || j.FilesDone > 0) && !j.State.Finished()
 }
 
 // share is what is done of the step a job is at, or -1 while unknown.
@@ -241,7 +265,7 @@ func (a *app) jobActions(j jobs.Job) {
 	}
 	if j.State == jobs.NeedsAction && len(j.Options) > 0 {
 		ui.Text(tr("Pilih format lain", "Choose another format")).Style(font(14), s.FontWeight(s.Semibold))
-		choices(j.Options, "", func(int) bool { return false }, func(i int) { _ = q.Choose(id, j.Options[i].ID) })
+		choices(j.Options, "", j.Sized, func(int) bool { return false }, func(i int) { _ = q.Choose(id, j.Options[i].ID) })
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
 		act := func(kind string, ic *ui.SVG, label string, fn func()) {
@@ -251,7 +275,11 @@ func (a *app) jobActions(j jobs.Job) {
 		switch {
 		case j.State == jobs.Done:
 			// Its file, unless the user deleted it meanwhile.
-			act("secondary", iconPlay, tr("Putar", "Play"), func() { a.playHere(a.saved(j)) })
+			ic, show := iconPlay, tr("Putar", "Play")
+			if j.Option.Kind == planner.Photo {
+				ic, show = iconGallery, tr("Lihat", "Show")
+			}
+			act("secondary", ic, show, func() { a.playHere(a.saved(j)) })
 			act("ghost", nil, tr("Hapus dari antrean", "Remove from the queue"), func() { q.Remove(id) })
 			return
 		case j.State == jobs.Downloading && j.Pausable, j.State == jobs.Waiting, j.State == jobs.Looking:

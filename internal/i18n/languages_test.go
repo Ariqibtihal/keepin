@@ -20,17 +20,32 @@ func TestLanguages(t *testing.T) {
 		if l.Lang == ID || l.Lang == EN {
 			continue
 		}
-		if _, err := os.Stat("lang_" + string(l.Lang) + ".go"); err != nil || len(l.texts) == 0 {
+		if _, err := os.Stat("lang_" + string(l.Lang) + ".go"); err != nil || l.texts == nil || len(l.texts()) == 0 {
 			t.Errorf("%s has no texts registered: %v", l.Lang, err)
 		}
 	}
-	if want := []string{"id", "en", "es", "ru", "hi", "pt-BR", "zh-CN"}; !slices.Equal(codes, want) {
+	if want := []string{"id", "en", "es", "ru", "hi", "pt-BR", "zh-CN", "ms", "vi", "th", "fil", "ja", "ko", "de", "fr", "it", "tr"}; !slices.Equal(codes, want) {
 		t.Errorf("languages %q, want %q", codes, want)
 	}
 	files, _ := os.ReadDir(".")
 	for _, f := range files {
 		if code, ok := strings.CutPrefix(f.Name(), "lang_"); ok && !slices.Contains(codes, strings.TrimSuffix(code, ".go")) {
 			t.Errorf("%s is of no language registered", f.Name())
+		}
+	}
+}
+
+// A new profile speaks the device's language.
+func TestBest(t *testing.T) {
+	for _, c := range []struct {
+		tags string
+		want Lang
+	}{{"", ID}, {"id-ID", ID}, {"in_ID", ID}, {"en-GB", EN}, {"es-419 en", ES}, {"pt-PT", PT}, {"zh-Hans-CN", ZH}, {"zh", ZH},
+		{"zh-Hant-TW en-US", EN}, {"zh-TW id", ID}, {"RU-ru", RU}, {"sw-KE", EN}, {"sw-KE hi-IN", HI},
+		{"ms-MY", MS}, {"vi_VN", VI}, {"th-TH", TH}, {"fil-PH", FIL}, {"tl", FIL}, {"ja-JP", JA}, {"ko-KR", KO}, {"de-AT", DE}, {"fr-CA", FR},
+		{"it-CH", IT}, {"tr-TR", TR}} {
+		if got := Best(strings.Fields(c.tags)); got != c.want {
+			t.Errorf("%q: %s, want %s", c.tags, got, c.want)
 		}
 	}
 }
@@ -44,7 +59,7 @@ func TestTranslations(t *testing.T) {
 		}
 	}
 	for _, l := range Languages()[2:] {
-		for k, text := range l.texts {
+		for k, text := range l.texts() {
 			e, ok := catalog[k]
 			if !ok {
 				t.Errorf("%s: no text has the key %q", l.Lang, k)
@@ -52,7 +67,7 @@ func TestTranslations(t *testing.T) {
 				t.Errorf("%s: %s: %v", l.Lang, k, err)
 			}
 		}
-		missing := slices.DeleteFunc(Keys(), func(k string) bool { return l.texts[k] != "" })
+		missing := slices.DeleteFunc(Keys(), func(k string) bool { return l.text(k) != "" })
 		slices.Sort(missing)
 		if len(missing) > 0 && TranslationsComplete {
 			t.Errorf("%s lacks %d texts: %q", l.Lang, len(missing), missing)
@@ -95,7 +110,9 @@ func TestFurtherLanguages(t *testing.T) {
 		lang         Lang
 		decimal, day string
 	}{{ID, "8,2", "5 Desember 2026"}, {EN, "8.2", "5 December 2026"}, {ES, "8,2", "diciembre"}, {RU, "8,2", "декабря"},
-		{HI, "8.2", "दिसंबर"}, {PT, "8,2", "dezembro"}, {ZH, "8.2", "2026年12月5日"}} {
+		{HI, "8.2", "दिसंबर"}, {PT, "8,2", "dezembro"}, {ZH, "8.2", "2026年12月5日"},
+		{MS, "8.2", "Disember"}, {VI, "8,2", "12"}, {TH, "8.2", "ธันวาคม"}, {FIL, "8.2", "Disyembre"}, {JA, "8.2", "2026年12月5日"},
+		{KO, "8.2", "2026년 12월 5일"}, {DE, "8,2", "5. Dezember 2026"}, {FR, "8,2", "5 décembre 2026"}, {IT, "8,2", "5 dicembre 2026"}, {TR, "8,2", "5 Aralık 2026"}} {
 		if got := Size(c.lang, 8_200_000); !strings.HasPrefix(got, c.decimal) {
 			t.Errorf("%s: %q", c.lang, got)
 		}
@@ -109,7 +126,7 @@ func TestFurtherLanguages(t *testing.T) {
 	if TimeOfDay(ID, day) != "21.07" || TimeOfDay(EN, day) != "21:07" {
 		t.Errorf("%q, %q", TimeOfDay(ID, day), TimeOfDay(EN, day))
 	}
-	bare := Language{Lang: "xx", Name: "Bare", texts: map[string]string{"nav.queue": "X"}}
+	bare := Language{Lang: "xx", Name: "Bare", texts: func() map[string]string { return map[string]string{"nav.queue": "X"} }}
 	languages = append(languages, bare)
 	defer func() { languages = languages[:len(languages)-1] }()
 	if T("xx", "nav.queue") != "X" || T("xx", "nav.history") != "History" || Translated("xx", "nav.history") != "" ||

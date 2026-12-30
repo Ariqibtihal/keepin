@@ -236,7 +236,7 @@ func playerBar(p Playback, w PlayerWords, touch, whole bool, toggle, stir, full 
 			}
 			pt.Fill(ui.Rect{X: r.X, Y: y - thick/2, W: r.W, H: thick}, playerTrack, thick/2)
 			pt.Fill(ui.Rect{X: r.X, Y: y - thick/2, W: x - r.X + knob/2, H: thick}, accent, thick/2)
-			pt.Fill(ui.Rect{X: x, Y: y - knob/2, W: knob, H: knob}, accent, knob/2)
+			disc(pt, x+knob/2, y, knob, accent)
 		})
 		ui.Effect(func() { at.Get(); length(); line.Repaint() })
 		ui.Text(func() string {

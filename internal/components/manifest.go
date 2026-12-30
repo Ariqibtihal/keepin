@@ -3,7 +3,7 @@
 // the user agrees to that component, from the version Keepin approves, and
 // is run only after its size, official SHA-256 and identity check out.
 //
-// The approved versions are a manifest embedded in Keepin.exe (owner's
+// The approved versions are a manifest embedded in Keepin (owner's
 // decision for Phase 3; Phase 5 adds a signed online manifest). Each names
 // the publisher's repository, the release asset, its size in bytes and its
 // SHA-256 as the publisher's own checksum list states it. Installing reads
@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"runtime"
 	"strings"
 )
 
@@ -37,6 +38,10 @@ const (
 // Release is one approved version of a component.
 type Release struct {
 	Name Name `json:"name"`
+	// OS and Arch are the system the release runs on, as Go names them.
+	// Without them it is Windows on x64.
+	OS   string `json:"os,omitempty"`
+	Arch string `json:"arch,omitempty"`
 	// Publisher is the repository that publishes the release; a change of
 	// publisher needs the user's decision again (PRD 9.3).
 	Publisher string `json:"publisher"`
@@ -48,7 +53,8 @@ type Release struct {
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 	Sums   Sums   `json:"sums"`
-	// Archive is "zip" for an archive, empty for a plain executable.
+	// Archive is "zip" or "tar.xz" for an archive, empty for a plain
+	// executable.
 	Archive string `json:"archive,omitempty"`
 	// Files are what is kept: archive entries (or the asset itself) and
 	// their names in the component's folder. Nothing else is extracted.
@@ -89,8 +95,16 @@ type Probe struct {
 //go:embed manifest.json keys/*.asc
 var embedded embed.FS
 
-// Manifest returns the approved releases embedded in Keepin.
-func Manifest() ([]Release, error) {
+// tarXZ is the Archive of FFmpeg's builds for Linux.
+const tarXZ = "tar.xz"
+
+// Manifest returns the approved releases embedded in Keepin for the system
+// it runs on.
+func Manifest() ([]Release, error) { return ManifestFor(runtime.GOOS, runtime.GOARCH) }
+
+// ManifestFor returns the approved releases for a system, as Go names it.
+// Windows on ARM runs those for x64.
+func ManifestFor(goos, goarch string) ([]Release, error) {
 	raw, err := embedded.ReadFile("manifest.json")
 	if err != nil {
 		return nil, err
@@ -105,12 +119,30 @@ func Manifest() ([]Release, error) {
 	if m.SchemaVersion != 1 {
 		return nil, fmt.Errorf("components: manifest schema %d", m.SchemaVersion)
 	}
+	var out []Release
 	for _, r := range m.Releases {
 		if err := r.validate(); err != nil {
 			return nil, err
 		}
+		if r.OS == goos && r.Arch == goarch || r.OS == "" && goos == "windows" {
+			out = append(out, r)
+		}
 	}
-	return m.Releases, nil
+	if len(out) == 0 {
+		return nil, fmt.Errorf("components: none for %s on %s", goos, goarch)
+	}
+	return out, nil
+}
+
+// System names the system the release runs on, the same in every language.
+func (r Release) System() string {
+	switch r.OS + "/" + r.Arch {
+	case "linux/amd64":
+		return "Linux x64"
+	case "linux/arm64":
+		return "Linux ARM64"
+	}
+	return "Windows x64"
 }
 
 // key returns an embedded publisher key.
@@ -135,7 +167,9 @@ func (r Release) validate() error {
 		return bad("the URL does not end in the asset's name")
 	case r.Size <= 0 || len(r.SHA256) != 64 || strings.ToLower(r.SHA256) != r.SHA256:
 		return bad("size and lowercase SHA-256 are required")
-	case r.Archive != "" && r.Archive != "zip":
+	case (r.OS == "") != (r.Arch == ""):
+		return bad("a system needs its architecture")
+	case r.Archive != "" && r.Archive != "zip" && r.Archive != tarXZ:
 		return bad("unknown archive type")
 	case len(r.Files) == 0 || len(r.Probes) == 0:
 		return bad("files and probes are required")
@@ -152,7 +186,7 @@ func (r Release) validate() error {
 		}
 		exe = exe || f.To == r.Exe
 	}
-	if !exe || !strings.HasSuffix(strings.ToLower(r.Exe), ".exe") {
+	if !exe || r.OS == "" && !strings.HasSuffix(strings.ToLower(r.Exe), ".exe") {
 		return bad("the executable must be one of the files")
 	}
 	return nil

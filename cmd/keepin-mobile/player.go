@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -101,8 +102,14 @@ func (p *playback) told(st phone.PlayerState) {
 	p.ended.Set(st.Ended)
 	p.drawn.Set(st.Picture && st.Drawn)
 	p.muted.Set(st.Muted)
-	p.at.Set(st.Position)
-	p.length.Set(st.Duration)
+	at, length := st.Position, st.Duration
+	if part := p.row.Part; part.Set() && !p.found {
+		// Android counts what the file holds before its start and never shows.
+		length = min(length, part.To-part.From)
+		at = min(at, length)
+	}
+	p.at.Set(at)
+	p.length.Set(length)
 	if st.Picture && st.Width > 0 && st.Height > 0 {
 		p.shape.Set(float32(st.Width) / float32(st.Height))
 	}
@@ -199,20 +206,37 @@ func (p *playback) aspect() float32 {
 	return 16.0 / 9
 }
 
-// saved is the row of a finished job's file.
+// saved is the row of a finished job's files.
 func (a *app) saved(j jobs.Job) row {
-	name := filepath.Base(j.Path)
+	name, names := filepath.Base(j.Path), history.Names(j.Paths)
+	var there []string
 	for _, r := range a.files.Peek() {
-		if r.Name == name {
+		if len(names) < 2 && r.Name == name {
 			return r
 		}
+		if slices.Contains(names, r.Name) {
+			if len(r.Files) > 0 {
+				return r
+			}
+			// Without an entry each file of a post has a row of its own.
+			there = append(there, r.Name)
+		}
 	}
-	return row{Entry: history.Entry{Key: j.Key, Title: j.Title, Ext: strings.ToLower(filepath.Ext(name))}, Name: name}
+	names = slices.DeleteFunc(names, func(n string) bool { return !slices.Contains(there, n) })
+	if len(names) > 0 {
+		name = names[0]
+	}
+	return row{Entry: history.Entry{Key: j.Key, Title: j.Title, Author: j.Author, Platform: j.Platform, Format: formatName(j), Size: j.Size,
+		Path: j.Path, Files: history.Names(j.Paths), Ext: strings.ToLower(filepath.Ext(name))}, Name: name, Names: names}
 }
 
-// playHere plays a saved file inside Keepin. Only what lies in Keepin's own
-// folder does.
+// playHere plays a saved file inside Keepin, or shows a picture. Only what
+// lies in Keepin's own folder does.
 func (a *app) playHere(r row) {
+	if r.photo() {
+		a.look(r)
+		return
+	}
 	if a.player.open == nil {
 		a.play(r)
 		return

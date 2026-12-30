@@ -65,7 +65,8 @@ func Play(path, mime string) error {
 }
 
 // Gallery copies the file at path into the phone's shared media under name:
-// videos into Movies/Keepin and audio into Music/Keepin, where galleries and
+// videos into Movies/Keepin, pictures into Pictures/Keepin and audio into
+// Music/Keepin, where galleries and
 // players find them and where they stay when Keepin is removed. It returns
 // the folder. Before Android 10 it reports errors.ErrUnsupported.
 func Gallery(ctx context.Context, path, name, mime string) (string, error) {
@@ -122,6 +123,15 @@ func Draw(ctx context.Context, from, to string, side int) (Picture, error) {
 	return p, err
 }
 
+// PickPicture asks the user for a picture and writes it, upright, as a JPEG to
+// the file at to, no longer than side. It returns false when the user goes
+// back.
+func PickPicture(ctx context.Context, to string, side int) (bool, error) {
+	var chosen bool
+	err := mygo.Native(id).Call(ctx, "pickPicture", map[string]any{"to": to, "side": side}, &chosen)
+	return chosen, err
+}
+
 // Install hands the APK at path, a newer Keepin, to Android's installer,
 // which asks the user. Android first wants the user to allow Keepin to
 // install apps: Install returns false when they do not. Android may end the
@@ -148,12 +158,32 @@ func ReadDecoders() (Decoders, error) {
 	return d, err
 }
 
+// Proxy is the HTTP proxy of the network the phone is on, set in Android's
+// Wi-Fi settings or by who manages the phone; Host is "" without one. Bypass
+// lists the hosts reached without it, apart by commas.
+type Proxy struct {
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	Bypass string `json:"bypass"`
+}
+
+// ReadProxy asks Android for it.
+func ReadProxy() (Proxy, error) {
+	var p Proxy
+	ctx, cancel := context.WithTimeout(context.Background(), answer)
+	defer cancel()
+	err := mygo.Native(id).Call(ctx, "proxy", nil, &p)
+	return p, err
+}
+
 // Updates is what Android needs to tell of a new version while Keepin is
 // closed: a daily job reads the version offered at URL and shows a
 // notification. It verifies and downloads nothing.
 type Updates struct {
 	// On has the job run; without, it is canceled.
 	On bool `json:"on"`
+	// Direct has it go around the phone's proxy.
+	Direct bool `json:"direct"`
 	// URL is the manifest's address.
 	URL string `json:"url"`
 	// Title, with %s for the version, and Text are the notification's;

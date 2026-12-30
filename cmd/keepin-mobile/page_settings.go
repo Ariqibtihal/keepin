@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"runtime"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ import (
 )
 
 const (
-	website  = "https://keepin.my.id"
+	website  = "https://keepin.my.id/beta/"
 	releases = "https://github.com/fraxzu/keepin/releases"
 	source   = "https://github.com/fraxzu/keepin"
 	notices  = source + "/blob/main/THIRD_PARTY_NOTICES.md"
@@ -53,7 +54,7 @@ func placeText(p settings.Settings, audio bool) string {
 func group(name string, content func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 		section(name)
-		ui.Column().Style(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(4, 14)).Children(content)
+		ui.Column().Style(s.Width(s.Fill), kui.Pane(), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(4, 14)).Children(content)
 	})
 }
 
@@ -128,6 +129,7 @@ func (a *app) settingsPage() {
 		title(tr("Pengaturan", "Settings"))
 		a.downloadSettings()
 		a.lookSettings()
+		a.networkSettings()
 		a.privacySettings(shown)
 		a.partSettings(shown)
 		a.updateSettings()
@@ -161,7 +163,7 @@ func (a *app) downloadSettings() {
 		ui.Show(func() bool { return !a.noGallery.Get() }, func() {
 			a.toggle(tr("Simpan otomatis ke galeri atau Musik", "Save to the gallery or Music automatically"), func() string {
 				if a.prefs.Get().Gallery {
-					return tr("Setiap unduhan juga disalin ke Movies/Keepin atau Music/Keepin", "Every download is also copied to Movies/Keepin or Music/Keepin")
+					return tr("Setiap unduhan juga disalin ke Movies/Keepin, Pictures/Keepin, atau Music/Keepin", "Every download is also copied to Movies/Keepin, Pictures/Keepin or Music/Keepin")
 				}
 				return tr("Unduhan hanya ada di Keepin sampai kamu menyimpannya", "Downloads are in Keepin only until you save them")
 			}, func(p settings.Settings) bool { return p.Gallery }, func(p *settings.Settings, on bool) { p.Gallery = on })
@@ -244,7 +246,17 @@ func (a *app) lookSettings() {
 			}, func() string { return a.prefs.Get().Theme }, func(t string) { a.set(func(p *settings.Settings) { p.Theme = t }) })
 		})
 		rule()
-		choose(tr("Nuansa", "Color"), fixed(tr("Warna tombol dan latar, di Terang maupun Gelap.", "The color of the buttons and the background, in light and dark.")), a.tints)
+		press(i18n.T(lang(), "settings.tint"), a.tintNames, false, a.askTint)
+		rule()
+		press(i18n.T(lang(), "settings.backdrop"), func() string { return kui.BackdropName(lang(), a.prefs.Get().Backdrop.Kind) }, false, a.askBackdrop)
+		rule()
+		a.toggle(i18n.T(lang(), "settings.glass"), fixed(i18n.T(lang(), "settings.glass.note")),
+			func(p settings.Settings) bool { return p.Glass }, kui.SetGlass)
+		ui.Show(func() bool { return a.prefs.Get().Glass }, func() {
+			rule()
+			press(i18n.T(lang(), "settings.rows"), func() string { return fmt.Sprintf("%d%%", a.prefs.Get().RowsShare()) }, false, a.askRows)
+		})
+		rule()
 		a.toggle(tr("Ikuti gambar video", "Follow the video's picture"),
 			fixed(tr("Warna aksen diambil dari gambar video yang dibuka atau sedang diunduh.", "The accent color comes from the picture of the video you opened or are downloading.")),
 			func(p settings.Settings) bool { return p.FollowPicture }, func(p *settings.Settings, on bool) { p.FollowPicture = on })
@@ -256,33 +268,6 @@ func (a *app) lookSettings() {
 		}
 		rule()
 		press(tr("Jenis huruf", "Font"), func() string { return fontName(a.prefs.Get().Font) }, false, a.askFont)
-	})
-}
-
-// tints choose the colors: a card for each, in its own colors.
-func (a *app) tints() {
-	names := map[string]string{settings.TintKeepin: "Keepin", settings.TintSea: tr("Laut", "Sea"), settings.TintForest: tr("Hutan", "Forest"),
-		settings.TintDusk: tr("Senja", "Dusk"), settings.TintOrchid: tr("Anggrek", "Orchid")}
-	window := ui.Current().Size()
-	ui.Box().Style(s.Width(s.Fill), s.Gap(8), s.Columns(func() s.TrackList {
-		if window.Get().Width >= 600 {
-			return s.Repeat(len(names), s.Fr(1))
-		}
-		if textScale > 1.25 {
-			return s.Repeat(2, s.Fr(1)) // room for the names
-		}
-		return s.Repeat(3, s.Fr(1))
-	})).Role(ui.RoleRadioGroup).Label(tr("Nuansa", "Color")).Children(func() {
-		for _, t := range settings.Tints() {
-			on := func() bool { return a.prefs.Get().Tint == t }
-			ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(6), s.Gap(6), s.Radius(16), s.Direction(s.Vertical), s.Align(s.Center),
-				s.BorderWidth(2), s.BorderColor(s.Palette.Border), s.Pressed(s.Background(s.Palette.SurfacePressed)),
-				s.When(on, s.Of(s.BorderColor(s.Palette.Text)))).
-				Role(ui.RoleRadio).Checked(on).Label(names[t]).OnClick(func() { a.set(func(p *settings.Settings) { p.Tint = t }) }).Children(func() {
-				kui.TintDrawing(t, 52)
-				ui.Text(names[t]).Style(font(13), s.FontWeight(s.Medium), s.TextAlign(s.Center), s.When(on, s.Of(s.FontWeight(s.Semibold))))
-			})
-		}
 	})
 }
 
@@ -526,7 +511,7 @@ func (a *app) aboutKeepin() {
 			})
 		})
 		rule()
-		press("keepin.my.id", fixed(tr("Situs Keepin", "Keepin's website")), false, a.open(website))
+		press("keepin.my.id/beta", fixed(tr("Situs Keepin", "Keepin's website")), false, a.open(website))
 		rule()
 		press(tr("Lisensi", "License"), fixed(tr("MIT atau GPL-3.0, sesuai pilihanmu", "MIT or GPL-3.0, at your option")), false, func() {
 			a.sheet.show(tr("Lisensi", "License"), func() {

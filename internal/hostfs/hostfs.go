@@ -1,7 +1,8 @@
 // Package hostfs is the desktop side of storage: the Downloads folder,
 // free space, hidden job folders and the atomic move of a verified result
 // into its final name. It is OS-specific (build constraints select
-// hostfs_windows.go or hostfs_other.go) and is not part of the shared core:
+// hostfs_windows.go, hostfs_linux.go or hostfs_other.go) and is not part of
+// the shared core:
 // the engine reaches it only through the engine.Storage interface, so a
 // phone can supply its own storage (Phase 6).
 package hostfs
@@ -9,12 +10,14 @@ package hostfs
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"keepin.my.id/desktop/internal/fsutil"
+	"keepin.my.id/desktop/internal/media/piccheck"
 )
 
 // Local stores results in the local file system of a desktop.
@@ -49,9 +52,9 @@ func (Local) Publish(src, dir, base, ext string) (string, error) {
 	return final, nil
 }
 
-// webAddress checks that u is an HTTPS address, the only kind OpenURL
-// opens.
-func webAddress(u string) error {
+// WebAddress checks that u is an HTTPS address, the only kind Keepin has the
+// system open.
+func WebAddress(u string) error {
 	p, err := url.Parse(u)
 	if err != nil || p.Scheme != "https" || p.Host == "" || p.User != nil {
 		return fmt.Errorf("hostfs: not an HTTPS address: %q", u)
@@ -66,7 +69,9 @@ func MediaFile(path string) error {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".mp4", ".m4a", ".webm", ".mp3":
 	default:
-		return errors.New("hostfs: not a media file")
+		if !piccheck.Named(path) {
+			return errors.New("hostfs: not a media file")
+		}
 	}
 	st, err := os.Stat(path)
 	if err != nil {
@@ -76,4 +81,27 @@ func MediaFile(path string) error {
 		return errors.New("hostfs: not a media file")
 	}
 	return nil
+}
+
+// maxPicture bounds a saved picture that is read whole to show it.
+const maxPicture = 64 << 20
+
+// ReadPicture reads a saved picture. It may wait for a slow drive.
+func ReadPicture(path string) ([]byte, error) {
+	if !piccheck.Named(path) {
+		return nil, errors.New("hostfs: not a picture")
+	}
+	if err := MediaFile(path); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxPicture+1))
+	if err == nil && len(b) > maxPicture {
+		return nil, errors.New("hostfs: the picture is too large to show")
+	}
+	return b, err
 }

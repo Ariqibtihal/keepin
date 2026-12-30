@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/components"
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/engine"
@@ -20,6 +22,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
 	"keepin.my.id/desktop/internal/releasenotes"
@@ -38,6 +41,8 @@ type Jobs interface {
 	OnChange(fn func([]jobs.Job))
 	Snapshot() []jobs.Job
 	AddChosen(m *platform.Media, opt planner.Option, dir string) (jobs.Job, error)
+	// AddPart is AddChosen for a part of the media, the zero Range all of it.
+	AddPart(m *platform.Media, opt planner.Option, part clip.Range, dir string) (jobs.Job, error)
 	AddLines(lines []link.Line, pref planner.Preference, dir string) jobs.Summary
 	Cancel(id int)
 	CancelGroup(group int)
@@ -101,6 +106,11 @@ type Deps struct {
 	// ChooseFolder shows the system's folder dialog; it blocks, from any
 	// goroutine, and returns "" when canceled.
 	ChooseFolder func(current string) (string, error)
+	// ChoosePicture shows the system's dialog for a picture, as ChooseFolder
+	// does; nil offers no picture of the user's own as the background.
+	// Backdrop keeps that picture.
+	ChoosePicture func() (string, error)
+	Backdrop      BackdropPicture
 	// Reveal selects a file in File Explorer.
 	Reveal func(path string) error
 	// Play opens a saved file in the user's player; nil offers no Putar.
@@ -109,6 +119,9 @@ type Deps struct {
 	// Play. FullScreen has the window fill the screen, or not; Awake keeps
 	// the screen on while a video plays. Either may be nil.
 	Playback func(path string) (Playback, error)
+	// ReadPicture reads a saved picture to show it large, off the window's
+	// thread; nil shows none.
+	ReadPicture func(path string) ([]byte, error)
 	// Stream readies a video at its address, to watch before it is saved;
 	// nil offers none. It may use the network and runs off the window's
 	// thread, where open then starts it.
@@ -172,6 +185,13 @@ type Deps struct {
 	// OpenURL opens an HTTPS address in the browser (release notes); nil
 	// offers no link.
 	OpenURL func(url string) error
+	// Network is the way out of every request; nil shows no choice of it.
+	// NetworkChanged runs once the user chose another.
+	Network        *netroute.Route
+	NetworkChanged func()
+	// Linux is Keepin for Linux: updates are told of, not downloaded, and
+	// GStreamer plays the videos.
+	Linux bool
 }
 
 // Updates checks for and downloads new versions: update.Checker.
@@ -219,6 +239,8 @@ type failure struct {
 	Code       apperr.Code
 	Detail     string
 	RetryAfter int
+	// Several is a line that holds more than one link.
+	Several bool
 }
 
 func failureOf(err error) failure {
@@ -244,6 +266,8 @@ type Model struct {
 	loadErr   *ui.Signal[string]
 	// unread is settings.json not read yet: the view shows the defaults.
 	unread bool
+	// network is Settings > Network as last shown, nil before.
+	network *NetworkForm
 	// saved are the settings the view last showed as saved.
 	saved settings.Settings
 
@@ -254,7 +278,9 @@ type Model struct {
 	fail     *ui.Signal[failure]
 	thumb    *ui.Signal[*ui.Bitmap]
 	thumbErr *ui.Signal[bool]
-	tab      *ui.Signal[int]
+	// photos are the pictures of a post found, nil for a video.
+	photos *ui.Signal[*Photos]
+	tab    *ui.Signal[int]
 	// pick is the option ID chosen for the video on screen: the queue
 	// preference applied to its own formats, "" when none fits (PRD 6.2,
 	// v1.3). Choosing another never changes the preference.
@@ -262,6 +288,8 @@ type Model struct {
 	// lastPick keeps the last choice of each tab for the video on
 	// screen, "" for none, so going back to a tab restores it.
 	lastPick map[planner.Kind]string
+	// part is the part of the video on screen to keep, off by default.
+	part     *Part
 	bulk     *ui.Signal[*jobs.Summary]
 	jobs     *ui.Signal[[]jobs.Job]
 	filter   *ui.Signal[int]
@@ -323,7 +351,14 @@ type Model struct {
 	// and the history name.
 	layout *ui.Signal[string]
 	tint   *ui.Signal[string] // the colors, one of settings.Tints
-	font   *ui.Signal[string] // the typeface, one of settings.Fonts
+	// tintDark is another tint for the dark, as settings.TintDark; backdrop
+	// what shows behind the pages, and backVersion changes with its picture.
+	tintDark    *ui.Signal[string]
+	backdrop    *ui.Signal[settings.Backdrop]
+	glass       *ui.Signal[bool]
+	stir        Stirrer // of the backdrop
+	backVersion *ui.Signal[int]
+	font        *ui.Signal[string] // the typeface, one of settings.Fonts
 	// follow is whether the colors follow the video's picture instead:
 	// foundTint is what that of the video found asks for, "" for none, and
 	// jobTints those of the running jobs. shownTint is what shows.
@@ -331,8 +366,15 @@ type Model struct {
 	foundTint *ui.Signal[string]
 	jobTints  *PictureTints
 	shownTint *ui.Memo[string]
+	shownDark *ui.Memo[string] // in the dark
 	preview   *ui.Signal[string]
 	playErr   *ui.Signal[bool]
+	// page is which file of a post of pictures the preview shows, still that
+	// file when it is a picture, and stillErr whether it cannot be shown.
+	page     *ui.Signal[int]
+	still    *ui.Signal[still]
+	stills   Latest
+	stillErr *ui.Signal[bool]
 	// playing is what plays in the preview, nil for nothing, and whole
 	// whether it fills the window.
 	playing *ui.Signal[Playback]
@@ -394,6 +436,7 @@ func newModel(d Deps) *Model {
 		thumb:       ui.NewSignal[*ui.Bitmap](nil),
 		thumbErr:    ui.NewSignal(false),
 		pick:        ui.NewSignal(""),
+		part:        NewPart(),
 		tab:         ui.NewSignal(0),
 		bulk:        ui.NewSignal[*jobs.Summary](nil),
 		jobs:        ui.NewSignalFunc([]jobs.Job(nil), nil),
@@ -432,12 +475,20 @@ func newModel(d Deps) *Model {
 		held:        map[components.Name]bool{},
 		layout:      ui.NewSignal(st.Layout),
 		tint:        ui.NewSignal(st.Tint),
+		tintDark:    ui.NewSignal(st.TintDark),
+		backdrop:    ui.NewSignal(st.Backdrop),
+		glass:       ui.NewSignal(st.Glass),
+		backVersion: ui.NewSignal(0),
 		follow:      ui.NewSignal(st.FollowPicture),
 		foundTint:   ui.NewSignal(""),
 		font:        ui.NewSignal(st.Font),
 		notify:      ui.NewSignal(st.Notifies()),
 		preview:     ui.NewSignal(""),
 		playErr:     ui.NewSignal(false),
+		photos:      ui.NewSignalFunc[*Photos](nil, nil),
+		page:        ui.NewSignal(0),
+		still:       ui.NewSignal(still{}),
+		stillErr:    ui.NewSignal(false),
 		playing:     ui.NewSignal[Playback](nil),
 		watching:    ui.NewSignal(""),
 		whole:       ui.NewSignal(false),
@@ -739,6 +790,14 @@ func (m *Model) search() {
 		m.queueBulk(lines) // the jobs wait for yt-dlp in the queue
 		return
 	}
+	if len(lines) == 1 && lines[0].Several {
+		m.gen++
+		m.asked = text
+		m.fail.Set(failure{Code: apperr.InvalidLink, Several: true})
+		m.state.Set(lkError)
+		m.ctx.Announce(m.now("line.several"))
+		return
+	}
 	// No platform is contacted, YouTube included, while yt-dlp is not
 	// ready: the link stays, with Menunggu yt-dlp and Pasang, and the
 	// search goes on once it is (PRD 4.1.2, 4.3).
@@ -748,6 +807,7 @@ func (m *Model) search() {
 		m.thumb.Set(nil)
 		m.foundTint.Set("")
 		m.pick.Set("")
+		m.setPhotos(nil)
 		m.asked = text
 		m.needTool(components.YtDlp)
 		return
@@ -762,6 +822,7 @@ func (m *Model) search() {
 	m.foundTint.Set("")
 	m.thumbErr.Set(false)
 	m.pick.Set("")
+	m.setPhotos(nil)
 	m.asked = text
 	c := m.ctx
 	go func() {
@@ -796,7 +857,9 @@ func (m *Model) search() {
 			// (none fits), and is kept for its tab, never replaced silently.
 			m.lastPick = map[planner.Kind]string{kind: picked.ID}
 			m.pick.Set(picked.ID)
+			m.part.Reset(lk.Media.Duration, lk.Link.Part)
 			m.tab.Set(tabOf(kind))
+			m.setPhotos(lk)
 			m.state.Set(lkResult)
 			m.ctx.Announce(m.now("announce.found", lk.Media.Title))
 			m.loadThumb(gen, lk.Media)
@@ -880,6 +943,7 @@ func (m *Model) dropResult() {
 	m.foundTint.Set("")
 	m.thumbErr.Set(false)
 	m.pick.Set("")
+	m.setPhotos(nil)
 	m.lastPick = nil
 	m.asked = ""
 }
@@ -909,7 +973,7 @@ func isAudioPref(p planner.Preference) bool {
 // largest within the preference); none leaves Download off, with a reason.
 func (m *Model) syncPick(tab int) {
 	lk := m.result.Peek()
-	if lk == nil {
+	if lk == nil || m.photos.Peek() != nil { // pictures have no tabs
 		return
 	}
 	kind := kindOfTab(tab)
@@ -986,13 +1050,18 @@ func (m *Model) clear() {
 	}
 }
 
-// download queues the chosen option: one press, one job (PRD 4.1).
+// download queues the chosen option, or the part of it asked for: one
+// press, one job (PRD 4.1).
 func (m *Model) download(opt planner.Option) {
 	lk := m.result.Peek()
 	if lk == nil {
 		return
 	}
-	j, err := m.d.Jobs.AddChosen(lk.Media, opt, m.dirNow())
+	part, problem := m.part.Range()
+	if problem != "" {
+		return // Download is off, and says why
+	}
+	j, err := m.d.Jobs.AddPart(lk.Media, opt, part, m.dirNow())
 	if err == nil {
 		m.ctx.Announce(m.now("announce.start", j.Title))
 	}
@@ -1001,16 +1070,17 @@ func (m *Model) download(opt planner.Option) {
 	}
 }
 
-// inQueue reports whether an unfinished job saves option opt of the media
-// on screen: its button then says so, and says "Download" again once the
+// inQueue reports whether an unfinished job saves option opt, and the same
+// part, of the media on screen: its button then says so, and says "Download" again once the
 // job ends.
 func (m *Model) inQueue(opt planner.Option) bool {
 	lk := m.result.Get()
 	if lk == nil {
 		return false
 	}
+	part, _ := m.part.Range()
 	for _, j := range m.jobs.Get() {
-		if j.MediaID == lk.Media.ID && j.OptionID == opt.ID && !j.State.Finished() {
+		if j.MediaID == lk.Media.ID && j.OptionID == opt.ID && j.Part == part && !j.State.Finished() {
 			return true
 		}
 	}
@@ -1104,6 +1174,9 @@ func (m *Model) save() {
 		put(&s.Language, m.saved.Language, string(m.lang.Peek()))
 		put(&s.Theme, m.saved.Theme, m.theme.Peek())
 		put(&s.Tint, m.saved.Tint, m.tint.Peek())
+		put(&s.TintDark, m.saved.TintDark, m.tintDark.Peek())
+		put(&s.Backdrop, m.saved.Backdrop, m.backdrop.Peek())
+		put(&s.Glass, m.saved.Glass, m.glass.Peek())
 		put(&s.FollowPicture, m.saved.FollowPicture, m.follow.Peek())
 		put(&s.Font, m.saved.Font, m.font.Peek())
 		put(&s.Layout, m.saved.Layout, m.layout.Peek())
@@ -1144,6 +1217,13 @@ func (m *Model) readLate() {
 		m.updClosed.Set(st.UpdateDismissed)
 	}
 	m.d.Jobs.SetMaxActive(st.MaxActive)
+	if m.d.Network != nil {
+		m.d.Network.Use(st.Network)
+		if m.network != nil {
+			m.network.Refresh()
+		}
+		m.networkChanged()
+	}
 }
 
 // put sets a field the user changed from was to now.
@@ -1159,6 +1239,9 @@ func (m *Model) showSettings(st settings.Settings) {
 	m.lang.Set(i18n.Parse(st.Language))
 	m.theme.Set(st.Theme)
 	m.tint.Set(st.Tint)
+	m.tintDark.Set(st.TintDark)
+	m.backdrop.Set(st.Backdrop)
+	m.glass.Set(st.Glass)
 	m.follow.Set(st.FollowPicture)
 	m.font.Set(st.Font)
 	m.layout.Set(st.Layout)
@@ -1168,6 +1251,81 @@ func (m *Model) showSettings(st settings.Settings) {
 	m.keepHist.Set(st.KeepHistory())
 	m.notify.Set(st.Notifies())
 	m.autoUpd.Set(st.AutoUpdates())
+}
+
+// BackdropPicture keeps the user's picture for the background. Its methods run
+// off the window's thread.
+type BackdropPicture interface {
+	Get() []byte
+	Put(data []byte) error
+}
+
+// look is what of the settings the choosers of the colors and the background
+// follow.
+func (m *Model) look() settings.Settings {
+	return settings.Settings{Tint: m.tint.Get(), TintDark: m.tintDark.Get(), Backdrop: m.backdrop.Get(), Glass: m.glass.Get()}
+}
+
+// chooser gives them what they need.
+func (m *Model) chooser(columns func() int) Look {
+	l := Look{Lang: m.lang.Get, Settings: m.look, Columns: columns, Version: m.backVersion.Get, Tint: func(dark bool) string {
+		if dark {
+			return m.shownDark.Get()
+		}
+		return m.shownTint.Get()
+	}, Change: func(fn func(*settings.Settings)) {
+		st := ui.Untrack(m.look)
+		fn(&st)
+		m.tint.Set(st.Tint)
+		m.tintDark.Set(st.TintDark)
+		m.backdrop.Set(st.Backdrop)
+		m.glass.Set(st.Glass)
+		m.save()
+	}}
+	if m.d.ChoosePicture != nil && m.d.Backdrop != nil {
+		l.HasPicture = func() bool { return len(m.d.Backdrop.Get()) > 0 }
+		l.Picture = m.d.Backdrop.Get
+		l.ChoosePicture = func() { m.choosePicture(l) }
+	}
+	return l
+}
+
+// maxPicture bounds the file of a picture chosen for the background.
+const maxPicture = 60 << 20
+
+// choosePicture asks for a picture off the main thread, and shows it behind
+// the pages.
+func (m *Model) choosePicture(l Look) {
+	c := m.ctx
+	go func() {
+		path, err := m.d.ChoosePicture()
+		if err == nil && path == "" {
+			return
+		}
+		var data []byte
+		if err == nil {
+			if fi, serr := os.Stat(path); serr != nil || fi.Size() > maxPicture {
+				err = errors.New("no picture of a bearable size")
+			} else {
+				data, err = os.ReadFile(path)
+			}
+		}
+		if err == nil {
+			data, err = KeepBackdrop(data)
+		}
+		if err == nil {
+			err = m.d.Backdrop.Put(data)
+		}
+		c.Post(func() {
+			if err != nil {
+				m.saveErr.Set(m.now("settings.backdrop.failed"))
+				m.ctx.Announce(m.saveErr.Peek())
+				return
+			}
+			m.backVersion.Set(m.backVersion.Peek() + 1)
+			l.Change(ShowPicture)
+		})
+	}()
 }
 
 // chooseFolder shows the folder dialog off the main thread.
@@ -1217,9 +1375,11 @@ func (m *Model) focusInput() {
 	}
 }
 
-// fmtSize returns an option's size as the format rows show it.
+// fmtSize returns an option's size as the format rows show it: that of the part
+// chosen, where one is.
 func (m *Model) fmtSize(o planner.Option) string {
 	l := m.lang.Get()
+	o = m.part.Of(o)
 	var out string
 	switch {
 	case o.Size <= 0:
@@ -1247,12 +1407,21 @@ func (m *Model) jobLine(j jobs.Job) string {
 	if j.HasOption {
 		parts = append(parts, optionName(l, j.Option))
 	}
+	if j.Part.Set() {
+		parts = append(parts, j.Part.String())
+		if j.Whole && j.State == jobs.Downloading {
+			parts = append(parts, i18n.T(l, "state.whole"))
+		}
+	}
 	if j.State == jobs.Downloading {
 		if j.Total > 0 {
 			parts = append(parts, i18n.Percent(j.Done, j.Total))
 			parts = append(parts, i18n.F(l, "state.of", i18n.Size(l, j.Done), i18n.Size(l, j.Total)))
 		} else if j.Done > 0 {
 			parts = append(parts, i18n.F(l, "state.received", i18n.Size(l, j.Done)))
+		}
+		if j.FilesAll > 1 {
+			parts = append(parts, i18n.F(l, "state.files", j.FilesDone, j.FilesAll))
 		}
 		if j.Speed > 0 {
 			parts = append(parts, i18n.Speed(l, j.Speed))
@@ -1261,9 +1430,11 @@ func (m *Model) jobLine(j jobs.Job) string {
 			parts = append(parts, i18n.F(l, "state.remaining", i18n.Clock(j.ETA)))
 		}
 	}
-	if (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && j.Done > 0 {
+	if (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && (j.Done > 0 || j.FilesDone > 0) {
 		// The last position, kept (PRD 4.4).
-		if j.Total > 0 {
+		if j.FilesAll > 1 {
+			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.files", j.FilesDone, j.FilesAll)))
+		} else if j.Total > 0 {
 			parts = append(parts, i18n.F(l, "state.saved", i18n.F(l, "state.of", i18n.Size(l, j.Done), i18n.Size(l, j.Total))))
 		} else {
 			parts = append(parts, i18n.F(l, "state.saved", i18n.Size(l, j.Done)))
@@ -1309,6 +1480,9 @@ func stateText(l i18n.Lang, j jobs.Job) string {
 		}
 		return i18n.T(l, "state.paused")
 	case jobs.WaitingNetwork:
+		if j.Err == apperr.ProxyFailed || j.Err == apperr.NameFailed {
+			return i18n.Error(l, j.Err) // the user's own setting is what fails
+		}
 		return i18n.T(l, "state.network")
 	case jobs.Looking:
 		return i18n.T(l, "state.looking")
@@ -1351,7 +1525,13 @@ func jobName(j jobs.Job) string {
 	if j.Path != "" {
 		// Once saved, name the file as it is on disk (titles are cleaned
 		// up for the file system).
-		return filepath.Base(j.Path)
+		if len(j.Paths) < 2 {
+			return filepath.Base(j.Path)
+		}
+		return j.Title // several files, each with its number
+	}
+	if photosJob(j) {
+		return j.Title // each file has its own type
 	}
 	if j.HasOption && j.Title != "" && j.Title != j.PageURL {
 		return j.Title + j.Option.Container.Ext()
@@ -1393,8 +1573,10 @@ func (m *Model) reloadHistory() {
 	go func() {
 		gone := map[string]bool{}
 		for _, e := range entries {
-			if !m.d.Exists(e.Path) {
-				gone[e.Path] = true
+			for _, p := range e.Paths() {
+				if !m.d.Exists(p) {
+					gone[p] = true
+				}
 			}
 		}
 		c.Post(func() {
@@ -1592,7 +1774,7 @@ func (m *Model) checkUpdate(download bool) {
 		a, err := m.d.Updates.Check(ctx)
 		stage := "check"
 		st := m.d.Updates.State()
-		if err == nil && a != nil && download && (st.Ready != "" || st.TriedAt.IsZero() || m.d.Updates.DownloadDue()) {
+		if err == nil && a != nil && download && !m.d.Linux && (st.Ready != "" || st.TriedAt.IsZero() || m.d.Updates.DownloadDue()) {
 			stage = "fetch"
 			// Shown as found at once, not only once it is downloaded.
 			c.Post(func() {
@@ -1623,12 +1805,12 @@ func (m *Model) downloadUpdate() {
 	}()
 }
 
-// updOffer is the newer Keepin the update banner tells of: found, not
-// downloaded yet, and newer than the one whose banner was closed; nil for
-// none. A closed version that cannot be read counts as none.
+// updOffer is the newer Keepin the update banner tells of: found, and newer
+// than the one whose banner was closed; nil for none. A closed version that
+// cannot be read counts as none.
 func (m *Model) updOffer() *update.Artifact {
 	st := m.upd.Get()
-	if st.Available == nil || st.Ready != "" {
+	if st.Available == nil {
 		return nil
 	}
 	if d := m.updClosed.Get(); d != "" {
@@ -1647,23 +1829,33 @@ func updTitle(l i18n.Lang, a *update.Artifact) string {
 	return i18n.F(l, "update.banner.title", a.Version, i18n.Size(l, a.Size))
 }
 
-// setUpd shows an update state. The banner goes by itself once the update
-// is ready, which is announced: a keyboard focus in it moves to the link
-// field.
+// updReady tells that the newer Keepin found is downloaded.
+func (m *Model) updReady() bool {
+	st := m.upd.Get()
+	return st.Available != nil && st.Ready != ""
+}
+
+// setUpd shows an update state. An update that became ready is announced as
+// such, and takes the button that downloaded it out of the banner: a keyboard
+// focus in it moves to the link field, never to the one that restarts Keepin.
 func (m *Model) setUpd(st update.State) {
-	before := m.updOffer()
+	before, was := m.updOffer(), m.updReady()
 	focused := m.updBanner.FocusWithin()
 	m.upd.Set(st)
-	if m.updOffer() != nil {
-		m.tellUpdate()
-		return
-	}
-	if before != nil && focused {
+	now := m.updOffer()
+	turned := !was && m.updReady()
+	if before != nil && focused && (now == nil || turned) {
 		m.inputEl.Focus()
 	}
-	if before != nil && st.Available != nil && st.Ready != "" {
-		m.ctx.Announce(m.now("settings.update.ready", st.Available.Version))
+	if now == nil {
+		return
 	}
+	if turned && before != nil {
+		m.updTold = now.Version
+		m.ctx.Announce(m.now("settings.update.ready", now.Version))
+		return
+	}
+	m.tellUpdate()
 }
 
 // tellUpdate announces the version the banner tells of, once (PRD 5.8).
@@ -1672,7 +1864,7 @@ func (m *Model) tellUpdate() {
 	if a := m.updOffer(); a != nil && a.Version != m.updTold {
 		m.updTold = a.Version
 		if m.screen.Peek() != scrSettings {
-			m.ctx.Announce(updTitle(m.lang.Peek(), a))
+			m.ctx.Announce(m.offerTitle(m.lang.Peek(), a))
 		}
 	}
 }

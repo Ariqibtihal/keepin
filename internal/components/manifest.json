@@ -71,6 +71,146 @@
       "probes": [{"args": ["--version"], "want": "deno 2.9.9"}],
       "installedSize": 101419296,
       "license": "MIT"
+    },
+    {
+      "name": "yt-dlp",
+      "os": "linux",
+      "arch": "amd64",
+      "publisher": "yt-dlp/yt-dlp",
+      "version": "2026.12.12",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux",
+      "asset": "yt-dlp_linux",
+      "size": 41443808,
+      "sha256": "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",
+      "sums": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
+        "format": "gnu",
+        "signature": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS.sig",
+        "key": "yt-dlp.asc"
+      },
+      "files": [{"from": "yt-dlp_linux", "to": "yt-dlp"}],
+      "exe": "yt-dlp",
+      "probes": [{"args": ["--version"], "want": "2026.12.12"}],
+      "installedSize": 41443808,
+      "license": "Unlicense"
+    },
+    {
+      "name": "ffmpeg",
+      "os": "linux",
+      "arch": "amd64",
+      "publisher": "FFmpeg-Builds/FFmpeg-Builds",
+      "version": "n9.1-7-gb19b76de55",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz",
+      "asset": "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz",
+      "size": 58722972,
+      "sha256": "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6",
+      "sums": {
+        "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/checksums.sha256",
+        "format": "gnu"
+      },
+      "archive": "tar.xz",
+      "files": [
+        {"from": "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/bin/ffmpeg", "to": "ffmpeg"},
+        {"from": "ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1/LICENSE.txt", "to": "LICENSE.txt"}
+      ],
+      "exe": "ffmpeg",
+      "probes": [
+        {"args": ["-hide_banner", "-version"], "want": "ffmpeg version n9.1-7-gb19b76de55"},
+        {"args": ["-hide_banner", "-encoders"], "want": "libmp3lame"}
+      ],
+      "installedSize": 145960947,
+      "license": "LGPL-3.0-or-later (LICENSE.txt)"
+    },
+    {
+      "name": "deno",
+      "os": "linux",
+      "arch": "amd64",
+      "publisher": "denoland/deno",
+      "version": "2.9.9",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip",
+      "asset": "deno-x86_64-unknown-linux-gnu.zip",
+      "size": 43134427,
+      "sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
+      "sums": {
+        "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip.sha256sum",
+        "format": "gnu"
+      },
+      "archive": "zip",
+      "files": [{"from": "deno", "to": "deno"}],
+      "exe": "deno",
+      "probes": [{"args": ["--version"], "want": "deno 2.9.9"}],
+      "installedSize": 99346168,
+      "license": "MIT"
+    },
+    {
+      "name": "yt-dlp",
+      "os": "linux",
+      "arch": "arm64",
+      "publisher": "yt-dlp/yt-dlp",
+      "version": "2026.12.12",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux_aarch64",
+      "asset": "yt-dlp_linux_aarch64",
+      "size": 40853744,
+      "sha256": "13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a",
+      "sums": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS",
+        "format": "gnu",
+        "signature": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/SHA2-256SUMS.sig",
+        "key": "yt-dlp.asc"
+      },
+      "files": [{"from": "yt-dlp_linux_aarch64", "to": "yt-dlp"}],
+      "exe": "yt-dlp",
+      "probes": [{"args": ["--version"], "want": "2026.12.12"}],
+      "installedSize": 40853744,
+      "license": "Unlicense"
+    },
+    {
+      "name": "ffmpeg",
+      "os": "linux",
+      "arch": "arm64",
+      "publisher": "FFmpeg-Builds/FFmpeg-Builds",
+      "version": "n9.1-7-gb19b76de55",
+      "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linuxarm64-lgpl-9.1.tar.xz",
+      "asset": "ffmpeg-n9.1-7-gb19b76de55-linuxarm64-lgpl-9.1.tar.xz",
+      "size": 50407252,
+      "sha256": "73e935cda863b75a3b6d7ff9e4ce69c6a07620de345f6bca4d4a1052ae011f34",
+      "sums": {
+        "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/checksums.sha256",
+        "format": "gnu"
+      },
+      "archive": "tar.xz",
+      "files": [
+        {"from": "ffmpeg-n9.1-7-gb19b76de55-linuxarm64-lgpl-9.1/bin/ffmpeg", "to": "ffmpeg"},
+        {"from": "ffmpeg-n9.1-7-gb19b76de55-linuxarm64-lgpl-9.1/LICENSE.txt", "to": "LICENSE.txt"}
+      ],
+      "exe": "ffmpeg",
+      "probes": [
+        {"args": ["-hide_banner", "-version"], "want": "ffmpeg version n9.1-7-gb19b76de55"},
+        {"args": ["-hide_banner", "-encoders"], "want": "libmp3lame"}
+      ],
+      "installedSize": 121902035,
+      "license": "LGPL-3.0-or-later (LICENSE.txt)"
+    },
+    {
+      "name": "deno",
+      "os": "linux",
+      "arch": "arm64",
+      "publisher": "denoland/deno",
+      "version": "2.9.9",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip",
+      "asset": "deno-aarch64-unknown-linux-gnu.zip",
+      "size": 40977444,
+      "sha256": "038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1",
+      "sums": {
+        "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip.sha256sum",
+        "format": "gnu"
+      },
+      "archive": "zip",
+      "files": [{"from": "deno", "to": "deno"}],
+      "exe": "deno",
+      "probes": [{"args": ["--version"], "want": "deno 2.9.9"}],
+      "installedSize": 87971176,
+      "license": "MIT"
     }
   ]
 }

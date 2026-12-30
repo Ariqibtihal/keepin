@@ -34,7 +34,8 @@ var fontsOnce sync.Once
 
 // RegisterFonts registers Figtree (SIL OFL 1.1), Keepin Web's typeface.
 // Characters Figtree lacks fall back to the system's: Segoe UI for
-// Cyrillic, Nirmala UI for Devanagari (see fontFor for Chinese).
+// Cyrillic, Nirmala UI for Devanagari, Leelawadee UI for Thai (see fontFor
+// for Chinese, Japanese and Korean).
 func RegisterFonts() error {
 	var err error
 	fontsOnce.Do(func() {
@@ -48,13 +49,19 @@ func RegisterFonts() error {
 }
 
 // fontFor is the font of an interface in lang, font being the one chosen in
-// the settings. Chinese names its own:
+// the settings. Chinese, Japanese and Korean name their own:
 // Windows falls back by its regional format, and outside China draws one
 // sentence in a Japanese font with the characters that one lacks in
-// another of another weight.
+// another of another weight. Linux has Noto for it, whose own order puts the
+// Japanese forms first.
 func fontFor(font string, lang i18n.Lang) string {
-	if lang == i18n.ZH {
-		return FontFamily(font) + ", Microsoft YaHei UI"
+	switch lang {
+	case i18n.ZH:
+		return FontFamily(font) + ", Microsoft YaHei UI, Noto Sans CJK SC"
+	case i18n.JA:
+		return FontFamily(font) + ", Yu Gothic UI, Noto Sans CJK JP"
+	case i18n.KO:
+		return FontFamily(font) + ", Malgun Gothic, Noto Sans CJK KR"
 	}
 	return FontFamily(font)
 }
@@ -200,16 +207,30 @@ func keyOf(t *ui.Theme) lookKey { return lookKey{t.Background, t.SurfacePressed}
 // moreOf holds them by the theme, for every tint and every hue.
 var moreOf = func() map[lookKey]more {
 	all := map[lookKey]more{}
+	add := func(c colors) {
+		for i := range 2 {
+			key, m := c.more(i)
+			all[key] = m
+		}
+	}
 	for _, group := range []map[string]colors{tints, hues} {
 		for _, c := range group {
-			for i := range 2 {
-				all[lookKey{s.Hex(c.background[i]), s.Hex(c.pressed[i])}] =
-					more{s.Hex(c.nav[i]), s.Hex(c.track[i]), s.Hex(c.chosenRow[i]), s.Hex(c.neutralBg[i])}
-			}
+			add(c)
 		}
+	}
+	for _, r := range recipes {
+		add(r.colors())
 	}
 	return all
 }()
+
+func (c colors) more(i int) (lookKey, more) {
+	return lookKey{s.Hex(c.background[i]), s.Hex(c.pressed[i])},
+		more{s.Hex(c.nav[i]), s.Hex(c.track[i]), s.Hex(c.chosenRow[i]), s.Hex(c.neutralBg[i])}
+}
+
+// moreOfOwn holds those of the colors users mixed, as they come up.
+var moreOfOwn sync.Map // lookKey to more
 
 // themed gives one of them as the window's theme has it now. Call it as the
 // view is made; the function it returns, given to a style, runs again when
@@ -219,16 +240,28 @@ func themed(role func(more) s.Color) func() s.Color {
 	return func() s.Color {
 		t := c.Theme()
 		m, ok := moreOf[keyOf(t)]
+		if !ok {
+			var own any
+			if own, ok = moreOfOwn.Load(keyOf(t)); ok {
+				m = own.(more)
+			}
+		}
 		if !ok { // before the first theme is set
 			m = moreOf[keyOf(Theme(settings.TintKeepin, t.Dark))]
 		}
 		return role(m)
 	}
 }
-func navBg() func() s.Color      { return themed(func(m more) s.Color { return m.nav }) }
+func navBg() func() s.Color {
+	return throughGlass(themed(func(m more) s.Color { return m.nav }), navShare)
+}
 func trackColor() func() s.Color { return themed(func(m more) s.Color { return m.track }) }
-func neutralBg() func() s.Color  { return themed(func(m more) s.Color { return m.neutralBg }) }
-func chosenRow() func() s.Color  { return themed(func(m more) s.Color { return m.chosenRow }) }
+func neutralBg() func() s.Color {
+	return throughGlass(themed(func(m more) s.Color { return m.neutralBg }), fillShare)
+}
+func chosenRow() func() s.Color {
+	return throughGlass(themed(func(m more) s.Color { return m.chosenRow }), fillShare)
+}
 
 // Theme returns the light or dark theme of a tint of settings or of a
 // picture's hue (PictureTints), Keepin's own for one it does not know.
@@ -241,6 +274,9 @@ func Theme(tint string, dark bool) *ui.Theme {
 		i = 1
 	} else {
 		t = *ui.LightTheme()
+	}
+	if key, m := col.more(i); moreOf[key] != m {
+		moreOfOwn.Store(key, m)
 	}
 	h := func(c [2]string) s.Color { return s.Hex(c[i]) }
 	t.Background = h(col.background)

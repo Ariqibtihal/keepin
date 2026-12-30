@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -43,8 +44,15 @@ func View(d Deps, onReady func(*App), onQuit func()) func() {
 			if d.Appearance != nil {
 				d.Appearance(theme) // the title bar and menus follow too
 			}
-			tint := m.shownTint.Get()
-			light, dark := Theme(tint, false), Theme(tint, true)
+			light, dark := Theme(m.shownTint.Get(), false), Theme(m.shownDark.Get(), true)
+			if m.backdrop.Get().Kind == settings.BackdropPicture {
+				WithPhoto(light)
+				WithPhoto(dark)
+			}
+			if m.glass.Get() {
+				WithGlass(light)
+				WithGlass(dark)
+			}
 			light.Font = fontFor(m.font.Get(), m.lang.Get())
 			dark.Font = light.Font
 			switch theme {
@@ -71,7 +79,7 @@ func View(d Deps, onReady func(*App), onQuit func()) func() {
 			}
 		})
 
-		root := ui.Row().Style(fill, s.Background(s.Palette.Background))
+		root := ui.Row().Style(fill, s.Background(s.Palette.Background)).OnPressInside(m.stir.Stir).OnPointerMove(func(_, _ float32) { m.stir.Stir() })
 		root.Children(func() {
 			ui.Show(m.onboarding, func() { onboardingScreen(m) }, func() { mainLayout(m, root) })
 		})
@@ -137,10 +145,26 @@ func tabNav(m *Model) {
 	})
 }
 
+// longTabs tells that the names of the tabs, as in German and French, need the
+// room of their icons in the narrowest window, most being the letters with room.
+func longTabs(lang i18n.Lang, most int) bool {
+	n := utf8.RuneCountInString(i18n.T(lang, settingsItem.key))
+	for _, it := range navItems {
+		n += utf8.RuneCountInString(i18n.T(lang, it.key))
+	}
+	return n > most
+}
+
 func navButton(m *Model, it navItem, compact bool) {
 	// The update history is part of Settings.
 	selected := func() bool {
 		return m.screen.Get() == it.screen || it.screen == scrSettings && m.screen.Get() == scrUpdates
+	}
+	// The wide typefaces take the room their names need from around them, as do
+	// Linux's own, which also stands in for the Cyrillic of the others.
+	wide := func() bool {
+		f := m.font.Get()
+		return f == settings.FontJetBrains || f == settings.FontLora || m.d.Linux && (f == settings.FontSystem || m.lang.Get() == i18n.RU)
 	}
 	// Selected is a binding, so the button (and its keyboard focus) stays
 	// as the screen changes; screen readers hear which one is current.
@@ -156,12 +180,17 @@ func navButton(m *Model, it navItem, compact bool) {
 		b.Style(s.Width(s.Fill)).TooltipPlacement(ui.Placement{Side: ui.SideRight, Offset: 6})
 	} else {
 		b.TooltipPlacement(ui.Placement{Side: ui.SideBottom, Offset: 6})
-		// The wide typefaces take the room their names need from around them.
-		wide := func() bool { f := m.font.Get(); return f == settings.FontJetBrains || f == settings.FontLora }
 		b.Style(s.When(wide, s.Of(s.PaddingX(8), s.Gap(6))))
 	}
 	b.Children(func() {
-		ui.Icon(it.icon).Style(s.Width(18), s.Height(18))
+		icon := func() bool {
+			most := 36
+			if wide() {
+				most = 34
+			}
+			return !compact || !longTabs(m.lang.Get(), most)
+		}
+		ui.Show(icon, func() { ui.Icon(it.icon).Style(s.Width(18), s.Height(18)) })
 		ui.Text(m.t(it.key)).Style(s.FontSize(sizeBody), s.NoWrap(true), s.Grow(1))
 		if it.screen == scrQueue {
 			// The count of jobs not finished, as in "Antrean 3" (PRD 5.3).
@@ -188,7 +217,7 @@ func openJobs(m *Model) int {
 func queueSummary(m *Model, root ui.Element) {
 	compact := func() bool { return root.Size().Get().Width > 0 && root.Size().Get().Width < compactWidth }
 	ui.Column().Style(s.Width(s.Fill), s.BorderColor(hairline), s.BorderWidth(s.Pad(1, 0, 0, 0)),
-		s.Background(s.Palette.Background), s.PaddingX(contentPad), s.PaddingY(12), s.Gap(8)).
+		s.Background(NavFill(func(t *ui.Theme) s.Color { return t.Background })), s.PaddingX(contentPad), s.PaddingY(12), s.Gap(8)).
 		Role(ui.RoleRegion).Label(m.t("nav.queue")).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string {
@@ -375,7 +404,7 @@ func jobProgress(m *Model, get func() jobs.Job) {
 
 // stoppedPart reports a job that stopped with a known part of its file.
 func stoppedPart(j jobs.Job) bool {
-	return (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && j.Done > 0 && j.Total > 0
+	return (j.State == jobs.Paused || j.State == jobs.WaitingNetwork || j.State == jobs.NeedsAction) && (j.Done > 0 && j.Total > 0 || j.FilesDone > 0 && j.FilesAll > 1)
 }
 
 // jobActions are the buttons a job's state allows. Jeda shows only where
@@ -411,7 +440,7 @@ func jobActions(m *Model, id int, get func() jobs.Job) {
 			Label(m.tf("job.retry.of", name))
 	})
 	ui.Show(func() bool { st := get().State; return st == jobs.Done && get().Path != "" }, func() {
-		button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(get().Path) }).Style(smallPill).
+		button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(m.firstThere(get().Files())) }).Style(smallPill).
 			Label(m.tf("job.open.of", name))
 	})
 	ui.Show(func() bool { return get().Duplicate && get().State == jobs.NeedsAction }, func() {
@@ -523,6 +552,7 @@ func jobDetail(m *Model, id int) {
 				}
 				return ""
 			})
+			row("detail.part", func() string { return get().Part.String() })
 			row("detail.folder", func() string { return get().Dir })
 			row("detail.size", func() string {
 				j, l := get(), m.lang.Get()
@@ -587,6 +617,17 @@ func mainLayout(m *Model, root ui.Element) {
 	watchDialog(m)
 	m.followPlayback()
 	wide := ui.NewMemo(func() bool { return root.Size().Get().Width >= narrowWidth || root.Size().Get().Width == 0 })
+	BackdropLayer(BackdropOptions{Stir: &m.stir, Kind: m.backdrop.Get, Version: m.backVersion.Get, Tint: func(dark bool) string {
+		if dark {
+			return m.shownDark.Get()
+		}
+		return m.shownTint.Get()
+	}, Picture: func() []byte {
+		if m.d.Backdrop == nil {
+			return nil
+		}
+		return m.d.Backdrop.Get()
+	}})
 	ui.Show(wide, func() { sideNav(m) })
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 		ui.Show(func() bool { return !wide.Get() }, func() { tabNav(m) })

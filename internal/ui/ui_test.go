@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
@@ -161,15 +162,18 @@ func (f *fakeJobs) set(js []jobs.Job) {
 	}
 }
 func (f *fakeJobs) AddChosen(m *platform.Media, opt planner.Option, dir string) (jobs.Job, error) {
+	return f.AddPart(m, opt, clip.Range{}, dir)
+}
+func (f *fakeJobs) AddPart(m *platform.Media, opt planner.Option, part clip.Range, dir string) (jobs.Job, error) {
 	f.mu.Lock()
 	for _, j := range f.list {
-		if j.MediaID == m.ID && j.OptionID == opt.ID {
+		if j.MediaID == m.ID && j.OptionID == opt.ID && j.Part == part {
 			f.mu.Unlock()
 			return j, jobs.ErrDuplicate
 		}
 	}
 	j := jobs.Job{ID: len(f.list) + 1, Title: m.Title, MediaID: m.ID, OptionID: opt.ID, Option: opt, HasOption: true,
-		Dir: dir, State: jobs.Waiting, ETA: -1, Attempt: 1}
+		Dir: dir, Part: part, State: jobs.Waiting, ETA: -1, Attempt: 1}
 	f.list = append(f.list, j)
 	f.added = append(f.added, opt.ID)
 	f.mu.Unlock()
@@ -231,7 +235,9 @@ type harness struct {
 	jobs   *fakeJobs
 	app    *App
 	quit   bool
-	store  *settings.Store
+	// restarts counts the restarts asked for (bannerHarness).
+	restarts int
+	store    *settings.Store
 }
 
 func newHarness(t *testing.T, w, h float32, dark bool, st settings.Settings) *harness {
@@ -384,6 +390,20 @@ func TestLookupError(t *testing.T) {
 		t.Error("the alert has no name of its own")
 	}
 	h.shot("06-galat-terang")
+}
+
+// Several links in one line are no invalid link: Keepin says how to part them,
+// and asks no platform (PRD 4.2).
+func TestSeveralLinksInOneLine(t *testing.T) {
+	h := newHarness(t, 960, 680, false, settings.Settings{})
+	h.app.m.onPaste(bunnyURL + " https://vt.tiktok.com/ZSabc/")
+	h.tt.Frame()
+	if !h.tt.HasText("Pisahkan tautan, satu per baris.") || h.tt.HasText("Tautan belum lengkap atau tidak valid.") {
+		t.Errorf("shown: %q", h.tt.Texts())
+	}
+	if h.looker.calls != 0 {
+		t.Errorf("%d searches", h.looker.calls)
+	}
 }
 
 func TestBulkPaste(t *testing.T) {
@@ -584,7 +604,7 @@ func TestAccessibilityTree(t *testing.T) {
 // TestJobNameUsesSavedFile: a saved job is named as its file on disk, which
 // may differ from the source title (found by the UI Automation run).
 func TestJobNameUsesSavedFile(t *testing.T) {
-	j := jobs.Job{Title: "Blending on-the-go  #b3d", HasOption: true, Path: `C:\x\Blending on-the-go #b3d.m4a`}
+	j := jobs.Job{Title: "Blending on-the-go  #b3d", HasOption: true, Path: onDisk(`C:\x\Blending on-the-go #b3d.m4a`)}
 	if got := jobName(j); got != "Blending on-the-go #b3d.m4a" {
 		t.Fatalf("jobName = %q", got)
 	}

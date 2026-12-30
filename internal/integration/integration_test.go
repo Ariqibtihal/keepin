@@ -110,7 +110,7 @@ func TestRealComponents(t *testing.T) {
 		l.Release()
 	}
 	ff := m.Status(components.FFmpeg)
-	if len(ff.Installed.Files) != 9 || ff.Installed.Files["LICENSE.txt"] == "" {
+	if len(ff.Installed.Files) != len(ff.Release.Files) || ff.Installed.Files["LICENSE.txt"] == "" {
 		t.Errorf("FFmpeg keeps %v", ff.Installed.Files)
 	}
 }

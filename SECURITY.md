@@ -18,7 +18,7 @@ through GitHub:
 (*Security → Advisories → Report a vulnerability*).
 
 Please include:
-- the Keepin version and your Windows or Android version;
+- the Keepin version and your Windows, Android or Linux version;
 - what an attacker can do, and under which conditions;
 - the steps or a proof of concept that shows it;
 - whether the problem is already public.
@@ -40,6 +40,9 @@ In scope:
   a file it cannot prove it made.
 - **How Keepin verifies components.** yt-dlp, FFmpeg and Deno must be
   verified before they run.
+- **The way out.** A proxy's password may stand only in the system's password
+  store, and a proxy or DNS over HTTPS that fails must never be replaced by a
+  direct connection.
 - **Personal data in Keepin's output.** No link, title, path, cookie or
   token may leak into diagnostics, logs or error messages.
 
@@ -63,6 +66,9 @@ Out of scope, reported to their own projects instead:
   verified by size and SHA-256 before it is used.
 - **Safe swap.** A new version is tested before it replaces the running
   one. A version that does not start is taken back automatically.
+- **Only told of on Linux.** Keepin for Linux downloads no update of itself: it
+  opens the release page. The packages there carry no signature of their own,
+  so compare them with the release's `SHA256SUMS`.
 - **Keys stay offline.** The private signing keys are kept offline by the
   maintainer and never enter this repository, CI or any release asset.
 - **Builds without keys.** A build without public update keys never checks

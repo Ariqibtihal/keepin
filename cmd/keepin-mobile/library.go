@@ -18,7 +18,9 @@ import (
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/history"
 	"keepin.my.id/desktop/internal/hostfs"
+	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
+	"keepin.my.id/desktop/internal/media/piccheck"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
@@ -30,8 +32,10 @@ import (
 // entry.
 type row struct {
 	history.Entry
-	// Name is the file in Keepin's folder, "" when it is gone.
-	Name string
+	// Name is the file in Keepin's folder, "" when it is gone. A post of
+	// pictures has several, whose names are Names, the first of them Name.
+	Name  string
+	Names []string
 	// Listed tells that the history has it.
 	Listed bool
 }
@@ -50,11 +54,12 @@ func (a *app) media(r row) string {
 
 func (a *app) loadSettings() {
 	path := filepath.Join(a.root, "settings.json")
-	a.settings = &settings.Store{Path: path, Replace: hostfs.Replace}
+	a.settings = &settings.Store{Path: path, Replace: hostfs.Replace, Language: func() string { return string(i18n.Best(a.phone.Languages())) }}
 	_, missing := os.Stat(path)
 	if _, err := a.settings.Load(); err != nil {
 		log.Printf("keepin: settings: %v", err)
 	}
+	a.unread = a.settings.Unread()
 	if a.fresh = errors.Is(missing, fs.ErrNotExist); a.fresh {
 		// One transfer at a time until the user asks for more: phones have
 		// less memory and bandwidth than the computers the default is for.
@@ -67,12 +72,12 @@ func (a *app) loadSettings() {
 }
 
 // set changes the settings, saves them and applies them at once.
-func (a *app) set(edit func(*settings.Settings)) {
+func (a *app) set(edit func(*settings.Settings)) error {
 	was := a.prefs.Peek()
 	now, err := a.settings.Update(edit)
 	if err != nil {
 		a.toast(tr("Pengaturan gagal disimpan.", "The settings could not be saved."), "", nil)
-		return
+		return err
 	}
 	a.queue.SetMaxActive(now.MaxActive)
 	if now.Language != was.Language {
@@ -83,27 +88,51 @@ func (a *app) set(edit func(*settings.Settings)) {
 	if now.Language != was.Language || now.Theme != was.Theme || now.Font != was.Font { // the view follows the colors
 		a.dress()
 	}
+	a.readLate()
+	return nil
+}
+
+// readLate goes the settings' way out once a file that could not be read at
+// start has been, by whichever change: until then the system's is taken.
+func (a *app) readLate() {
+	if !a.unread || a.settings.Unread() {
+		return
+	}
+	a.unread = false
+	if a.route == nil {
+		return
+	}
+	a.route.Use(a.prefs.Peek().Network)
+	if a.network != nil {
+		a.network.Refresh()
+	}
+	a.routeChanged()
 }
 
 // tint is the tint that shows: the chosen one, or with the setting on that of
 // the picture of the video found or downloading.
-func (a *app) tint() string {
+func (a *app) tint(dark bool) string {
 	p, found := a.prefs.Get(), ""
+	chosen := p.Tint
+	if dark {
+		chosen = p.DarkTint()
+	}
 	if !p.FollowPicture {
-		return p.Tint
+		return chosen
 	}
 	if a.lookup.Get() != nil {
 		found = a.thumbTint.Get()
 	}
-	return a.pictures.tints.Tint(p.Tint, found, a.jobs.Get())
+	return a.pictures.tints.Tint(chosen, found, a.jobs.Get())
 }
 
 // dress gives Android the theme, and the colors, font and words of its own
 // part.
 func (a *app) dress() {
-	p, t, tint := a.prefs.Peek(), phoneTexts(), ui.Untrack(a.tint)
-	t.Light.Text, t.Light.Hint, t.Light.Fill = kui.FieldColors(tint, false)
-	t.Dark.Text, t.Dark.Hint, t.Dark.Fill = kui.FieldColors(tint, true)
+	p, t := a.prefs.Peek(), phoneTexts()
+	light, dark := ui.Untrack(func() string { return a.tint(false) }), ui.Untrack(func() string { return a.tint(true) })
+	t.Light.Text, t.Light.Hint, t.Light.Fill = kui.FieldColors(light, false)
+	t.Dark.Text, t.Dark.Hint, t.Dark.Fill = kui.FieldColors(dark, true)
 	t.Font = a.fontFile()
 	a.phone.Dress(p.Theme, t)
 }
@@ -122,6 +151,9 @@ func (a *app) loadHistory() {
 // learn fills in what an entry made from a file alone does not say.
 func (a *app) learn(id string, p phone.Picture) {
 	err := a.history.Change(id, func(e *history.Entry) {
+		if len(e.Files) > 0 || piccheck.Named(e.Path) {
+			return // a picture has no length, and no class of a video
+		}
 		if e.Seconds == 0 {
 			e.Seconds = int((p.Millis + 500) / 1000)
 		}
@@ -156,7 +188,7 @@ func (a *app) savedFiles() ([]os.FileInfo, error) {
 }
 
 func isMedia(name string) bool {
-	return slices.Contains([]string{".mp4", ".m4a", ".mp3", ".webm"}, strings.ToLower(filepath.Ext(name)))
+	return slices.Contains([]string{".mp4", ".m4a", ".mp3", ".webm"}, strings.ToLower(filepath.Ext(name))) || piccheck.Named(name)
 }
 
 func (a *app) entryOf(f os.FileInfo) history.Entry {
@@ -178,7 +210,9 @@ func (a *app) importFiles() {
 	}
 	have := map[string]bool{}
 	for _, e := range a.history.Entries() {
-		have[filepath.Base(e.Path)] = true
+		for _, path := range e.Paths() {
+			have[filepath.Base(path)] = true
+		}
 	}
 	for _, f := range slices.Backward(files) {
 		if !have[f.Name()] && a.history.Add(a.entryOf(f)) != nil {
@@ -203,11 +237,20 @@ func (a *app) refresh() {
 	var listed []row
 	for _, e := range a.history.Entries() {
 		r := row{Entry: e, Listed: true}
-		name := filepath.Base(e.Path)
-		// A name used again after its file was deleted is the newer entry's.
-		if f := free[name]; f != nil {
-			delete(free, name)
-			r.Name, r.Size = name, f.Size()
+		var total int64
+		for _, path := range e.Paths() {
+			// A name used again after its file was deleted is the newer entry's.
+			name := filepath.Base(path)
+			if f := free[name]; f != nil {
+				delete(free, name)
+				r.Names = append(r.Names, name)
+				total += f.Size()
+			}
+		}
+		if len(r.Names) > 0 {
+			r.Name, r.Size = r.Names[0], total
+		}
+		for _, name := range r.Names {
 			owner[name] = r
 		}
 		listed = append(listed, r)
@@ -217,6 +260,9 @@ func (a *app) refresh() {
 	var saved []row
 	for _, f := range files {
 		r, ok := owner[f.Name()]
+		if ok && f.Name() != r.Name {
+			continue // one row for the files of a post
+		}
 		if !ok {
 			r = row{Entry: a.entryOf(f), Name: f.Name()}
 		}
@@ -230,6 +276,9 @@ func (a *app) refresh() {
 // formatName describes a result for the history as Windows does: "MP4 ·
 // 1080p".
 func formatName(j jobs.Job) string {
+	if j.Option.Kind == planner.Photo {
+		return history.Types(j.Paths)
+	}
 	name := strings.ToUpper(strings.TrimPrefix(filepath.Ext(j.Path), "."))
 	if j.Option.Kind == planner.Video && j.Option.Class > 0 {
 		name += fmt.Sprintf(" · %dp", j.Option.Class)
@@ -245,8 +294,8 @@ func (a *app) finished(j jobs.Job) {
 	kept := false
 	if prefs.KeepHistory() {
 		err := a.history.Add(history.Entry{Key: j.Key, Title: j.Title, Platform: j.Platform, Format: formatName(j),
-			Ext: strings.ToLower(filepath.Ext(name)), Size: j.Size, Path: j.Path, At: time.Now().UTC(),
-			Author: j.Author, Seconds: int(j.Duration.Round(time.Second).Seconds())})
+			Ext: strings.ToLower(filepath.Ext(name)), Size: j.Size, Path: j.Path, Files: history.Names(j.Paths), At: time.Now().UTC(),
+			Author: j.Author, Seconds: int(j.Lasts().Round(time.Second).Seconds()), Part: j.Part})
 		if err != nil {
 			log.Printf("keepin: history: %v", err)
 		}
@@ -268,9 +317,20 @@ func (a *app) finished(j jobs.Job) {
 			a.service.copyFailed(copyFailure{j.ID, j.Title, said})
 			a.onUI(func() { a.toast(said, "", nil) })
 		}
+		// Every file of a post of pictures, also after one fails, told once.
+		all := func(copy func(path, name string) error) error {
+			var errs []error
+			for _, path := range j.Files() {
+				errs = append(errs, copy(path, filepath.Base(path)))
+			}
+			return errors.Join(errs...)
+		}
 		if prefs.Gallery {
 			// Android 8 and 9 have none, and the settings do not offer it.
-			if _, err := a.phone.Gallery(ctx, j.Path, name, mimeOf(name)); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+			if err := all(func(path, name string) error {
+				_, err := a.phone.Gallery(ctx, path, name, mimeOf(name))
+				return err
+			}); err != nil && !errors.Is(err, errors.ErrUnsupported) {
 				log.Printf("keepin: gallery: %v", err)
 				said := tr("Gagal menyimpan ke galeri. File tetap ada di Keepin.", "Could not save to the gallery. The file is still in Keepin.")
 				if strings.HasPrefix(mimeOf(name), "audio/") {
@@ -280,7 +340,7 @@ func (a *app) finished(j jobs.Job) {
 			}
 		}
 		if prefs.CopyTo != "" {
-			if err := a.phone.CopyTo(ctx, prefs.CopyTo, j.Path, name, mimeOf(name)); err != nil {
+			if err := all(func(path, name string) error { return a.phone.CopyTo(ctx, prefs.CopyTo, path, name, mimeOf(name)) }); err != nil {
 				log.Printf("keepin: copy: %v", err)
 				wrong(tr("Gagal menyalin ke folder pilihan. File tetap ada di Keepin.", "Could not copy to your folder. The file is still in Keepin."))
 			}
@@ -321,14 +381,26 @@ func (a *app) clearHistory() {
 	a.toast(tr("Riwayat dikosongkan. File tidak dihapus.", "History cleared. No file was deleted."), "", nil)
 }
 
-// deleteFile deletes the file of r, never its entry.
+// deleteFile deletes the files of r, and with them its place in the history and
+// in the queue.
 func (a *app) deleteFile(r row) {
-	if err := os.Remove(a.path(r)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := a.removeAll(r); err != nil {
+		a.refresh() // some of them may be gone
 		a.toast(tr("File gagal dihapus.", "The file could not be deleted."), "", nil)
 		return
 	}
-	if !r.Listed {
-		a.pictures.remove(r.Key)
+	if r.Listed {
+		if err := a.history.Remove(r.Key); err != nil {
+			a.toast(tr("Riwayat gagal disimpan.", "The history could not be saved."), "", nil)
+			a.refresh()
+			return
+		}
+	}
+	a.pictures.remove(r.Key)
+	for _, j := range a.queue.Snapshot() {
+		if j.State == jobs.Done && slices.ContainsFunc(r.names(), func(n string) bool { return filepath.Join(a.dir, n) == j.Path }) {
+			a.queue.Remove(j.ID)
+		}
 	}
 	a.refresh()
 	a.toast(tr("File dihapus dari Keepin.", "File deleted from Keepin."), "", nil)
@@ -354,6 +426,9 @@ func (a *app) away(fn func() string) {
 }
 
 func (a *app) saveCopy(r row) string {
+	if len(r.names()) > 1 {
+		return a.copyAll(r)
+	}
 	saved, err := a.phone.SaveCopy(a.path(r), r.Name)
 	switch {
 	case err != nil:
@@ -383,7 +458,14 @@ func (a *app) toGallery(r row) {
 	}
 	a.toast(saving, "", nil)
 	a.away(func() string {
-		folder, err := a.phone.Gallery(context.Background(), a.path(r), r.Name, mimeOf(r.Name))
+		var folders []string // the clip of a live photo goes to another
+		err := a.each(r, func(path, name string) error {
+			folder, err := a.phone.Gallery(context.Background(), path, name, mimeOf(name))
+			if err == nil && !slices.Contains(folders, folder) {
+				folders = append(folders, folder)
+			}
+			return err
+		})
 		switch {
 		case errors.Is(err, errors.ErrUnsupported):
 			// Android 8 and 9: the user picks the folder.
@@ -391,7 +473,7 @@ func (a *app) toGallery(r row) {
 		case err != nil:
 			return failed
 		}
-		return trf("Tersimpan di %s.", "Saved in %s.", folder)
+		return trf("Tersimpan di %s.", "Saved in %s.", strings.Join(folders, i18n.T(lang(), "list.comma")))
 	})
 }
 
@@ -401,6 +483,9 @@ func (a *app) play(r row) {
 			return tr("File ini sudah tidak ada di Keepin.", "This file is no longer in Keepin.")
 		}
 		if a.phone.Play(a.path(r), mimeOf(r.Name)) != nil {
+			if r.photo() {
+				return tr("Tidak ada aplikasi yang bisa membuka file ini.", "No app can open this file.")
+			}
 			return tr("Tidak ada aplikasi yang bisa memutar file ini.", "No app can play this file.")
 		}
 		return ""
@@ -409,7 +494,9 @@ func (a *app) play(r row) {
 
 func (a *app) shareFile(r row) {
 	a.away(func() string {
-		if a.phone.Share(a.path(r)) != nil {
+		var paths []string
+		_ = a.each(r, func(path, _ string) error { paths = append(paths, path); return nil })
+		if a.phone.Share(paths) != nil {
 			return tr("File gagal dibagikan.", "The file could not be shared.")
 		}
 		return ""

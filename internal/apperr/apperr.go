@@ -38,17 +38,24 @@ const (
 	NotGiven    Code = "not_given"
 	RateLimited Code = "rate_limited"
 	NoFormat    Code = "no_format"
-	// NoVideo: the post holds pictures only, such as a slideshow.
+	// NoVideo: the post holds nothing Keepin saves, only text or, where a
+	// site's pictures are not read, pictures.
 	NoVideo Code = "no_video"
 	// ServiceDown: the server that finds the media does not work now.
-	ServiceDown      Code = "service_down"
-	ToolRequired     Code = "tool_required"
-	ToolIntegrity    Code = "tool_integrity"
-	Offline          Code = "offline"
-	RestartNeeded    Code = "restart_needed"
-	DiskFull         Code = "disk_full"
-	FolderDenied     Code = "folder_denied"
-	MediaInvalid     Code = "media_invalid"
+	ServiceDown   Code = "service_down"
+	ToolRequired  Code = "tool_required"
+	ToolIntegrity Code = "tool_integrity"
+	Offline       Code = "offline"
+	// ProxyFailed and NameFailed: the proxy, or the DNS over HTTPS, set in
+	// Keepin does not work. Like Offline they are the connection's failures.
+	ProxyFailed   Code = "proxy_failed"
+	NameFailed    Code = "dns_failed"
+	RestartNeeded Code = "restart_needed"
+	DiskFull      Code = "disk_full"
+	FolderDenied  Code = "folder_denied"
+	MediaInvalid  Code = "media_invalid"
+	// PartOutside: the part asked for begins after the media ends.
+	PartOutside      Code = "part_outside"
 	StateWriteFailed Code = "state_write_failed"
 	UpdateFailed     Code = "update_failed"
 	// Canceled is not shown as a failure: the user stopped the job.
@@ -73,10 +80,13 @@ var messages = map[Code][2]string{
 	ToolRequired:     {"Unduhan ini memerlukan komponen tambahan.", "This download needs an additional component."},
 	ToolIntegrity:    {"Berkas komponen gagal diverifikasi dan tidak dipasang.", "The component failed verification and was not installed."},
 	Offline:          {"Koneksi terputus.", "The connection was lost."},
+	ProxyFailed:      {"Proxy tidak bisa dipakai. Periksa Pengaturan › Jaringan.", "The proxy does not work. Check Settings › Network."},
+	NameFailed:       {"DNS over HTTPS tidak menemukan alamat ini. Periksa Pengaturan › Jaringan.", "DNS over HTTPS did not find this address. Check Settings › Network."},
 	RestartNeeded:    {"Sumber berubah. Unduhan perlu dimulai dari awal.", "The source changed. The download must start over."},
 	DiskFull:         {"Ruang kosong tidak cukup untuk menyimpan hasil.", "Not enough free space to save the result."},
 	FolderDenied:     {"Keepin tidak bisa menulis ke folder ini.", "Keepin cannot write to this folder."},
 	MediaInvalid:     {"Durasi atau trek hasil belum sesuai. Berkas belum disimpan.", "The result's duration or tracks are not right. The file was not saved."},
+	PartOutside:      {"Bagian yang dipilih ada di luar durasi video.", "The selected part lies beyond the end of the video."},
 	StateWriteFailed: {"Perubahan belum tersimpan.", "The change was not saved."},
 	UpdateFailed:     {"Pembaruan gagal. Versi sebelumnya tetap aktif.", "The update failed. The previous version stays active."},
 	Canceled:         {"Dibatalkan.", "Canceled."},
@@ -146,6 +156,28 @@ func New(code Code, format string, args ...any) *Error {
 func Wrap(code Code, err error, format string, args ...any) *Error {
 	return &Error{Code: code, Detail: fmt.Sprintf(format, args...), Err: err}
 }
+
+// Lost returns an *Error for a failed connection wrapping err: Offline, or the
+// code of the proxy or the DNS that failed, when err tells of one.
+func Lost(err error, format string, args ...any) *Error {
+	e := Wrap(Offline, err, format, args...)
+	if c := CodeOf(err); c.Network() {
+		e.Code = c
+	}
+	return e
+}
+
+// Unreached is Lost with a detail alone, for an err whose text would name an
+// address.
+func Unreached(err error, format string, args ...any) *Error {
+	e := Lost(err, format, args...)
+	e.Err = nil
+	return e
+}
+
+// Network reports a failure of the connection rather than of the source:
+// what was saved stays, and the queue tries again.
+func (c Code) Network() bool { return c == Offline || c == ProxyFailed || c == NameFailed }
 
 // CodeOf returns the code of err: the first *Error in its chain, Canceled
 // for a context cancellation, Internal otherwise, and "" for nil.

@@ -38,14 +38,18 @@ Baca [masalah yang diketahui](README.md#known-issues) (Inggris) sebelum memasang
 ## Fitur
 
 - **Dua belas platform:** YouTube, TikTok, Instagram, Facebook, X, Threads, Pinterest, Douyin, Bilibili, Bstation, Shopee Video, dan RedNote. [Rinciannya dalam bahasa Inggris](README.md#platforms).
+- **Pos berisi foto:** slide dan pos foto TikTok, Douyin, dan RedNote disimpan sebagai foto, semuanya atau yang kamu pilih saja.
+- **Potong bagian:** simpan hanya dari menit ke menit yang kamu mau, tanpa enkode ulang.
 - **Pemutar sendiri:** tonton hasil unduhan di dalam Keepin, dan banyak video sebelum disimpan.
 - **Lihat dulu sebelum menyimpan:** setiap tautan menampilkan kualitas yang benar-benar tersedia, hingga 4K, beserta ukurannya.
 - **File yang bisa diputar di mana saja:** video YouTube disimpan sebagai MP4 tanpa enkode ulang.
 - **Audio** sebagai M4A, WebM/Opus, atau MP3 (di Windows, MP3 memerlukan FFmpeg yang opsional).
 - **Antrean** dengan jeda, lanjut, dan coba lagi. Unduhan yang terhenti dilanjutkan dari data yang sudah tersimpan.
 - **Riwayat** dengan pencarian dan filter platform.
+- **Tampilan sesukamu:** tujuh belas tema, warna sendiri, dan latar, termasuk dari fotomu.
+- **Jaringan:** proxy (HTTP, HTTPS, SOCKS), hanya IPv4 atau IPv6, dan DNS over HTTPS.
 - **Kecil dan native:** satu program Go dengan [MyGo](https://github.com/egoist/mygo), tanpa mesin peramban di dalamnya.
-- Aplikasinya tersedia dalam tujuh bahasa, termasuk Indonesia dan Inggris, dengan tema terang dan gelap.
+- Aplikasinya tersedia dalam tujuh belas bahasa, termasuk Indonesia dan Inggris, dengan tema terang dan gelap.
 
 <a id="download"></a>
 
@@ -56,6 +60,10 @@ Semua paket ada di [halaman rilis](https://github.com/fraxzu/keepin/releases). D
 ## Android
 
 Aplikasi Android memerlukan Android 8 atau lebih baru di HP ARM64. Unduhan berjalan di latar belakang, tautan dari aplikasi lain bisa dikirim ke Keepin lewat menu Bagikan, dan hasilnya bisa disalin ke galeri atau Musik (Android 10 ke atas). Untuk memasang, buka APK di HP lalu izinkan peramban atau pengelola file memasang aplikasi. Sudah diuji di satu HP dengan Android 15 dan, untuk sebagian besar, di emulator Android 9; Android 8 serta 10 sampai 14 belum diuji.
+
+## Linux (beta)
+
+Mulai 0.6.0 ada Keepin untuk Linux x64 dan ARM64 dengan GTK 4.14 atau lebih baru, misalnya Ubuntu 24.04, Debian 13, atau Fedora 40. Paketnya `.deb`, `.rpm`, `PKGBUILD` untuk Arch, dan arsip dengan `install.sh`. Keepin memberi tahu kalau ada versi baru, lalu kamu memasangnya sendiri dari halaman rilis. [Cara memasang (Inggris)](README.md#linux-beta).
 
 <a id="privacy"></a>
 

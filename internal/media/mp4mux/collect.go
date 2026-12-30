@@ -3,8 +3,10 @@ package mp4mux
 import (
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
 	"os"
+	"time"
 
 	"github.com/Eyevinn/mp4ff/mp4"
 )
@@ -32,6 +34,9 @@ type track struct {
 	// origin is the decode time of the first sample on the input's
 	// timeline (the first tfdt), in the track's timescale.
 	origin uint64
+	// at is where the input's timeline starts on the media's: later than 0
+	// for an input that holds only a window of it.
+	at time.Duration
 	// mediaDur is the sum of the sample durations.
 	mediaDur uint64
 	edits    []mp4.ElstEntry
@@ -40,9 +45,12 @@ type track struct {
 	fragNoFlags bool
 }
 
+// maxSamples bounds a track: weeks of sound.
+const maxSamples = 1 << 26
+
 // inputFile is one opened, parsed input.
 type inputFile struct {
-	path string
+	Input
 	file *os.File
 	size int64
 	mp4  *mp4.File
@@ -50,7 +58,8 @@ type inputFile struct {
 
 // openInput parses an input's boxes without reading its media data into
 // memory: mdat payloads are skipped (lazy decoding).
-func openInput(path string) (*inputFile, error) {
+func openInput(in Input) (*inputFile, error) {
+	path := in.Path
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -60,7 +69,12 @@ func openInput(path string) (*inputFile, error) {
 		f.Close()
 		return nil, err
 	}
-	parsed, err := mp4.DecodeFile(f, mp4.WithDecodeMode(mp4.DecModeLazyMdat))
+	var parsed *mp4.File
+	if in.moovFirst(f) {
+		parsed, err = decodeMoov(io.NewSectionReader(f, 0, in.Spans[0].Len))
+	} else {
+		parsed, err = mp4.DecodeFile(f, mp4.WithDecodeMode(mp4.DecModeLazyMdat))
+	}
 	if err != nil {
 		f.Close()
 		return nil, fmt.Errorf("%w: %s: %w", ErrInput, path, err)
@@ -69,7 +83,7 @@ func openInput(path string) (*inputFile, error) {
 		f.Close()
 		return nil, fmt.Errorf("%w: %s has no moov", ErrInput, path)
 	}
-	return &inputFile{path: path, file: f, size: st.Size(), mp4: parsed}, nil
+	return &inputFile{Input: in, file: f, size: st.Size(), mp4: parsed}, nil
 }
 
 // tracks collects the video and audio tracks of an input.
@@ -96,13 +110,19 @@ func (in *inputFile) tracks(index int) ([]*track, error) {
 			input: index, file: in.file, trak: trak, handler: h,
 			timescale:      trak.Mdia.Mdhd.Timescale,
 			movieTimescale: moov.Mvhd.Timescale,
+			at:             in.At,
 		}
 		if trak.Edts != nil && len(trak.Edts.Elst) > 0 {
 			t.edits = trak.Edts.Elst[0].Entries
 		}
-		if err := t.collectProgressive(in.size); err != nil {
+		whole := in.size
+		if in.Spans != nil {
+			whole = math.MaxInt64 // the tables tell of the whole source
+		}
+		if err := t.collectProgressive(whole); err != nil {
 			return nil, err
 		}
+		in.localize(t)
 		out = append(out, t)
 		byID[trak.Tkhd.TrackID] = t
 	}
@@ -115,9 +135,10 @@ func (in *inputFile) tracks(index int) ([]*track, error) {
 		if len(t.samples) == 0 {
 			return nil, fmt.Errorf("%w: track %d has no samples", ErrInput, t.trak.Tkhd.TrackID)
 		}
-		for _, s := range t.samples {
-			if s.off < 0 || s.off+int64(s.size) > in.size {
-				return nil, fmt.Errorf("%w: sample data lies outside the file (truncated download?)", ErrInput)
+		// Of a source's spans, only the samples of the part are there.
+		if in.Spans == nil {
+			if err := t.inside(in.size); err != nil {
+				return nil, err
 			}
 		}
 		if t.fragNoFlags && t.handler == "vide" {
@@ -125,6 +146,16 @@ func (in *inputFile) tracks(index int) ([]*track, error) {
 		}
 	}
 	return out, nil
+}
+
+// inside checks that the file holds every sample.
+func (t *track) inside(size int64) error {
+	for _, s := range t.samples {
+		if s.off < 0 || s.off+int64(s.size) > size {
+			return fmt.Errorf("%w: sample data lies outside the file (truncated download?)", ErrInput)
+		}
+	}
+	return nil
 }
 
 // checkSampleEntry rejects protected media, which cannot be carried.
@@ -149,6 +180,9 @@ func (t *track) collectProgressive(fileSize int64) error {
 	n := stbl.Stsz.SampleNumber
 	if stbl.Stts == nil || stbl.Stsc == nil || (stbl.Stco == nil && stbl.Co64 == nil) {
 		return fmt.Errorf("%w: sample tables incomplete", ErrInput)
+	}
+	if n > maxSamples {
+		return fmt.Errorf("%w: a track of %d samples", ErrInput, n)
 	}
 	if len(stbl.Stsz.SampleSize) == 0 && uint64(n)*uint64(stbl.Stsz.SampleUniformSize) > uint64(fileSize) {
 		return fmt.Errorf("%w: stsz declares more data than the file holds", ErrInput)
@@ -249,7 +283,7 @@ func (in *inputFile) collectFragments(byID map[uint32]*track) error {
 				base := int64(moof.StartPos)
 				switch {
 				case tfhd.HasBaseDataOffset():
-					base = int64(tfhd.BaseDataOffset)
+					base = in.local(int64(tfhd.BaseDataOffset))
 				case !tfhd.DefaultBaseIfMoof() && prevEnd >= 0:
 					base = prevEnd
 				}

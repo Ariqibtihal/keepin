@@ -10,6 +10,110 @@ notes the app shows for each version live in
 [`internal/releasenotes/notes.json`](internal/releasenotes/notes.json); a test
 keeps every version there listed here.
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- Posts of pictures are saved as pictures: Douyin notes, slides and live
+  photos, TikTok slideshows and RedNote posts. A live photo is saved with its
+  short clip. One download takes the whole post, or only the pictures you
+  choose, each in the best quality the site offers and under its real type
+  (JPEG, WebP, PNG, HEIC or AVIF).
+- A saved post is one entry in the queue and the history. Its preview goes from
+  picture to picture. On Android, sharing, copying, deleting and saving to the
+  gallery, under *Pictures/Keepin*, take all of its files.
+- Ten more interface languages: Malay, Vietnamese, Thai, Filipino, Japanese,
+  Korean, German, French, Italian and Turkish.
+- A new Keepin speaks the language of the device, English where it has none of
+  its languages. One that ran before keeps its own.
+- Seventeen color themes in place of five, colors of your own from a hue and a
+  strength, and other colors for the dark than for the light.
+- A background behind the pages: a glow, a gradient, waves, or a picture of your
+  own, as opaque as you like. Another color can be mixed into the drawn ones. A
+  picture is cropped on a preview of the app: drag it, make it larger, blur it,
+  and turn its hue, saturation, brightness and contrast. On Android it lies
+  behind the bars of the system, too, and stays put under the keyboard.
+  Texts stay readable on every one.
+- *Moving background*: the glow and the gradient change slowly, the waves run and
+  a picture drifts. It rests while Keepin is out of sight, for who asks the system
+  for less motion, and where no graphics card draws the window; on Android also
+  while the phone saves its battery and while a video plays.
+- How a background moves is yours to set: its speed, how far it goes, how high
+  and how close together the waves are, and whether it goes on while you do
+  nothing. On Android a preview shows it among the choices.
+- *Glaze*: a clear look. The background shows through the cards, light
+  runs along their edges, and on Android the menu bar floats over the page, which
+  bends as it passes below.
+- Android: with *Glaze*, each download lies on a card of its own. *Settings →
+  Appearance → Download cards* sets how solid the cards are, from clear to
+  solid, and shows it on your newest downloads and your background.
+- Android: several links pasted or shared at once go to the queue together, in
+  the default format, once you confirm.
+- Android: a download moves aside under a finger: to the left to delete its
+  file, which asks first, to the right to share it or to take it off the
+  history.
+- *Settings → Network* on every system: a proxy of your own (HTTP, HTTPS,
+  SOCKS5, SOCKS4 or SOCKS4a, with a username, a password and a list of hosts
+  that go without it), none, or the system's. A whole address pasted fills the
+  fields. The password is kept in the system's password store, never in
+  `settings.json`; where the system has none, it lasts until Keepin closes.
+- *Settings → Network*: IPv4 or IPv6 only, for a network where the other is
+  slow or blocked.
+- *Settings → Network*: DNS over HTTPS by Cloudflare, Google, Quad9, AdGuard or
+  an address of your own. If it fails, Keepin says so and does not switch to
+  the system's DNS. yt-dlp cannot use it and stays with the system's DNS.
+- *Test connection* tells how long a page takes by the way chosen, or in plain
+  words why it does not come.
+- Download only a part of a video, or of its audio: *Part of the video* below
+  the formats takes a start and an end, as text (80, 1:20, 01:02:03) or with a
+  slider, and tells how long the part is and about how large. A YouTube link's
+  `t=`, `start=` and `end=` fill it in. Nothing is re-encoded, and the file's
+  name, the queue and the history carry the times.
+- Where the source allows it, only that part is downloaded. Where it does not,
+  as with what yt-dlp transfers, the whole video is downloaded and then cut on
+  the device; the queue says so.
+- `keepin-engine download` takes `--from` and `--to`.
+- Keepin for Linux, a first beta, on x64 and ARM64 with GTK 4.14 or later:
+  packages for Debian and Ubuntu, Fedora, and Arch, and an archive with an
+  install script for the rest. yt-dlp, FFmpeg and Deno are installed from the
+  publishers' builds for Linux, with your consent, as on Windows. A new version
+  is told of in the app and opened on its release page, never downloaded by
+  Keepin. Pictures of videos saved without one need FFmpeg.
+- `keepin-release` signs the channels `linux-stable` and `linux-beta`, whose
+  version it reads from the `.deb`.
+
+### Changed
+
+- Keepin follows the system's proxy settings, automatic configuration (PAC)
+  included, for searches, pictures, downloads, components, updates and yt-dlp.
+  Until now it read only the `HTTP_PROXY` family of variables, which still come
+  first.
+- A proxy or a DNS over HTTPS that does not work is named as such instead of
+  "The connection was lost". The queue waits, keeps what was saved, and goes on
+  once it works.
+- Android: while a proxy of your own or DNS over HTTPS is in use, updates are
+  checked only when Keepin is open, as Android's background check cannot
+  follow them.
+- Only the language shown is held in memory.
+- Chinese texts are drawn in Noto Sans CJK SC where Microsoft YaHei UI is not
+  installed.
+- Android: a file you delete goes from the history and the queue at once, where
+  its row stayed and said that the file is gone.
+- Android: *Search* tells of a missing link only when you press it, and only for
+  a moment; the message once stayed even with a link in the field.
+- Android: Keepin gives memory back after work on pictures, and draws less.
+
+### Fixed
+
+- A TikTok slideshow or a Douyin note was refused as a post without a video.
+- Android: a post shared by TikTok Lite is found; the link to the app that comes
+  with it had the whole text refused.
+- Windows: the banner about a newer Keepin stays once that version is
+  downloaded, says that it is ready and offers to restart; it went away without
+  a word.
+- Android: a newer version is looked for, and offered, as soon as *What's New*
+  is closed, and not only at the next start.
+
 ## [0.5.6] - 2026-12-29
 
 ### Changed
@@ -366,7 +470,8 @@ First public beta for Windows 10 and 11 (x64).
 - This build does not check for updates.
 - See the release's `KNOWN-ISSUES.md` for the full list.
 
-[Unreleased]: https://github.com/fraxzu/keepin/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/fraxzu/keepin/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fraxzu/keepin/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/fraxzu/keepin/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/fraxzu/keepin/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/fraxzu/keepin/compare/v0.5.2...v0.5.4

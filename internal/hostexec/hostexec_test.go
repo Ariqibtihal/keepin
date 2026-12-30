@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || linux
 
 package hostexec
 
@@ -14,8 +14,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/windows"
 
 	"keepin.my.id/desktop/internal/tool"
 )
@@ -45,6 +43,11 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		}
 		time.Sleep(time.Minute)
+	case "keepin":
+		// Run "parent" as Keepin does, until killed.
+		self, _ := os.Executable()
+		(Runner{}).Run(context.Background(), tool.Command{Path: self,
+			Env: []string{"KEEPIN_FAKE_TOOL=parent", "KEEPIN_PID_FILE=" + os.Getenv("KEEPIN_PID_FILE")}})
 	case "sleep":
 		time.Sleep(time.Minute)
 	}
@@ -60,17 +63,6 @@ func fake(t *testing.T, act string, env ...string) tool.Command {
 	return tool.Command{Path: self, Env: append([]string{"KEEPIN_FAKE_TOOL=" + act}, env...)}
 }
 
-// alive reports whether a process still runs.
-func alive(pid int) bool {
-	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
-	if err != nil {
-		return false
-	}
-	defer windows.CloseHandle(h)
-	ev, _ := windows.WaitForSingleObject(h, 0)
-	return ev == uint32(windows.WAIT_TIMEOUT)
-}
-
 func waitGone(t *testing.T, pid int) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
@@ -83,7 +75,7 @@ func waitGone(t *testing.T, pid int) {
 
 func TestMinimalEnvironmentAndExitCode(t *testing.T) {
 	t.Setenv("KEEPIN_PRIVATE_TEST", "secret")
-	t.Setenv("PYTHONPATH", `C:\elsewhere`)
+	t.Setenv("PYTHONPATH", t.TempDir())
 	var out bytes.Buffer
 	c := fake(t, "env")
 	c.Stdout = &out
@@ -99,12 +91,12 @@ func TestMinimalEnvironmentAndExitCode(t *testing.T) {
 		}
 	}
 	for _, line := range strings.Split(env, "\n") {
-		if p, ok := strings.CutPrefix(strings.TrimSpace(line), "PATH="); ok && strings.Count(p, ";") != 1 {
-			t.Errorf("PATH = %q, want Windows' two folders", p)
+		if p, ok := strings.CutPrefix(strings.TrimSpace(line), "PATH="); ok && p != systemPath() {
+			t.Errorf("PATH = %q, want the system's own folders", p)
 		}
 	}
-	if !strings.Contains(env, "SystemRoot=") {
-		t.Error("SystemRoot missing")
+	if !strings.Contains(env, "\n"+needed+"=") && !strings.HasPrefix(env, needed+"=") {
+		t.Errorf("%s missing", needed)
 	}
 }
 

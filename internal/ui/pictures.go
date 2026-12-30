@@ -15,6 +15,7 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/media/piccheck"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/settings"
 )
@@ -70,16 +71,20 @@ func (m *Model) followPictures() {
 			go func() { got(m.d.Pictures.Get(key)) }()
 		}
 	}, m.ctx.Post)
-	m.shownTint = ui.NewMemo(func() string {
-		if !m.follow.Get() {
-			return m.tint.Get()
-		}
-		found := ""
-		if m.state.Get() == lkResult { // several links pasted put the video away
-			found = m.foundTint.Get()
-		}
-		return m.jobTints.Tint(m.tint.Get(), found, m.jobs.Get())
-	})
+	shown := func(chosen func() string) *ui.Memo[string] {
+		return ui.NewMemo(func() string {
+			if !m.follow.Get() {
+				return chosen()
+			}
+			found := ""
+			if m.state.Get() == lkResult { // several links pasted put the video away
+				found = m.foundTint.Get()
+			}
+			return m.jobTints.Tint(chosen(), found, m.jobs.Get())
+		})
+	}
+	m.shownTint = shown(m.tint.Get)
+	m.shownDark = shown(func() string { return m.look().DarkTint() })
 }
 
 // pictureKeys are the keys of the queue's jobs and the history's entries.
@@ -212,7 +217,7 @@ func removeButton(remove func()) ui.Element {
 // tile is a card of the gallery.
 func tile() ui.Element {
 	return ui.Column().Style(s.Width(s.Fill), s.Radius(16), s.BorderWidth(1), s.BorderColor(hairline),
-		s.Background(s.Palette.Surface), s.Overflow(s.Clip))
+		Pane(), s.Overflow(s.Clip))
 }
 
 // thumb is a video's picture as a button that opens its preview. Without a
@@ -237,7 +242,12 @@ func cover(m *Model, key func() string, audio func() bool, fit ui.Fit) {
 			ui.Show(audio, func() {
 				ui.Icon(iconMusic).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted))
 			}, func() {
-				ui.Icon(iconPlay).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted))
+				ui.Icon(func() *ui.SVG {
+					if m.photosOf(k()) {
+						return iconPhoto
+					}
+					return iconPlay
+				}).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.TextMuted))
 			})
 		})
 	})
@@ -254,9 +264,10 @@ func audioEntry(e history.Entry) bool {
 
 // shown is what the preview says of a job or a history entry.
 type shown struct {
-	title, line, path string
-	audio             bool
-	job               int // 0 for a history entry
+	title, line string
+	paths       []string // none until it is saved
+	audio       bool
+	job         int // 0 for a history entry
 }
 
 func (m *Model) shownOf(key string) (shown, bool) {
@@ -267,16 +278,24 @@ func (m *Model) shownOf(key string) (shown, bool) {
 			if j.State == jobs.Done && j.Size > 0 {
 				parts = append(parts, i18n.Size(l, j.Size))
 			}
-			return shown{title: jobName(j), line: joined(parts), path: j.Path, audio: audioFile(j), job: j.ID}, true
+			return shown{title: jobName(j), line: joined(parts), paths: j.Files(), audio: audioFile(j), job: j.ID}, true
 		}
 	}
 	for _, e := range m.hist.Get() {
 		if e.Key == key {
 			parts := []string{link.Platform(e.Platform).Name(), e.Author, e.Format, i18n.Size(l, e.Size)}
-			return shown{title: e.Title, line: joined(parts), path: e.Path, audio: audioEntry(e)}, true
+			return shown{title: e.Title, line: joined(parts), paths: e.Paths(), audio: audioEntry(e)}, true
 		}
 	}
 	return shown{}, false
+}
+
+// file is the one of its files the preview shows, "" until it is saved.
+func (v shown) file(page int) string {
+	if len(v.paths) == 0 {
+		return ""
+	}
+	return v.paths[min(page, len(v.paths)-1)]
 }
 
 func joined(parts []string) string {
@@ -295,20 +314,40 @@ func joined(parts []string) string {
 func previewDialog(m *Model) {
 	ui.DialogFor(m.preview, func(key string, panel ui.Element) {
 		get := func() shown { v, _ := m.shownOf(key); return v }
-		saved := func() bool { p := get().path; return p != "" && m.exists(p) }
+		file := ui.NewMemo(func() string { return get().file(m.page.Get()) }).Get
+		saved := func() bool { p := file(); return p != "" && m.exists(p) }
+		// The clip of a live photo plays, its picture shows.
+		photo := func() bool { return piccheck.Named(file()) }
+		ui.Effect(func() {
+			p := file()
+			ui.Untrack(func() bool {
+				m.stopPlayback()
+				m.playErr.Set(false)
+				if !piccheck.Named(p) {
+					p = ""
+				}
+				m.showStill(p)
+				return true
+			})
+		})
 		panel.Style(s.Width(s.Fill), s.MaxWidth(620), s.Gap(14), s.Padding(20)).
 			Label(m.tf("preview.of", func() []any { return []any{get().title} }))
 		// Taken away, by any way out, the player stops.
 		ui.OnCleanup(m.stopPlayback)
-		playable := func() bool { return saved() && m.d.Playback != nil }
+		ui.OnCleanup(func() { m.showStill("") }) // a large picture takes memory
+		playable := func() bool { return saved() && m.d.Playback != nil && !photo() }
 		ui.ZStack().Style(s.Width(s.Fill), s.Height(320), s.Radius(imageRadius), s.Background(neutralBg()), s.Overflow(s.Clip)).
 			Children(func() {
-				ui.Show(func() bool { return m.playing.Get() == nil || get().audio }, func() {
+				ui.Show(func() bool { return m.still.Get().bm != nil }, func() {
+					ui.Image(func() ui.ImageSource { return m.still.Get().bm }).Fit(ui.Contain).Style(fill).
+						Label(func() string { return get().title })
+				})
+				ui.Show(func() bool { return m.still.Get().bm == nil && (m.playing.Get() == nil || get().audio) }, func() {
 					cover(m, func() string { return key }, func() bool { return get().audio }, ui.Contain)
 				})
 				ui.Show(func() bool { return playable() && m.playing.Get() == nil }, func() {
 					// The row below holds the same button by name.
-					PlayButton(nil, func() { m.startPlayback(get().path) }).AccessHidden(true)
+					PlayButton(nil, func() { m.startPlayback(file()) }).AccessHidden(true)
 				})
 				ui.Dynamic(func() {
 					if p := m.playing.Get(); p != nil && !m.whole.Get() {
@@ -318,41 +357,49 @@ func previewDialog(m *Model) {
 					}
 				})
 			})
+		filePager(m, func() int { return len(get().paths) })
 		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 			ui.Text(func() string { return get().title }).Style(subText, s.MaxLines(2), s.Ellipsis("…")).
 				Role(ui.RoleHeading).Level(2)
 			ui.Text(func() string { return get().line }).Style(numText, s.MaxLines(2))
-			ui.Show(func() bool { return get().path != "" && !saved() }, func() {
+			ui.Show(func() bool { return file() != "" && !saved() }, func() {
 				ui.Text(m.t("history.missing")).Style(metaText)
 			})
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Justify(s.End), s.Wrap(true)).Children(func() {
 			button("ghost", nil, m.t("preview.close"), func() { m.preview.Set("") }).Style(smallPill)
 			ui.Show(saved, func() {
-				button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(get().path) }).Style(smallPill)
+				button("secondary", iconFolder, m.t("job.open"), func() { m.reveal(file()) }).Style(smallPill)
 			})
 			ui.Show(func() bool { return saved() && m.d.Play != nil }, func() {
-				if m.d.Playback == nil {
-					button("primary", iconPlay, m.t("preview.play"), func() { m.play(get().path) }).Style(smallPill)
+				if m.d.Playback == nil && !photo() {
+					button("primary", iconPlay, m.t("preview.play"), func() { m.play(file()) }).Style(smallPill)
 					return
 				}
 				button("secondary", nil, m.t("preview.play.other"), func() {
 					if p := m.playing.Peek(); p != nil {
 						p.Pause()
 					}
-					m.play(get().path)
+					m.play(file())
 				}).Style(smallPill)
 			})
 			ui.Show(func() bool { return playable() && m.playing.Get() == nil }, func() {
-				button("primary", iconPlay, m.t("preview.play"), func() { m.startPlayback(get().path) }).Style(smallPill)
+				button("primary", iconPlay, m.t("preview.play"), func() { m.startPlayback(file()) }).Style(smallPill)
 			})
 		})
 		ui.Show(func() bool { return m.playErr.Get() }, func() {
 			ui.Text(m.t("preview.play.failed")).Style(metaText)
 		})
-		// What Windows has no decoder for, such as H.265, plays elsewhere.
+		ui.Show(m.stillErr.Get, func() {
+			ui.Text(m.t("preview.picture.failed")).Style(metaText)
+		})
+		// What the system has no decoder for, such as H.265, plays elsewhere.
 		ui.Show(func() bool { p := m.playing.Get(); return p != nil && p.Err() != nil }, func() {
-			ui.Text(m.t("preview.play.nodecoder")).Style(metaText).Role(ui.RoleAlert)
+			why := "preview.play.nodecoder"
+			if m.d.Linux {
+				why = "preview.play.gstreamer"
+			}
+			ui.Text(m.t(why)).Style(metaText).Role(ui.RoleAlert)
 		})
 	})
 	wholePlayer(m)
@@ -516,6 +563,7 @@ func (m *Model) followPlayback() {
 // it shows left the queue and the history.
 func (m *Model) openPreview(key string) {
 	m.playErr.Set(false)
+	m.page.Set(0)
 	m.preview.Set(key)
 }
 
@@ -563,59 +611,49 @@ func layoutPicker(m *Model) {
 	})
 }
 
-// tintPicker chooses the colors: a card for each, in its own colors as it
-// looks now, light or dark.
-func tintPicker(m *Model) {
-	order := settings.Tints()
-	idx := ui.NewSignal(indexOf(order, m.tint.Peek()))
-	ui.Effect(func() {
-		if t := order[idx.Get()]; t != m.tint.Peek() {
-			m.tint.Set(t)
-			m.save()
-		}
-	})
-	ui.Effect(func() { idx.Set(indexOf(order, m.tint.Get())) })
-	sg := ui.SegmentedBase(idx)
-	sg.Group.Style(s.Width(s.Fill), s.Gap(12), s.Wrap(true)).Label(m.t("settings.tint"))
-	sg.Group.Children(func() {
-		for _, name := range order {
-			label := func() string { return TintName(m.lang.Get(), name) }
-			c := sg.Segment()
-			c.Style(s.Grow(1), s.Basis(0), s.MinWidth(90), s.MaxWidth(160), s.Padding(8), s.Gap(8), s.Radius(16), s.BorderWidth(1),
-				s.BorderColor(hairline), s.Background(s.Palette.Surface), s.Align(s.Start), s.Direction(s.Vertical),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-				s.Checked(s.BorderColor(s.Palette.Text), s.BorderWidth(2), s.Padding(7)))
-			c.Label(label)
-			c.Children(func() {
-				TintDrawing(name, 56)
-				ui.Text(label).Style(bodyText, s.FontWeight(s.Semibold), s.PaddingX(4), s.PaddingBottom(2))
-			})
-		}
-	})
-}
-
 // TintName names a tint in lang; Keepin's own has its name.
 func TintName(lang i18n.Lang, tint string) string {
 	if tint == settings.TintKeepin {
 		return "Keepin"
 	}
+	if _, _, own := settings.ReadOwnTint(tint); own {
+		tint = ownCard
+	}
 	return i18n.T(lang, "settings.tint."+tint)
 }
 
-// TintDrawing draws a small window in the colors of a tint: its
+// BackdropName names a kind of background in lang.
+func BackdropName(lang i18n.Lang, kind string) string {
+	if kind == settings.BackdropNone {
+		kind = "none"
+	}
+	return i18n.T(lang, "settings.backdrop."+kind)
+}
+
+// lookMode is the light or dark a tint is drawn in: that of the window, or one
+// of them.
+type lookMode int
+
+const (
+	asShown lookMode = iota
+	inLight
+	inDark
+)
+
+// tintDrawing draws a small window in the colors of a tint: its
 // navigation, two lines of text and its main button. The navigation rounds its
 // own corners, inside the border: a rounded clip around the drawing would have
 // Android's GPU draw every part of it in a call of its own, on each frame.
-func TintDrawing(tint string, height float32) ui.Element {
+func tintDrawing(tint func() string, mode func() lookMode, height float32) ui.Element {
 	ctx := ui.Current()
+	all := ui.NewMemo(func() colors { return colorsOf(tint()) })
 	of := func(role func(colors) [2]string) func() s.Color {
-		c := role(tints[tint])
-		light, dark := s.Hex(c[0]), s.Hex(c[1])
 		return func() s.Color {
-			if ctx.Theme().Dark {
-				return dark
+			c, m := role(all.Get()), mode()
+			if m == inDark || m == asShown && ctx.Theme().Dark {
+				return s.Hex(c[1])
 			}
-			return light
+			return s.Hex(c[0])
 		}
 	}
 	line := func(w float32, role func(colors) [2]string) {

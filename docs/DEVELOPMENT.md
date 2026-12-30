@@ -99,6 +99,55 @@ $env:KEEPIN_SHOTS = "$env:TEMP\keepin-shots"; New-Item -ItemType Directory -Forc
 go test -run TestReadmeShots ./internal/ui
 ```
 
+## Linux (beta)
+
+Keepin for Linux is `cmd/keepin` too, for x64 and ARM64. It builds without cgo,
+from any system:
+
+```sh
+GOOS=linux GOARCH=amd64 go build ./cmd/keepin
+GOOS=linux GOARCH=arm64 go vet ./...
+```
+
+Running it needs GTK 4.14 or later; playing videos, GStreamer (`libgtk-4-1`,
+`gstreamer1.0-plugins-base`, `-good` and `-libav` on Debian and Ubuntu). The
+tests need GTK and a display, which may be a virtual one:
+
+```sh
+xvfb-run -a dbus-run-session -- go test ./...
+```
+
+The MyGo CLI writes the packages. Run it on Linux, which WSL is too: files on
+Windows have no mark that they may be executed, and packages made there install
+a program that does not start. `cmd/keepin/mygo.json` says what is in them; its
+`version` is the one in the root's `mygo.json`, which a test holds together. The
+menus' text about Keepin is in `cmd/keepin/locales`, one file for each language.
+They are for the packages alone: the app does not import that folder, which the
+command warns of.
+
+```sh
+go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.13 build -platform linux/amd64,linux/arm64 cmd/keepin
+```
+
+In `dist/linux/linux-amd64` and `linux-arm64` are then the `.deb`, the `.rpm`,
+the `.tar.gz` with `install.sh`, and the `PKGBUILD` with its icons.
+`scripts/linux-start.sh` starts a built Keepin and checks that its window shows,
+draws and closes, as CI does.
+
+What differs from Windows:
+
+- `hostfs` follows the XDG folders: data in `$XDG_DATA_HOME/keepin`, media in
+  the `XDG_DOWNLOAD_DIR` of `user-dirs.dirs`. Files, folders and addresses are
+  opened by the desktop, through MyGo (`cmd/keepin/system_other.go`).
+- `hostexec` ends a tool's whole process group.
+- A saved video without a picture gets one from the FFmpeg component, once that
+  is installed (`cmd/keepin/frames.go`).
+- Keepin does not replace itself: `ui.Deps.Linux` has the interface tell of a
+  new version and open its page.
+- The components' releases for each system are in
+  `internal/components/manifest.json`. FFmpeg's are `.tar.xz`, which
+  `internal/xz` reads.
+
 ## The engine test tool
 
 `keepin-engine.exe` runs the download engine without the window. It is
@@ -108,6 +157,7 @@ useful to reproduce a problem with a single link:
 dist\keepin-engine.exe info "https://youtu.be/aqz-KE-bpKQ" --thumb preview.jpg
 dist\keepin-engine.exe download "https://youtu.be/aqz-KE-bpKQ" --quality 1080
 dist\keepin-engine.exe download "https://www.youtube.com/shorts/<id>" --quality m4a --out D:\Media
+dist\keepin-engine.exe download "https://www.youtube.com/shorts/<id>" --from 0:10 --to 0:25 --out D:\Media
 dist\keepin-engine.exe check "D:\Media\file.mp4" --video --audio --duration 634.6
 dist\keepin-engine.exe idle --seconds 90      # for memory and CPU measurements
 ```
@@ -145,6 +195,19 @@ leaves no file behind.
 
 TikTok, Instagram, Facebook and X, and YouTube's fallback, go through
 yt-dlp (`internal/platform/ytdlp`). MP3 is converted by FFmpeg.
+
+yt-dlp gives only the sound of a TikTok slideshow. For a TikTok link Keepin has
+it show the pages it reads (`--dump-pages`) and takes the pictures from the
+post's own page (`slideshow.go`). Those pages stay in memory and are never
+logged. On Android tikwm.com names the pictures.
+
+To try a post of pictures from a shell, `info` names its option, and
+`photos-1.3` stands for its first and third picture:
+
+```powershell
+go run ./cmd/keepin-engine info <link>
+go run ./cmd/keepin-engine download <link> --option photos-1.3 --out C:\path\to\a\folder
+```
 
 ## Android app (preview)
 
@@ -261,7 +324,7 @@ The shared core is pure Go and builds for Windows and Android alike. OS
 code lives in adapters.
 
 ```
-cmd/keepin/               Keepin.exe, the Windows app (a host)
+cmd/keepin/               Keepin.exe, the Windows app, and Keepin for Linux (a host)
 cmd/keepin-engine/        command-line test tool (a host)
 cmd/keepin/winres/        writes the icon and name of Keepin.exe, and its installer's icon
 cmd/keepin-mobile/        the Android app (a host); phone/ is its Kotlin side,
@@ -282,17 +345,21 @@ internal/platform/webpage/ asks a public page once, for the readers below (core)
 internal/platform/{bilibili,douyin,pinterest,rednote,shopee,threads}/ one site each, on every host (core)
 internal/watch/           joins YouTube's two playlists for Windows' player (core)
 internal/planner/         quality classes and option choice (core)
+internal/netroute/        the way out of every request: proxy, IP version, DNS over HTTPS (core)
 internal/transfer/        ranged HTTP download with checks and retries (core)
-internal/media/mp4mux/    fragmented/progressive inputs → progressive MP4 (core)
+internal/clip/            a part of a media: its times and byte spans (core)
+internal/media/mp4mux/    fragmented/progressive inputs, or a part of them → progressive MP4 (core)
 internal/media/mp4check/  MP4 contract check (core)
 internal/media/mp4probe/  reads a remote MP4's tracks before download (core)
 internal/media/mp3check/  MP3 result check (core)
-internal/media/webm/      WebM/Opus check (core)
+internal/media/piccheck/  type, size and wholeness of a picture; pictest/ makes some (core)
+internal/media/webm/      WebM/Opus check and cut (core); webmtest/ makes test files
 internal/media/mp4test/   synthetic MP4 fixtures for tests (core)
 internal/link/            link recognition, validation, bulk paste lines (core)
 internal/fsutil/          safe names, no-overwrite claims, atomic writes (core)
 internal/apperr/          stable error codes and messages (core)
 internal/components/      approved yt-dlp, FFmpeg and Deno: consent, install, checks (core)
+internal/xz/              reads .xz files, as FFmpeg's builds for Linux are (core)
 internal/tool/            how the core runs a component, through the host (core)
 internal/update/          signed update manifests, channels, when to check (core)
 internal/releasenotes/    each release's notes, shown in What's New (core)
@@ -300,7 +367,7 @@ internal/history/         finished downloads, history.json (core)
 internal/diag/            local diagnostics with nothing personal (core)
 internal/owned/           ledger of the files Keepin made, the only ones it removes (core)
 internal/hostfs/          desktop storage, data folder, Explorer, browser (OS adapter)
-internal/hostexec/        runs a component in its own Job Object (OS adapter)
+internal/hostexec/        runs a component in its own Job Object or process group (OS adapter)
 internal/selfupdate/      puts an update in place on close, takes it back (host)
 internal/dataclean/       the uninstaller's removal of Keepin's own files (host)
 internal/integration/     tests against the real publishers and platforms
@@ -323,7 +390,11 @@ files, and shows the English text for what they lack:
 | `cmd/keepin-mobile/lang_<code>.go` | the Android app's texts | the English text, exactly as in the code |
 
 To add a language, write both files after another language's, then add one line
-to `languages` and one to `translations` in `cmd/keepin-mobile/text.go`.
+to `languages` and one to `translations` in `cmd/keepin-mobile/text.go`. Each
+file is a function, called once a language is first shown, so that the others
+take up no memory. The text of Linux's menus is `cmd/keepin/locales/<code>.json`;
+`go run github.com/egoist/mygo/cmd/mygo generate cmd/keepin` brings
+`catalog_gen.go` up to date after it.
 
 This writes every text of both apps, with its Indonesian and English and the
 translation there is, as JSON. Do not commit the file:
@@ -353,9 +424,11 @@ go test -count=1 -v -run TestTranslations ./internal/i18n ./cmd/keepin-mobile
 Set `TranslationsComplete` in `languages.go` to `true` once every file is full:
 a missing text then fails the tests of both apps.
 
-Figtree has no Cyrillic, Devanagari or Han. Windows draws them in Segoe UI,
-Nirmala UI and Microsoft YaHei UI (`fontFor` in `internal/ui/theme.go`), Android
-in its own fonts. The other typefaces to choose from (`internal/ui/fonts.go`) lack
+Figtree has no Cyrillic, Devanagari, Thai, Han, kana or Hangul. Windows draws them
+in Segoe UI, Nirmala UI, Leelawadee UI, Microsoft YaHei UI, Yu Gothic UI and
+Malgun Gothic (`fontFor` in `internal/ui/theme.go`), Linux in the fonts it has,
+Noto Sans CJK first for Chinese, Japanese and Korean, and Android in its own
+fonts. The other typefaces to choose from (`internal/ui/fonts.go`) lack
 some of these too and fall back the same way. To look at every language:
 
 ```powershell

@@ -76,7 +76,7 @@ func (a *app) linkField() {
 			ui.Show(some, func() {
 				// A disc around the cross tells it from the X of the platform.
 				ui.ButtonBase().Style(s.Width(touch), s.Height(touch), s.Align(s.Center), s.Justify(s.Center), s.Radius(round),
-					s.Pressed(s.Background(s.Palette.SurfaceHover))).Label(tr("Bersihkan tautan", "Clear the link")).OnClick(a.clear).Children(func() {
+					s.Pressed(s.Background(s.Palette.SurfaceHover))).Label(tr("Bersihkan tautan", "Clear the link")).OnClick(a.another).Children(func() {
 					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(13), s.Background(s.Palette.SurfacePressed), s.Align(s.Center), s.Justify(s.Center),
 						s.TextColor(s.Palette.Text)).Children(func() { glyph(kui.IconClose, 15) })
 				})
@@ -94,37 +94,39 @@ func (a *app) searchButtons() {
 				b.Style(s.Grow(1)).Disabled(true).IgnoreInput(true).Busy(true)
 				return
 			}
-			disabled(button("primary", kui.IconSearch, tr("Cari", "Search"), a.check).Style(s.Grow(1)),
-				func() bool { return strings.TrimSpace(a.input.Get()) == "" })
+			// Pale without a link, but it answers a press.
+			button("primary", kui.IconSearch, tr("Cari", "Search"), a.search).Style(s.Grow(1),
+				s.When(func() bool { return strings.TrimSpace(a.input.Get()) == "" }, s.Opacity(0.55)))
 		})
 	})
 }
 
-// platformOf is the platform of the link in text, "" without one Keepin
-// reads on this phone.
-func (a *app) platformOf(text string) link.Platform {
-	if l, err := link.ParseText(text); err == nil && a.reads(l.Platform) {
-		return l.Platform
-	}
-	return ""
-}
-
-// chips name the platforms; the one of the link in the field lights up.
+// chips name the platforms; those of the links in the field light up.
 func (a *app) chips() {
+	in := ui.NewMemo(func() string {
+		found := ","
+		links, _ := a.linksOf(a.input.Get())
+		for _, l := range links {
+			found += string(l.Platform) + ","
+		}
+		return found
+	})
+	has := func(p link.Platform) bool { return strings.Contains(in.Get(), ","+string(p)+",") }
+	edge := a.pillEdge()
 	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).
 		Group().Label(tr("Platform yang didukung", "Supported platforms")).Children(func() {
 		for _, p := range platforms {
 			if !a.reads(p) {
 				continue
 			}
-			on := func() bool { return a.platformOf(a.input.Get()) == p }
+			on := func() bool { return has(p) }
 			ui.Text(p.Name()).Style(tight(12), s.FontWeight(s.Medium), s.Padding(4, 10), s.Radius(round), s.BorderWidth(1), s.TextColor(s.Palette.TextMuted),
-				s.BorderColor(s.Palette.Border), s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
+				edge, s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
 				ui.Animate(&ui.Transition{Colors: true}))
 		}
 	})
 	// Another party sees the link: said where it is about to be sent.
-	ui.Show(func() bool { return a.platformOf(a.input.Get()) == link.TikTok }, func() {
+	ui.Show(func() bool { return has(link.TikTok) }, func() {
 		ui.Text(tr("Tautan TikTok dikirim ke tikwm.com untuk mencari videonya.", "TikTok links are sent to tikwm.com to find the video.")).Style(mutedText())
 	})
 }
@@ -244,7 +246,14 @@ func (a *app) preview(r *engine.Lookup) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() { tells(3) })
 		}
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
-		a.formats(r)
+		if p := ui.Untrack(a.photos.Get); p != nil {
+			a.photoChoice(p, r.Options)
+		} else {
+			a.formats(r)
+			ui.Show(a.part.Offered, func() { ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border)) })
+			a.part.View(kui.PartLook{Body: s.Of(font(sizeBody), s.TextColor(s.Palette.Text)), Meta: mutedText(), Height: touch, Touch: true},
+				lang, func() (planner.Option, bool) { return r.Options[a.selected.Get()], true })
+		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.TextColor(s.Palette.TextMuted)).Children(func() {
 			glyph(kui.IconFolder, 18)
 			ui.Text(func() string {
@@ -256,8 +265,11 @@ func (a *app) preview(r *engine.Lookup) {
 				ui.Text(tr("Ubah", "Change")).Style(font(sizeMeta), s.FontWeight(s.Semibold))
 			})
 		})
-		button("primary", kui.IconDownload, func() string {
+		disabled(button("primary", kui.IconDownload, func() string {
 			opt := r.Options[a.selected.Get()]
+			if opt.Kind == planner.Photo {
+				return tr("Unduh foto", "Download photos")
+			}
 			if opt.NoAudio {
 				return tr("Unduh tanpa suara", "Download without sound")
 			}
@@ -265,7 +277,7 @@ func (a *app) preview(r *engine.Lookup) {
 				return tr("Unduh audio", "Download audio")
 			}
 			return tr("Unduh video", "Download video")
-		}, a.download).Style(s.Width(s.Fill))
+		}, a.download).Style(s.Width(s.Fill)), func() bool { _, ok := a.chosen(r.Options); return !ok || a.part.Problem(lang()) != "" })
 	})
 }
 
@@ -303,8 +315,8 @@ func upright(m *platform.Media) bool {
 // move under a finger. The image shows whole, in its own shape.
 func (a *app) picture(r *engine.Lookup, shape s.Attr) {
 	m := r.Media
-	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	ui.ZStack().Style(shape, s.Radius(14), s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
+	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Radius(14)) // each round itself (thumbnail)
+	ui.ZStack().Style(shape, s.Radius(14), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).Children(func() {
 		ui.Show(func() bool { return a.thumb.Get() != nil }, func() {
 			ui.Image(func() ui.ImageSource { return a.thumb.Get() }).Fit(ui.Contain).Style(fill).Label(tr("Gambar mini video", "The video's picture"))
 		}, func() {
@@ -380,6 +392,9 @@ func optionLabel(opt planner.Option) string {
 // optionLine is the line of the format chosen, below the choices.
 func optionLine(opt planner.Option) string {
 	label := opt.Label()
+	if opt.Kind == planner.Photo {
+		label = kui.PhotosName(lang(), opt)
+	}
 	if opt.Container == planner.MP3 {
 		label = "MP3" // its codec has the same name
 	}
@@ -424,9 +439,9 @@ func (a *app) formats(r *engine.Lookup) {
 			})
 		}
 		ui.DynamicOn(kind, func(k planner.Kind) {
-			choices(r.Options, k, func(i int) bool { return a.selected.Get() == i }, a.selected.Set)
+			choices(r.Options, k, a.part.Of, func(i int) bool { return a.selected.Get() == i }, a.selected.Set)
 		})
-		ui.Text(func() string { return optionLine(r.Options[a.selected.Get()]) }).Style(mutedText())
+		ui.Text(func() string { return optionLine(a.part.Of(r.Options[a.selected.Get()])) }).Style(mutedText())
 		ui.Show(func() bool { return optionNote(r.Options[a.selected.Get()]) != "" }, func() {
 			ui.Text(func() string { return optionNote(r.Options[a.selected.Get()]) }).
 				Style(mutedText(), s.When(func() bool { return r.Options[a.selected.Get()].NoDecoder }, s.Of(s.TextColor(s.Palette.Text), s.FontWeight(s.Medium))))
@@ -468,8 +483,9 @@ func rowsOf(n, columns int) []int {
 
 // choices are the formats of one kind, or of any for "", as tiles of one
 // size: four in a row where their words fit, eight being four and four, else
-// three or two. A row with a tile less stands in the middle of the others.
-func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick func(i int)) {
+// three or two. A row with a tile less stands in the middle of the others. sized
+// gives a format the size to tell.
+func choices(opts []planner.Option, k planner.Kind, sized func(planner.Option) planner.Option, on func(i int) bool, pick func(i int)) {
 	var shown []int // indexes in opts
 	for i, opt := range opts {
 		if k == "" || opt.Kind == k {
@@ -516,7 +532,7 @@ func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick fu
 	grid.Style(s.Width(s.Fill), s.Gap(gap), s.Columns(func() s.TrackList { return s.Repeat(2*full(), s.Fr(1)) })).
 		Role(ui.RoleRadioGroup).Label(tr("Kualitas", "Quality")).Children(func() {
 		for at, i := range shown {
-			choice(opts[i], side, &texts, func() bool { return on(i) }, func() { pick(i) }).
+			choice(opts[i], sized, side, &texts, func() bool { return on(i) }, func() { pick(i) }).
 				Style(s.RowStart(func() int { r, _ := place(at); return r }), s.ColumnStart(func() int { _, c := place(at); return c }), s.ColumnSpan(2))
 		}
 	})
@@ -539,8 +555,11 @@ func choices(opts []planner.Option, k planner.Kind, on func(i int) bool, pick fu
 
 // choice is the tile of a format, whose texts it adds to texts. The codec is
 // said by the line under the tiles, and by the tile's label.
-func choice(opt planner.Option, side float32, texts *[]ui.Element, chosen func() bool, pick func()) ui.Element {
+func choice(opt planner.Option, sized func(planner.Option) planner.Option, side float32, texts *[]ui.Element, chosen func() bool, pick func()) ui.Element {
 	head := strings.ToUpper(string(opt.Container))
+	if opt.Kind == planner.Photo {
+		head = kui.PhotosName(lang(), opt)
+	}
 	if opt.Kind == planner.Video {
 		head = planner.ClassLabel(opt.Class)
 		if _, short, ok := strings.Cut(head, "("); ok {
@@ -554,10 +573,10 @@ func choice(opt planner.Option, side float32, texts *[]ui.Element, chosen func()
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Pressed(s.Background(s.Palette.SurfacePressed)),
 		s.When(chosen, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))),
 		ui.Animate(&ui.Transition{Colors: true})).
-		Role(ui.RoleRadio).Checked(chosen).Label(optionLabel(opt)).OnClick(pick).Children(func() {
+		Role(ui.RoleRadio).Checked(chosen).Label(func() string { return optionLabel(sized(opt)) }).OnClick(pick).Children(func() {
 		*texts = append(*texts, ui.Text(head).Style(font(14), s.FontWeight(s.Semibold), s.NoWrap(true), s.NoShrink(true)))
-		if sub := optionSize(opt); sub != "" {
-			*texts = append(*texts, ui.Text(sub).Style(tight(12), s.NoWrap(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.When(chosen, s.Of(s.TextColor(s.Palette.AccentText)))))
+		if optionSize(opt) != "" {
+			*texts = append(*texts, ui.Text(func() string { return optionSize(sized(opt)) }).Style(tight(12), s.NoWrap(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.When(chosen, s.Of(s.TextColor(s.Palette.AccentText)))))
 		}
 	})
 }

@@ -115,6 +115,7 @@ class KeepinPlugin : MyGoPlugin {
                 KeepinPictures.draw(File(args.getString("from")), File(args.getString("to")), args.getInt("side"))
             }
             "folder" -> pickFolder(reply)
+            "pickPicture" -> pickPicture(File(args.getString("to")), args.getInt("side"), reply)
             "copyTo" -> away(reply, "Copy") {
                 copyTo(Uri.parse(args.getString("folder")), File(args.getString("path")), args.getString("name"), args.getString("mime"))
             }
@@ -122,6 +123,16 @@ class KeepinPlugin : MyGoPlugin {
             "updates" -> away(reply, "Updates") {
                 KeepinUpdates.follow(PluginHost.context, args)
                 null
+            }
+            "proxy" -> {
+                val proxy = PluginHost.context.getSystemService(ConnectivityManager::class.java).defaultProxy
+                reply.success(
+                    mapOf(
+                        "host" to proxy?.host.orEmpty(),
+                        "port" to (proxy?.port ?: 0),
+                        "bypass" to proxy?.exclusionList.orEmpty().joinToString(","),
+                    ),
+                )
             }
             "hasGallery" -> reply.success(Build.VERSION.SDK_INT >= 29)
             "install" -> install(File(args.getString("path")), reply)
@@ -204,6 +215,22 @@ class KeepinPlugin : MyGoPlugin {
         }
     }
 
+    // Read at once: Keepin may read it only until it ends.
+    private fun pickPicture(to: File, side: Int, reply: PluginReply) {
+        val ask = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        PluginHost.startForResult(ask) { result, data ->
+            val from = data?.data
+            if (result != Activity.RESULT_OK || from == null) {
+                reply.success(false)
+                return@startForResult
+            }
+            away(reply, "Picture") {
+                KeepinPictures.keep(PluginHost.context.contentResolver, from, to, side)
+                true
+            }
+        }
+    }
+
     private fun copyTo(tree: Uri, file: File, name: String, mime: String) {
         val resolver = PluginHost.context.contentResolver
         val dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
@@ -273,6 +300,7 @@ class KeepinPlugin : MyGoPlugin {
         val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
         val (collection, folder) = when {
             mime.startsWith("video/") -> MediaStore.Video.Media.getContentUri(volume) to Environment.DIRECTORY_MOVIES
+            mime.startsWith("image/") -> MediaStore.Images.Media.getContentUri(volume) to Environment.DIRECTORY_PICTURES
             mime.startsWith("audio/") -> MediaStore.Audio.Media.getContentUri(volume) to Environment.DIRECTORY_MUSIC
             else -> MediaStore.Downloads.getContentUri(volume) to Environment.DIRECTORY_DOWNLOADS
         }

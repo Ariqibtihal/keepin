@@ -1,5 +1,5 @@
-// Package douyin reads a public Douyin video from the page its share links
-// open, signed out. Neither yt-dlp, which asks for a browser's cookies, nor
+// Package douyin reads a public Douyin video, or post of pictures, from the
+// page its share links open, signed out. Neither yt-dlp, which asks for a browser's cookies, nor
 // tikwm.com reads Douyin. A page without the video, such as one with a check
 // that a person is there, ends the lookup: nothing here signs in or solves a
 // check (PRD 6.1).
@@ -36,7 +36,7 @@ type Client struct {
 func New() *Client {
 	return &Client{
 		HTTP:  webpage.Client(onDouyin),
-		Share: "https://www.iesdouyin.com/share/video/",
+		Share: "https://www.iesdouyin.com/share/",
 		Files: "https://aweme.snssdk.com/aweme/v1/play/",
 		PictureAllowed: func(u *url.URL) bool {
 			return webpage.OnHost(u, "douyinpic.com", "byteimg.com", "zjcdn.com")
@@ -71,9 +71,9 @@ type loaded struct {
 }
 
 type item struct {
-	ID     string            `json:"aweme_id"`
-	Text   string            `json:"desc"`
-	Images []json.RawMessage `json:"images"`
+	ID     string  `json:"aweme_id"`
+	Text   string  `json:"desc"`
+	Images []image `json:"images"`
 	Author struct {
 		Name string `json:"nickname"`
 	} `json:"author"`
@@ -90,12 +90,12 @@ type item struct {
 	} `json:"video"`
 }
 
-// Fetch reads the video of l. A short link is followed once, to learn which
-// video it names.
+// Fetch reads the post of l. A short link is followed once, to learn which
+// post it names.
 func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error) {
 	address := l.URL
 	if l.ID != "" {
-		address = c.Share + l.ID + "/"
+		address = c.Share + kind(l) + "/" + l.ID + "/"
 	}
 	body, end, err := webpage.Get(ctx, c.HTTP, "Douyin", c.page(address), map[string]string{
 		"User-Agent": webpage.Phone, "Accept": "text/html,*/*;q=0.8", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5"})
@@ -104,9 +104,6 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 	}
 	id := l.ID
 	if m := shared.FindStringSubmatch(end.Path); m != nil {
-		if m[1] != "video" {
-			return nil, apperr.New(apperr.NoVideo, "the post holds pictures")
-		}
 		id = m[2]
 	}
 	if id == "" {
@@ -115,6 +112,9 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 	post, err := find(body, id)
 	if err != nil {
 		return nil, err
+	}
+	if len(post.Images) > 0 {
+		return c.photos(l, post)
 	}
 	out := ytdlp.Post{ID: id, Title: webpage.Title(post.Text, "Douyin "+id), Author: post.Author.Name,
 		Duration: time.Duration(post.Video.Duration) * time.Millisecond}
@@ -142,7 +142,7 @@ func find(body []byte, id string) (*item, error) {
 	}
 	for name, raw := range a.Loader {
 		var in loaded
-		if !strings.Contains(name, "page") || json.Unmarshal(raw, &in) != nil {
+		if !strings.Contains(name, "page") || webpage.Unread(json.Unmarshal(raw, &in)) {
 			continue
 		}
 		for i := range in.Info.Items {
@@ -151,7 +151,6 @@ func find(body []byte, id string) (*item, error) {
 			case it.ID != id:
 				continue
 			case len(it.Images) > 0:
-				return nil, apperr.New(apperr.NoVideo, "the post holds pictures")
 			case !videoID.MatchString(it.Video.Play.URI):
 				return nil, apperr.New(apperr.NoVideo, "the post names no video file")
 			}

@@ -189,7 +189,7 @@ func TestFailedExtractionIsProvenByContent(t *testing.T) {
 			place := filepath.Join(dir, "staging", "deno-ab12", "files")
 			reserve := func(p string) (func(bool), error) { r, _ := l.Rel(p); return func(bool) { l.Closed(r) }, l.Reserve(r) }
 			prove := func(p string, f *os.File) (*owned.Proof, error) { r, _ := l.Rel(p); return l.Prove(r, f, 0) }
-			if err := extract(archive, []File{{From: "deno.exe", To: "deno.exe"}}, place, 1<<20, reserve, prove, nil); err == nil {
+			if err := extract(context.Background(), archive, "zip", []File{{From: "deno.exe", To: "deno.exe"}}, place, 1<<20, reserve, prove, nil); err == nil {
 				t.Fatal("a wrong CRC was extracted")
 			}
 			dst := filepath.Join(place, "deno.exe")

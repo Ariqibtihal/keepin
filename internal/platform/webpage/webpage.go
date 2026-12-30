@@ -6,11 +6,13 @@ package webpage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -76,7 +78,7 @@ func Resolve(ctx context.Context, hc *http.Client, l link.Link, header map[strin
 			if ctx.Err() != nil {
 				return l, ctx.Err()
 			}
-			return l, apperr.New(apperr.Offline, "%s did not answer", name)
+			return l, apperr.Unreached(err, "%s did not answer", name)
 		}
 		res.Body.Close()
 		if res.StatusCode < 300 || res.StatusCode > 399 {
@@ -131,6 +133,27 @@ func Allowed(raws []string, domains ...string) string {
 	return ""
 }
 
+// Picture picks one of raws, the addresses of one picture that allowed
+// accepts: the JPEG, which opens everywhere, over another type of the same
+// size and quality. "" for none.
+func Picture(raws []string, allowed func(*url.URL) bool) string {
+	first := ""
+	for _, raw := range raws {
+		u, err := url.Parse(raw)
+		if err != nil || !allowed(u) {
+			continue
+		}
+		switch strings.ToLower(path.Ext(u.Path)) {
+		case ".jpeg", ".jpg":
+			return raw
+		}
+		if first == "" {
+			first = raw
+		}
+	}
+	return first
+}
+
 // Get returns the body at address and where its redirects ended. name is
 // the site's, for the error's detail.
 func Get(ctx context.Context, hc *http.Client, name, address string, header map[string]string) ([]byte, *url.URL, error) {
@@ -181,6 +204,14 @@ func status(name string, code int) error {
 		return apperr.New(apperr.ServiceDown, "%s answered %d", name, code)
 	}
 	return apperr.New(apperr.Unavailable, "%s answered %d", name, code)
+}
+
+// Unread reports err as one that leaves nothing to use of a page's JSON. A
+// value of another type than asked for is only left out: a site changes what
+// a reader can do without, and the rest is read all the same.
+func Unread(err error) bool {
+	var odd *json.UnmarshalTypeError
+	return err != nil && !errors.As(err, &odd)
 }
 
 // Title is a caption on one line, at most 120 characters, or instead where

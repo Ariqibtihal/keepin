@@ -68,6 +68,8 @@ func qualityHint(m *Model) {
 // format.
 func optionName(l i18n.Lang, o planner.Option) string {
 	switch {
+	case o.Kind == planner.Photo:
+		return PhotosName(l, o)
 	case o.Kind == planner.Video:
 		return i18n.F(l, "format.class", planner.ClassLabel(o.Class))
 	case o.Container == planner.WebM:
@@ -81,6 +83,9 @@ func optionName(l i18n.Lang, o planner.Option) string {
 // optionSpoken is an option's accessible name: its name with the real
 // dimensions and codec, as "MP4 · 1080p, 1080 × 1920, H.264".
 func optionSpoken(l i18n.Lang, o planner.Option) string {
+	if o.Kind == planner.Photo {
+		return optionName(l, o)
+	}
 	if o.Kind == planner.Video {
 		spoken := []string{optionName(l, o), fmt.Sprintf("%d × %d", o.Width, o.Height), planner.CodecName(o.VideoCodec)}
 		if !planner.PlaysEverywhere(o.VideoCodec) {
@@ -132,9 +137,9 @@ func downloadScreen(m *Model, root ui.Element) {
 }
 
 // updateBanner tells of a newer Keepin at the top of the screen: its
-// version and size, how its download goes or why it failed, and what to do
-// (PRD 9.4). It goes once the update is ready to be put in place, or when
-// closed for that version. The link and its result come first: in a low
+// version and size, how its download goes or why it failed, that it is ready
+// to be put in place, and what to do (PRD 9.4). It stays until Keepin runs
+// that version, or is closed for it. The link and its result come first: in a low
 // window the banner gives way to them, and shows only where what is under
 // it still fits.
 func updateBanner(m *Model, screen ui.Element, compact func() bool) {
@@ -145,17 +150,28 @@ func updateBanner(m *Model, screen ui.Element, compact func() bool) {
 		}
 		return h == 0 || h >= bannerRoom
 	})
+	if m.d.Linux {
+		toldBanner(m, fits.Get, compact)
+		return
+	}
 	ui.Show(func() bool { return m.updOffer() != nil && fits.Get() }, func() {
 		downloading := func() bool { return m.updBusy.Get() == "settings.update.downloading" }
 		m.updBanner = notice(func() string { return updTitle(m.lang.Get(), m.updOffer()) }, func() string {
 			l := m.lang.Get()
 			var parts []string
 			b, failed := m.updBusy.Get(), m.updErr.Get()
-			if b != "" {
+			switch st, f := m.upd.Get(), m.d.ApplyFailed; {
+			case m.updReady() && f[0] != "" && st.Available.Version == f[1]:
+				// Why the last close did not put it in place.
+				parts = append(parts, i18n.F(l, "settings.update.applyfail."+f[0], f[1]))
+			case m.updReady():
+				// The hourly check looks at it again, which is no news.
+				parts = append(parts, i18n.F(l, "settings.update.ready", st.Available.Version))
+			case b != "":
 				parts = append(parts, i18n.T(l, b))
-			}
-			if b == "settings.update.downloading" && m.updDone.Get() >= 0 {
-				parts = append(parts, i18n.Percent(int64(m.updDone.Get()*1000), 1000))
+				if b == "settings.update.downloading" && m.updDone.Get() >= 0 {
+					parts = append(parts, i18n.Percent(int64(m.updDone.Get()*1000), 1000))
+				}
 			}
 			if failed != "" {
 				parts = append(parts, i18n.T(l, failed))
@@ -166,21 +182,35 @@ func updateBanner(m *Model, screen ui.Element, compact func() bool) {
 			// The rest of a double click, or of Enter held down, must not
 			// go on to Settings.
 			var pressed time.Time
-			button("primary", nil, func() string {
-				if downloading() {
-					return i18n.T(m.lang.Get(), "update.banner.progress")
-				}
-				return i18n.T(m.lang.Get(), "settings.update.download")
-			}, func() {
-				again := time.Since(pressed) < 600*time.Millisecond
-				pressed = time.Now()
-				switch {
-				case m.updBusy.Peek() != "settings.update.downloading":
-					m.downloadUpdate()
-				case !again:
-					m.seeUpdate()
-				}
-			}).Style(smallPill)
+			ui.Show(func() bool { return !m.updReady() }, func() {
+				button("primary", nil, func() string {
+					if downloading() {
+						return i18n.T(m.lang.Get(), "update.banner.progress")
+					}
+					return i18n.T(m.lang.Get(), "settings.update.download")
+				}, func() {
+					again := time.Since(pressed) < 600*time.Millisecond
+					pressed = time.Now()
+					switch {
+					case m.updBusy.Peek() != "settings.update.downloading":
+						m.downloadUpdate()
+					case !again:
+						m.seeUpdate()
+					}
+				}).Style(smallPill)
+			})
+			// Offered once the queue is done, as in Settings: an update never
+			// cuts it.
+			ui.Show(func() bool { return m.d.Restart != nil && m.updReady() && queueDone(m.jobs.Get()) }, func() {
+				shown := time.Now()
+				button("primary", nil, m.t("settings.update.restart"), func() {
+					// Neither while the file is looked at again, nor by the
+					// click that was meant for the button before.
+					if m.updBusy.Peek() != "settings.update.downloading" && time.Since(shown) > 600*time.Millisecond {
+						m.d.Restart()
+					}
+				}).Style(smallPill)
+			})
 			ui.Show(func() bool { a := m.updOffer(); return a != nil && a.Notes != "" && m.d.OpenURL != nil }, func() {
 				button("ghost", nil, m.t("settings.update.notes"), func() {
 					if a := m.updOffer(); a != nil {
@@ -298,7 +328,7 @@ func settingRow(label func() string, value func() string, control func()) {
 
 // loadingState is the skeleton of a result, with Cancel (PRD 5.2).
 func loadingState(m *Model) {
-	ui.Column().Style(card).Busy(true).Label(m.t("lookup.loading")).Children(func() {
+	ui.Column().Style(card()).Busy(true).Label(m.t("lookup.loading")).Children(func() {
 		ui.Row().Style(s.Gap(20), s.Width(s.Fill), s.Wrap(true)).Children(func() {
 			ui.Box().Style(s.Width(240), s.Height(135), s.Radius(imageRadius), s.Background(neutralBg()))
 			ui.Column().Style(s.Grow(1), s.Gap(12), s.MinWidth(200)).Children(func() {
@@ -328,6 +358,9 @@ func loadingState(m *Model) {
 // code, with what can be done (PRD 11).
 func errorState(m *Model) {
 	banner(kindError, func() string {
+		if m.fail.Get().Several {
+			return i18n.T(m.lang.Get(), "line.several")
+		}
 		return i18n.Error(m.lang.Get(), m.fail.Get().Code)
 	}, func() string {
 		f := m.fail.Get()
@@ -348,7 +381,7 @@ func errorState(m *Model) {
 
 // resultState is the preview and the formats of the found media (PRD 5.3).
 func resultState(m *Model, compact func() bool) {
-	ui.Column().Style(card).Children(func() {
+	ui.Column().Style(card()).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Wrap(true)).Children(func() {
 			// The picture keeps its own ratio, with neutral room around it;
 			// a picture that does not load never holds the result back.
@@ -384,7 +417,10 @@ func resultState(m *Model, compact func() bool) {
 					if lk == nil {
 						return ""
 					}
-					parts := []string{lk.Link.Platform.Name(), i18n.Clock(lk.Media.Duration)}
+					parts := []string{lk.Link.Platform.Name()}
+					if m.photos.Get() == nil {
+						parts = append(parts, i18n.Clock(lk.Media.Duration))
+					}
 					if lk.Media.Author != "" {
 						parts = append(parts, lk.Media.Author)
 					}
@@ -398,12 +434,22 @@ func resultState(m *Model, compact func() bool) {
 				})
 			})
 		})
-		// Video and Audio, switched with the arrow keys (Astryx TabList).
-		ui.Tabs(m.tab, i18n.T(m.lang.Peek(), "tab.video"), i18n.T(m.lang.Peek(), "tab.audio")).Label(m.t("tabs.label"))
-		ui.DynamicOn(func() string {
-			return fmt.Sprintf("%d %s %p", m.tab.Get(), m.lang.Get(), m.result.Get())
-		}, func(string) {
-			formatRows(m, compact)
+		ui.Dynamic(func() {
+			if p := m.photos.Get(); p != nil {
+				photoChoice(m, p)
+				return
+			}
+			// Video and Audio, switched with the arrow keys (Astryx TabList).
+			ui.Tabs(m.tab, i18n.T(m.lang.Peek(), "tab.video"), i18n.T(m.lang.Peek(), "tab.audio")).Label(m.t("tabs.label"))
+			ui.DynamicOn(func() string {
+				return fmt.Sprintf("%d %s %p", m.tab.Get(), m.lang.Get(), m.result.Get())
+			}, func(string) {
+				formatRows(m, compact)
+			})
+		})
+		ui.Show(func() bool { return m.photos.Get() == nil }, func() {
+			ui.Show(m.part.Offered, func() { ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(hairline)) })
+			m.part.View(PartLook{Body: bodyText, Meta: metaText, Height: 40}, m.lang.Get, m.picked)
 		})
 	})
 }
@@ -417,36 +463,27 @@ func resultState(m *Model, compact func() bool) {
 func pickRow(m *Model) {
 	ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Role(ui.RoleGroup).Label(m.t("pick.label")).Children(func() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Wrap(true), s.Width(s.Fill)).Children(func() {
-			ui.Text(m.t("pick.label")).Style(metaText)
-			ui.SelectNamed(m.pick, func() []string {
-				var ids []string
-				if lk := m.result.Get(); lk != nil {
-					for _, o := range lk.Options {
-						ids = append(ids, o.ID)
+			// Pictures are chosen one by one in the card below.
+			ui.Show(func() bool { return m.photos.Get() != nil }, func() {
+				ui.Text(func() string {
+					if o, ok := m.picked(); ok {
+						return optionName(m.lang.Get(), o)
 					}
-				}
-				return ids
-			}, func(id string) string {
-				l := m.lang.Get()
-				if lk := m.result.Get(); lk != nil {
-					if o, ok := planner.Find(lk.Options, id); ok {
-						return optionName(l, o)
-					}
-				}
-				return i18n.T(l, "pick.none")
-			}).Label(m.t("pick.a11y")).OnChange(func() {
-				// An audio choice shows the Audio tab, a video one Video.
-				if o, ok := m.picked(); ok {
-					m.tab.Set(tabOf(o.Kind))
-				}
-			})
+					return ""
+				}).Style(bodyText, s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
+			}, func() { qualityPick(m) })
 			// The format chosen, in full: dimensions, codec, frame rate, size.
 			ui.Text(func() string {
 				o, ok := m.picked()
 				if !ok {
 					return ""
 				}
-				return join(append(optionDetails(m.lang.Get(), o), m.fmtSize(o)))
+				l := m.lang.Get()
+				parts := append(optionDetails(l, o), m.fmtSize(o))
+				if r, _ := m.part.Range(); r.Set() {
+					parts = append(parts, i18n.T(l, "detail.part")+" "+r.String())
+				}
+				return join(parts)
 			}).Style(metaText, s.FontFeatures("tnum"), s.Grow(1), s.MinWidth(160))
 			button("primary", iconDownload, func() string {
 				if o, ok := m.picked(); ok && m.inQueue(o) {
@@ -457,7 +494,10 @@ func pickRow(m *Model) {
 				if o, ok := m.picked(); ok {
 					m.download(o)
 				}
-			}).Style(smallPill).Disabled(func() bool { _, ok := m.picked(); return !ok }).Label(func() string {
+			}).Style(smallPill).Disabled(func() bool {
+				_, ok := m.picked()
+				return !ok || m.part.Problem(m.lang.Get()) != ""
+			}).Label(func() string {
 				l := m.lang.Get()
 				if o, ok := m.picked(); ok {
 					return i18n.F(l, "format.download.name", optionSpoken(l, o))
@@ -472,9 +512,39 @@ func pickRow(m *Model) {
 	})
 }
 
+// qualityPick is the dropdown of the formats a video offers.
+func qualityPick(m *Model) {
+	ui.Text(m.t("pick.label")).Style(metaText)
+	ui.SelectNamed(m.pick, func() []string {
+		var ids []string
+		if lk := m.result.Get(); lk != nil {
+			for _, o := range lk.Options {
+				ids = append(ids, o.ID)
+			}
+		}
+		return ids
+	}, func(id string) string {
+		l := m.lang.Get()
+		if lk := m.result.Get(); lk != nil {
+			if o, ok := planner.Find(lk.Options, id); ok {
+				return optionName(l, o)
+			}
+		}
+		return i18n.T(l, "pick.none")
+	}).Label(m.t("pick.a11y")).OnChange(func() {
+		// An audio choice shows the Audio tab, a video one Video.
+		if o, ok := m.picked(); ok {
+			m.tab.Set(tabOf(o.Kind))
+		}
+	})
+}
+
 // optionDetails are an option's real dimensions, codec and frame rate, or
 // its audio codec and file type.
 func optionDetails(l i18n.Lang, o planner.Option) []string {
+	if o.Kind == planner.Photo {
+		return nil // the name says it
+	}
 	if o.Kind == planner.Video {
 		out := []string{fmt.Sprintf("%d × %d", o.Width, o.Height), planner.CodecName(o.VideoCodec)}
 		if o.FPS > 0 {
@@ -505,7 +575,10 @@ func pickNote(m *Model) string {
 		if o.NoAudio {
 			return i18n.T(l, "pick.silent")
 		}
-		return ""
+		return m.part.Problem(l) // told here too, beside the button it turns off
+	}
+	if m.photos.Get() != nil {
+		return i18n.T(l, "photos.pick")
 	}
 	kind := kindOfTab(m.tab.Get())
 	if !hasKind(lk.Options, kind) {
@@ -559,7 +632,7 @@ func formatRows(m *Model, compact func() bool) {
 		for i, o := range rows {
 			o := o
 			on := func() bool { return m.pick.Get() == o.ID }
-			spoken := join(append([]string{optionSpoken(l, o)}, m.fmtSize(o)))
+			spoken := func() string { return join(append([]string{optionSpoken(l, o)}, m.fmtSize(o))) }
 			ui.RadioBase(m.pick, o.ID).Label(spoken).PositionInSet(i+1, len(rows)).
 				Style(s.Width(s.Fill), s.MinHeight(56), s.Gap(16), s.Align(s.Center), s.PaddingX(14), s.PaddingY(8),
 					s.Radius(12), s.Wrap(true), s.Direction(s.Horizontal), s.BorderWidth(1), s.BorderColor(s.Transparent),
@@ -584,7 +657,7 @@ func formatRows(m *Model, compact func() bool) {
 							})
 						}
 					})
-					ui.Text(m.fmtSize(o)).Style(numText, s.NoWrap(true))
+					ui.Text(func() string { return m.fmtSize(o) }).Style(numText, s.NoWrap(true))
 					// Choose / Selected: what a click does, and what is.
 					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Height(32), s.PaddingX(12), s.Radius(pillRadius),
 						s.BorderWidth(1), s.BorderColor(controlEdge), s.TextColor(s.Palette.Text), s.FontSize(sizeMeta),
@@ -607,7 +680,7 @@ func formatRows(m *Model, compact func() bool) {
 // with their numbers and reasons, to fix or ignore (PRD 4.2).
 func bulkState(m *Model) {
 	ignored := ui.NewSignalFunc(map[int]bool{}, nil)
-	ui.Column().Style(card).Children(func() {
+	ui.Column().Style(card()).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Icon(iconCheck).Style(s.Width(20), s.Height(20), s.TextColor(successFg))
 			ui.Text(func() string {

@@ -73,6 +73,9 @@ func (o *Option) Vertical() bool { return o.Height > o.Width }
 
 // Label returns a short description, such as "1920 × 1080 · MP4 · H.264".
 func (o *Option) Label() string {
+	if o.Kind == Photo {
+		return photoLabel(o)
+	}
 	if o.Kind == Audio {
 		return fmt.Sprintf("%s · %s", strings.ToUpper(string(o.Container)), CodecName(o.AudioCodec))
 	}
@@ -172,8 +175,12 @@ func isOpusWebM(s *platform.Stream) bool {
 }
 
 // Options lists the options of a media: one video option per quality
-// class, highest first, then the audio options.
+// class, highest first, then the audio options. A post of pictures has one
+// option, all of them (see Pick).
 func Options(m *platform.Media) []Option {
+	if o, ok := photos(m.Streams); ok {
+		return []Option{o}
+	}
 	audio := bestAudio(m.Streams, isAAC)
 	muxedAudio := smallestMuxed(m.Streams)
 	var opts []Option
@@ -493,6 +500,9 @@ func Choose(opts []Option, p Preference) (Option, error) {
 	}
 	var last *Option
 	for i, o := range opts { // highest class first
+		if o.Kind == Photo {
+			return o, nil // pictures have one quality, the site's best
+		}
 		if o.Kind != Video || o.Class > limit {
 			continue
 		}
@@ -509,14 +519,15 @@ func Choose(opts []Option, p Preference) (Option, error) {
 	return Option{}, apperr.New(apperr.NoFormat, "no video at or below %sp; choose a quality", p)
 }
 
-// Find returns the option with the given ID.
+// Find returns the option with the given ID, also one of some of a post's
+// pictures.
 func Find(opts []Option, id string) (Option, bool) {
 	for _, o := range opts {
 		if o.ID == id {
 			return o, true
 		}
 	}
-	return Option{}, false
+	return findPhotos(opts, id)
 }
 
 // FindAgain returns the option that stands for one chosen earlier, from a

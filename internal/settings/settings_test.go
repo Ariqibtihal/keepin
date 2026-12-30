@@ -13,6 +13,7 @@ import (
 
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/netroute"
 )
 
 func TestLoadMissingGivesDefaults(t *testing.T) {
@@ -45,6 +46,45 @@ func TestSaveAndReload(t *testing.T) {
 	}
 }
 
+// TestNetwork: the way out is kept, an emptied bypass list as such, and the
+// password of the proxy never. A file without the member follows the system,
+// and gets none until the user chooses.
+func TestNetwork(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	st := &Store{Path: p}
+	want := netroute.Config{Mode: netroute.Manual, Proxy: netroute.Proxy{Kind: netroute.SOCKS5, Host: "proxy.example", Port: 1080, User: "ana", Password: "s3cret-word"},
+		Bypass: []string{}, IP: netroute.IPv4, DNS: netroute.CustomDNS, DNSURL: "https://dns.example/dns-query"}
+	got, err := st.Update(func(s *Settings) { s.Network = want })
+	want.Proxy.Password = ""
+	if err != nil || !reflect.DeepEqual(got.Network, want) {
+		t.Fatalf("saved %+v, %v", got.Network, err)
+	}
+	raw, _ := os.ReadFile(p)
+	if strings.Contains(string(raw), "s3cret") {
+		t.Fatalf("the password is in settings.json:\n%s", raw)
+	}
+	if got, err := (&Store{Path: p}).Load(); err != nil || !reflect.DeepEqual(got.Network, want) {
+		t.Fatalf("reloaded %+v, %v", got.Network, err)
+	}
+
+	old := []byte(`{"schemaVersion": 1, "language": "en", "theme": "dark", "quality": "720", "maxActive": 3}`)
+	os.WriteFile(p, old, 0o644)
+	st = &Store{Path: p}
+	if s, err := st.Load(); err != nil || !reflect.DeepEqual(s.Network, netroute.Config{}) || s.Quality != "720" {
+		t.Fatalf("old file: %+v, %v", s, err)
+	}
+	if _, err := st.Update(func(s *Settings) { s.MaxActive = 1 }); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(p); strings.Contains(string(raw), "network") {
+		t.Fatalf("a choice nobody made is written:\n%s", raw)
+	}
+	os.WriteFile(p, []byte(`{"schemaVersion": 1, "network": {"mode": "tor", "ip": "ipv5", "dns": "oracle", "proxy": {"kind": "gopher"}}}`), 0o644)
+	if s, err := (&Store{Path: p}).Load(); err != nil || !reflect.DeepEqual(s.Network, netroute.Config{}) {
+		t.Fatalf("unknown values: %+v, %v", s.Network, err)
+	}
+}
+
 // TestByteOrderMark: a file saved by an editor with a UTF-8 BOM reads as
 // it is (found by the Phase 2 UI Automation run).
 func TestByteOrderMark(t *testing.T) {
@@ -57,7 +97,7 @@ func TestByteOrderMark(t *testing.T) {
 }
 
 func TestNormalize(t *testing.T) {
-	s := Settings{Language: "fr", Theme: "neon", Tint: "plaid", Font: "papyrus", Quality: "4k", MaxActive: 9, Folder: "relative/dir"}.Normalize()
+	s := Settings{Language: "sw", Theme: "neon", Tint: "plaid", Font: "papyrus", Quality: "4k", MaxActive: 9, Folder: "relative/dir"}.Normalize()
 	d := Defaults()
 	if s.Language != d.Language || s.Theme != d.Theme || s.Tint != TintKeepin || s.Font != FontFigtree || s.Quality != d.Quality || s.MaxActive != d.MaxActive || s.Folder != "" {
 		t.Fatalf("normalized %+v", s)
@@ -478,5 +518,20 @@ func TestDamagedFileIsKeptOnce(t *testing.T) {
 	}
 	if s, err := (&Store{Path: p}).Load(); err != nil || s.Theme != ThemeLight {
 		t.Errorf("saved: %+v, %v", s, err)
+	}
+}
+
+// A new profile speaks the device's language; one that was there keeps its own.
+func TestLanguageOfANewProfile(t *testing.T) {
+	st := &Store{Path: filepath.Join(t.TempDir(), "settings.json"), Language: func() string { return "es" }}
+	if s, err := st.Load(); err != nil || s.Language != "es" {
+		t.Fatalf("new: %q, %v", s.Language, err)
+	}
+	if _, err := st.Update(func(s *Settings) { s.MaxActive = 3 }); err != nil {
+		t.Fatal(err)
+	}
+	st.Language = func() string { return "ru" }
+	if s, err := st.Load(); err != nil || s.Language != "es" || s.MaxActive != 3 {
+		t.Fatalf("kept: %q, %v", s.Language, err)
 	}
 }

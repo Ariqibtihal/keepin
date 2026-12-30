@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,9 @@ import (
 )
 
 func main() {
+	// Little is alive at a time, so that collecting it more often costs little,
+	// and half as much lies around until then: a phone ends what holds much.
+	debug.SetGCPercent(50)
 	mygo.App.WhenReady(func() {
 		if err := kui.RegisterFonts(); err != nil {
 			log.Print(err)
@@ -34,9 +38,11 @@ func main() {
 		if err != nil || root == "" {
 			log.Fatalf("Keepin storage unavailable: %v", err)
 		}
-		a := newApp(root, newEngineFor(realPhone{}), realPhone{})
+		eng := newEngineFor(realPhone{})
+		eng.Net.Secrets = mygo.Secrets // Android's Keystore
+		a := newApp(root, eng, realPhone{})
 		a.version = mygo.App.Version()
-		a.updates = newUpdates(newUpdater(root, a.version))
+		a.updates = newUpdates(newUpdater(root, a.version, eng.Net.Client()))
 		a.noteVersion()
 		closed := make(chan struct{})
 		go a.watchUpdates(closed)
@@ -52,6 +58,7 @@ func main() {
 		})
 		if err == nil {
 			a.field.Set(field)
+			a.fieldSet = field.Update
 		} else {
 			log.Print("Native link field unavailable, using MyGo text input")
 		}
@@ -61,6 +68,7 @@ func main() {
 			a.stopPlaying(a.player.now.Peek())
 			if field != nil {
 				a.field.Set(nil)
+				a.fieldSet = nil
 				field.Close()
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -113,7 +121,10 @@ func newEngineFor(ph device) nativeEngine {
 	tk, fb := tikwm.New(), facebook.New()
 	tk.HTTP.Transport, fb.HTTP.Transport = e.YouTube.HTTP.Transport, e.YouTube.HTTP.Transport
 	e.Readers[link.TikTok], e.Readers[link.Facebook] = tk, fb
+	var proxy *phoneProxy
 	if ph != nil {
+		proxy = &phoneProxy{phone: ph}
+		e.Net.System = proxy.of
 		d := &decoders{phone: ph}
 		e.PlaysAV1 = func() bool { return d.get().AV1 }
 		e.PlaysH265 = func() bool { return d.get().H265 }
@@ -128,6 +139,7 @@ func newEngineFor(ph device) nativeEngine {
 			Runner:          t,
 			Tools:           t,
 			HTTP:            e.HTTP,
+			Net:             e.Net,
 			JSRuntimes:      t.jsRuntimes(),
 			YouTubeClients:  "mweb,web_safari,web_embedded,visionos",
 			RetryIPFamilies: true,
@@ -139,7 +151,7 @@ func newEngineFor(ph device) nativeEngine {
 		e.YtDlp = c
 		e.Readers[link.Instagram], e.Readers[link.X] = c, c
 	}
-	return nativeEngine{e, t, guard}
+	return nativeEngine{e, t, guard, proxy}
 }
 
 // decoders asks the phone once which videos it has decoders for, as the first
@@ -170,8 +182,13 @@ func (d *decoders) get() phone.Decoders {
 type device interface {
 	// Dress gives Android's own part the theme and its texts.
 	Dress(theme string, t phone.Texts)
+	// Languages are those the user reads, the preferred one first.
+	Languages() []string
 	Draw(ctx context.Context, from, to string, side int) (phone.Picture, error)
 	PickFolder(context.Context) (phone.Folder, error)
+	// PickPicture writes a picture the user chooses to the file at to, and
+	// returns false when they go back.
+	PickPicture(ctx context.Context, to string, side int) (bool, error)
 	CopyTo(ctx context.Context, folder, path, name, mime string) error
 	Show(phone.Work) error
 	Idle() error
@@ -180,13 +197,17 @@ type device interface {
 	Gallery(ctx context.Context, path, name, mime string) (string, error)
 	HasGallery(ctx context.Context) (bool, error)
 	SaveCopy(path, name string) (string, error)
-	Share(path string) error
+	Share(paths []string) error
 	Play(path, mime string) error
 	OpenExternal(url string) error
 	// Install hands an APK of Keepin to Android's installer. It returns
 	// false when the user did not allow Keepin to install apps.
 	Install(ctx context.Context, path string) (bool, error)
 	Decoders() (phone.Decoders, error)
+	// SavesPower reports whether the user has the phone save its battery.
+	SavesPower() bool
+	// Proxy is that of the network the phone is on.
+	Proxy() (phone.Proxy, error)
 	// FollowUpdates has the phone tell of a new version with Keepin closed.
 	FollowUpdates(phone.Updates) error
 	BGSnapshot(ctx context.Context, interpreterJS, program, globalName string) (string, error)
@@ -199,10 +220,14 @@ func (realPhone) Dress(theme string, t phone.Texts) {
 	mygo.Theme.SetSource(mygo.ThemeSource(theme))
 	go func() { _ = phone.SetTexts(t) }()
 }
+func (realPhone) Languages() []string { return mygo.App.PreferredLanguages() }
 func (realPhone) Draw(ctx context.Context, from, to string, side int) (phone.Picture, error) {
 	return phone.Draw(ctx, from, to, side)
 }
 func (realPhone) PickFolder(ctx context.Context) (phone.Folder, error) { return phone.PickFolder(ctx) }
+func (realPhone) PickPicture(ctx context.Context, to string, side int) (bool, error) {
+	return phone.PickPicture(ctx, to, side)
+}
 func (realPhone) CopyTo(ctx context.Context, folder, path, name, mime string) error {
 	return phone.CopyTo(ctx, folder, path, name, mime)
 }
@@ -217,8 +242,8 @@ func (realPhone) Gallery(ctx context.Context, path, name, mime string) (string, 
 func (realPhone) SaveCopy(path, name string) (string, error) {
 	return mygo.Dialog.SaveCopy(path, name)
 }
-func (realPhone) Share(path string) error {
-	return mygo.Share(mygo.ShareOptions{Files: []string{path}})
+func (realPhone) Share(paths []string) error {
+	return mygo.Share(mygo.ShareOptions{Files: paths})
 }
 func (realPhone) Play(path, mime string) error  { return phone.Play(path, mime) }
 func (realPhone) OpenExternal(url string) error { return mygo.Shell.OpenExternal(url) }
@@ -226,6 +251,8 @@ func (realPhone) Install(ctx context.Context, path string) (bool, error) {
 	return phone.Install(ctx, path)
 }
 func (realPhone) Decoders() (phone.Decoders, error)   { return phone.ReadDecoders() }
+func (realPhone) SavesPower() bool                    { return mygo.Power.Battery().LowPower }
+func (realPhone) Proxy() (phone.Proxy, error)         { return phone.ReadProxy() }
 func (realPhone) FollowUpdates(u phone.Updates) error { return phone.FollowUpdates(u) }
 func (realPhone) BGSnapshot(ctx context.Context, interpreterJS, program, globalName string) (string, error) {
 	return phone.BGSnapshot(ctx, interpreterJS, program, globalName)

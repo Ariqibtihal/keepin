@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/link"
 	kui "keepin.my.id/desktop/internal/ui"
@@ -76,6 +77,7 @@ func (a *app) historyPage() {
 			ui.Text(tr("File di sini ikut terhapus jika Keepin dicopot. Simpan ke galeri atau Musik untuk menyimpannya di luar Keepin.",
 				"These files go when Keepin is uninstalled. Save them to the gallery or Music to keep them outside Keepin.")).Style(mutedText())
 		})
+		glassy := kui.Glassy()
 		shown := func() []line { return lines(rows(), query.Get(), platform.Get(), a.today()) }
 		ui.Show(func() bool { return len(shown()) > 0 }, func() {
 			across := func(ev ui.PointerEvent) {
@@ -84,13 +86,30 @@ func (a *app) historyPage() {
 				}
 			}
 			followThumb().OnPointer(across).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0)).Children(func() {
-				ui.List(shown, line.key, func(l line, _ ui.ListRow) {
+				list := ui.List(shown, line.key, func(l line, _ ui.ListRow) {
 					if l.day != "" {
 						ui.Text(l.day).Style(font(sizeMeta), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted), s.Padding(12, 0, 4, 0)).Role(ui.RoleHeading).Level(2)
 						return
 					}
 					a.fileRow(l.row, false)
-				}).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(16)).Label(tr("Unduhan", "Downloads"))
+				}).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Dynamic(func() s.Attr {
+					if glassy() {
+						return s.PaddingBottom(16 + barRoom)
+					}
+					return s.PaddingBottom(16)
+				})).Label(tr("Unduhan", "Downloads"))
+				// A list keeps what it shows in place, which hides a download that
+				// came while another page was open.
+				ui.Watch(func() string {
+					if l := shown(); len(l) > 0 {
+						return l[0].key() + l[min(1, len(l)-1)].key()
+					}
+					return ""
+				}, func(_, _ string) {
+					if a.page.Peek() != pageHistory {
+						list.ScrollTo(0, 0)
+					}
+				})
 			})
 		}, func() {
 			ui.Dynamic(func() {
@@ -143,6 +162,7 @@ func (a *app) filters(rows func() []row, platform *ui.Signal[string]) {
 		if len(found) == 0 {
 			return
 		}
+		edge := a.pillEdge()
 		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(6)).Role(ui.RoleRadioGroup).Label(tr("Saring platform", "Filter by platform")).Children(func() {
 			for _, p := range append([]string{""}, found...) {
 				name := tr("Semua", "All")
@@ -150,7 +170,7 @@ func (a *app) filters(rows func() []row, platform *ui.Signal[string]) {
 					name = link.Platform(p).Name()
 				}
 				on := func() bool { return platform.Get() == p }
-				ui.ButtonBase().Style(s.MinHeight(38), s.Padding(4, 14), s.Radius(round), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Align(s.Center),
+				ui.ButtonBase().Style(s.MinHeight(38), s.Padding(4, 14), s.Radius(round), s.BorderWidth(1), edge, s.Align(s.Center),
 					s.Pressed(s.Background(s.Palette.SurfacePressed)),
 					s.When(on, s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText)))).
 					Role(ui.RoleRadio).Checked(on).OnClick(func() { platform.Set(p) }).Children(func() {
@@ -162,6 +182,9 @@ func (a *app) filters(rows func() []row, platform *ui.Signal[string]) {
 }
 
 func rowIcon(r row) *ui.SVG {
+	if r.photo() {
+		return iconGallery
+	}
 	if r.audio() {
 		return iconMusic
 	}
@@ -197,13 +220,58 @@ func (a *app) fileRow(r row, dated bool) {
 			when = day
 		}
 	}
+	leading, trailing := a.rowSwipes(r)
+	percent := func() int { return a.prefs.Get().RowsShare() }
+	glassy := kui.Glassy()
+	ui.Box().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+		if glassy() && percent() > 0 {
+			return s.PaddingY(3) // between the cards
+		}
+		return s.Of()
+	})).Children(func() {
+		a.swipeRow(leading, trailing, func() { a.fileFace(r, rowFacts(r, when), percent) })
+	})
+}
+
+// rowFacts are what is told of a file under its title.
+func rowFacts(r row, when string) string {
 	// A line breaks between facts, not inside one.
 	keep := func(text string) string { return strings.ReplaceAll(text, " ", "\u00a0") }
 	facts := keep(when) + " · " + strings.ReplaceAll(r.Format, " · ", "\u00a0· ") + " · " + keep(size(r.Size))
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
-		open := func() { a.playHere(r) }
-		if r.Name == "" {
-			open = func() { a.actions(r) }
+	if r.Part.Set() {
+		facts += " · " + partText(r.Part)
+	}
+	return facts
+}
+
+// partText is the part of a video a file is of, "1:20–2:05", which no line breaks
+// at its dash.
+func partText(p clip.Range) string { return strings.Replace(p.String(), "–", "–\u2060", 1) }
+
+// rowSwipes are what a row uncovers: sharing it and taking it off the history
+// as it goes right, deleting its file, which asks first, as it goes left.
+func (a *app) rowSwipes(r row) (leading, trailing []swipeAction) {
+	if r.Name != "" {
+		leading = append(leading, swipeAction{tr("Bagikan", "Share"), iconShare, s.Palette.Accent, s.Palette.AccentText, func() { a.shareFile(r) }})
+		trailing = append(trailing, swipeAction{tr("Hapus file", "Delete the file"), iconTrash, s.Palette.Danger, s.Palette.Background, func() { a.askDelete(r) }})
+	}
+	if r.Listed {
+		leading = append(leading, swipeAction{tr("Hapus dari riwayat", "Remove from the history"), iconRemove, s.Palette.SurfacePressed, s.Palette.Text, func() { a.unlist(r) }})
+	}
+	return leading, trailing
+}
+
+// fileFace is what a row shows at rest, on a card as solid as percent says.
+func (a *app) fileFace(r row, facts string, percent func() int) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), kui.RowPane(percent)).Children(func() {
+		open := func() {
+			switch {
+			case a.swiped.close(): // a tap puts back the row moved aside
+			case r.Name == "":
+				a.actions(r)
+			default:
+				a.playHere(r)
+			}
 		}
 		says := []string{r.Title, r.origin(), facts, r.length()}
 		if r.Name == "" {
@@ -211,27 +279,47 @@ func (a *app) fileRow(r row, dated bool) {
 		}
 		says = slices.DeleteFunc(says, func(t string) bool { return t == "" })
 		ui.ButtonBase().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Padding(8, 0), s.Gap(12), s.Radius(14), s.Align(s.Center), s.Justify(s.Start),
-			s.Pressed(s.Background(s.Palette.SurfaceHover))).Label(strings.Join(says, i18n.T(lang(), "list.comma"))).OnClick(open).Children(func() {
-			ui.ZStack().Style(s.Width(72), s.Height(72), s.NoShrink(true)).Children(func() {
-				a.thumbnail(r.Key, a.media(r), rowIcon(r), 72)
-				if t := r.length(); t != "" {
-					ui.Text(t).Style(s.Position(s.Absolute), s.Right(4), s.Bottom(4), s.FontSize(11), s.FontWeight(s.Semibold), s.Padding(1, 5), s.Radius(6),
-						s.Background(s.RGBA(0, 0, 0, 0.72)), s.TextColor(s.Hex("#FFFFFF")))
-				}
-			})
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Gap(3)).Children(func() {
-				ui.Text(r.Title).Style(font(14), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(2), s.Ellipsis("…"))
-				if o := r.origin(); o != "" {
-					ui.Text(o).Style(mutedText(), s.MaxLines(1), s.Ellipsis("…"))
-				}
-				ui.Text(facts).Style(mutedText(), s.MaxLines(2))
-				if r.Name == "" {
-					badge("warning", gone()).Style(s.AlignSelf(s.Start))
-				}
-			})
+			s.Pressed(s.Background(s.Palette.SurfaceHover)), ui.Animate(&ui.Transition{Colors: true})).Label(strings.Join(says, i18n.T(lang(), "list.comma"))).OnClick(open).Children(func() { a.rowFace(r, facts) })
+		iconButton(iconMore, trf("Tindakan untuk %s", "Actions for %s", r.Title), func() {
+			a.swiped.close()
+			a.actions(r)
 		})
-		iconButton(iconMore, trf("Tindakan untuk %s", "Actions for %s", r.Title), func() { a.actions(r) })
 	})
+}
+
+// rowFace is the picture of a file and what is told of it.
+func (a *app) rowFace(r row, facts string) {
+	ui.ZStack().Style(s.Width(72), s.Height(72), s.NoShrink(true)).Children(func() {
+		a.thumbnail(r.Key, a.media(r), rowIcon(r), 72)
+		if t := r.length(); t != "" {
+			ui.Text(t).Style(s.Position(s.Absolute), s.Right(4), s.Bottom(4), s.FontSize(11), s.FontWeight(s.Semibold), s.Padding(1, 5), s.Radius(6),
+				s.Background(s.RGBA(0, 0, 0, 0.72)), s.TextColor(s.Hex("#FFFFFF")))
+		}
+	})
+	ui.Column().Style(s.Grow(1), s.Shrink(1), s.Basis(0), s.Gap(3)).Children(func() {
+		ui.Text(r.Title).Style(font(14), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(2), s.Ellipsis("…"))
+		if o := r.origin(); o != "" {
+			ui.Text(o).Style(mutedText(), s.MaxLines(1), s.Ellipsis("…"))
+		}
+		ui.Text(facts).Style(mutedText(), s.MaxLines(2))
+		if r.Name == "" {
+			badge("warning", gone()).Style(s.AlignSelf(s.Start))
+		}
+	})
+}
+
+// unlist takes a row off the history and says that its file stays.
+func (a *app) unlist(r row) {
+	a.forget(r)
+	if r.Name != "" {
+		a.toast(tr("Dihapus dari riwayat. File tetap ada.", "Removed from the history. The file stays."), "", nil)
+	}
+}
+
+// askDelete deletes the file of r once the user confirms.
+func (a *app) askDelete(r row) {
+	head, stays := removeWords(r)
+	a.sheet.ask(head, stays, tr("Ya, hapus", "Yes, delete"), func() { a.deleteFile(r) })
 }
 
 // actions are what can be done with a download. Taking it off the history
@@ -240,7 +328,7 @@ func (a *app) actions(r row) {
 	a.sheet.show(r.Title, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 8, 10), s.Gap(4)).Children(func() {
 			ui.Text(r.Title).Style(font(16), s.FontWeight(s.Semibold), s.LineHeight(1.3), s.MaxLines(3), s.Ellipsis("…"))
-			facts := []string{r.Format, r.length(), size(r.Size), dayName(r.At, a.now()) + " " + clock(r.At)}
+			facts := []string{r.Format, partText(r.Part), r.length(), size(r.Size), dayName(r.At, a.now()) + " " + clock(r.At)}
 			if o := r.origin(); o != "" {
 				facts = append([]string{o}, facts...)
 			}
@@ -252,8 +340,12 @@ func (a *app) actions(r row) {
 			ui.Text(strings.Join(facts, " · ")).Style(mutedText())
 		})
 		if r.Name != "" {
-			a.sheet.action(iconPlay, tr("Putar", "Play"), "", false, func() { a.playHere(r) })
-			if a.player.open != nil {
+			if r.photo() {
+				a.sheet.action(iconGallery, tr("Lihat", "Show"), "", false, func() { a.playHere(r) })
+			} else {
+				a.sheet.action(iconPlay, tr("Putar", "Play"), "", false, func() { a.playHere(r) })
+			}
+			if a.player.open != nil && len(r.names()) == 1 {
 				a.sheet.action(iconVideo, i18n.T(lang(), "preview.play.other"), "", false, func() { a.play(r) })
 			}
 			if r.audio() {
@@ -273,22 +365,10 @@ func (a *app) actions(r row) {
 			if r.Name != "" {
 				note = tr("File tetap ada di File tersimpan", "The file stays under Saved files")
 			}
-			a.sheet.action(iconRemove, tr("Hapus dari riwayat", "Remove from the history"), note, false, func() {
-				a.forget(r)
-				if r.Name != "" {
-					a.toast(tr("Dihapus dari riwayat. File tetap ada.", "Removed from the history. The file stays."), "", nil)
-				}
-			})
+			a.sheet.action(iconRemove, tr("Hapus dari riwayat", "Remove from the history"), note, false, func() { a.unlist(r) })
 		}
 		if r.Name != "" {
-			a.sheet.action(iconTrash, tr("Hapus file", "Delete the file"), tr("Menghapus media dari Keepin", "Deletes the media from Keepin"), true, func() {
-				stays := tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di galeri tetap ada.", "The file is deleted from Keepin for good. Copies in the gallery stay.")
-				if r.audio() {
-					stays = tr("File akan dihapus permanen dari Keepin dan tidak bisa dikembalikan. Salinan di Musik tetap ada.", "The file is deleted from Keepin for good. Copies in Music stay.")
-				}
-				a.sheet.ask(tr("Hapus file ini?", "Delete this file?"), stays,
-					tr("Ya, hapus", "Yes, delete"), func() { a.deleteFile(r) })
-			})
+			a.sheet.action(iconTrash, tr("Hapus file", "Delete the file"), tr("Menghapus media dari Keepin", "Deletes the media from Keepin"), true, func() { a.askDelete(r) })
 		}
 	})
 }

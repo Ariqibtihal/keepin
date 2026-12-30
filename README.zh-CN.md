@@ -38,14 +38,18 @@
 ## 功能
 
 - **十二个平台：** YouTube、TikTok、Instagram、Facebook、X、Threads、Pinterest、抖音、哔哩哔哩、Bstation、Shopee Video 和小红书。[详情（英文）](README.md#platforms)。
+- **图文作品：** TikTok、抖音和小红书的图片作品保存为图片，可全部保存，也可只选其中几张。
+- **只保存需要的片段：** 填写开始和结束时间，即可保存该片段，不重新编码。
 - **自带播放器：** 在 Keepin 内观看已保存的视频，许多视频在保存前也能观看。
 - **先看再存：** 每个链接都会显示视频实际提供的画质（最高 4K）和文件大小。
 - **随处可播的文件：** YouTube 视频保存为 MP4，不重新编码。
 - **音频**可保存为 M4A、WebM/Opus 或 MP3（在 Windows 上，MP3 需要可选组件 FFmpeg）。
 - **下载队列**支持暂停、继续和重试。中断的下载会从已保存的数据继续。
 - **历史记录**支持搜索和按平台筛选。
+- **外观随心：** 十七种主题、自定义颜色和背景，也可使用自己的图片。
+- **网络：** 代理（HTTP、HTTPS、SOCKS）、仅 IPv4 或仅 IPv6，以及 DNS over HTTPS。
 - **小巧原生：** 使用 [MyGo](https://github.com/egoist/mygo) 构建的单个 Go 程序，不含浏览器引擎。
-- 应用界面提供包括简体中文在内的七种语言，以及浅色和深色主题。
+- 应用界面提供包括简体中文在内的十七种语言，以及浅色和深色主题。
 
 <a id="download"></a>
 
@@ -56,6 +60,10 @@
 ## Android
 
 Android 应用需要 Android 8 或更高版本以及 ARM64 手机。下载可在后台进行，可通过“分享”菜单接收链接，并可将文件复制到图库或音乐（Android 10 及以上）。安装时，在手机上打开 APK，并允许浏览器或文件管理器安装应用。已在一部 Android 15 手机上测试，并在 Android 9 模拟器上测试了大部分功能；Android 8 以及 10 至 14 尚未测试。
+
+## Linux（测试版）
+
+从 0.6.0 起，Keepin 支持 GTK 4.14 或更高版本的 Linux x64 与 ARM64，例如 Ubuntu 24.04、Debian 13 或 Fedora 40。提供 `.deb`、`.rpm`、适用于 Arch 的 `PKGBUILD`，以及附带 `install.sh` 的压缩包。有新版本时 Keepin 会提醒，由你从版本页面自行安装。[安装方法（英文）](README.md#linux-beta)。
 
 <a id="privacy"></a>
 

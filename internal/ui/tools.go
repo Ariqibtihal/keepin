@@ -109,7 +109,7 @@ func toolPanel(m *Model, name components.Name, why func() string, kind panelKind
 		phase, _ := toolPhase(m.lang.Get(), get())
 		return heading() + " · " + phase
 	}
-	ui.Column().Style(card, s.Gap(12)).Role(ui.RoleGroup).Label(title).Children(func() {
+	ui.Column().Style(card(), s.Gap(12)).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Icon(iconDownload).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Text), s.NoShrink(true))
 			level := 2
@@ -137,7 +137,7 @@ func toolPanel(m *Model, name components.Name, why func() string, kind panelKind
 			detail("tool.version", func() string { return get().Release.Version })
 			detail("tool.download", func() string {
 				l := m.lang.Get()
-				return i18n.Size(l, get().Release.Size) + " · " + i18n.T(l, "tool.platform")
+				return i18n.Size(l, get().Release.Size) + " · " + get().Release.System()
 			})
 			detail("tool.installed.size", func() string { return i18n.Size(m.lang.Get(), get().Release.InstalledSize) })
 		})

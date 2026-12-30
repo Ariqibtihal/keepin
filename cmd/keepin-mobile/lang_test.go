@@ -99,10 +99,12 @@ func sourceTexts(t *testing.T) map[string]*sourceText {
 func TestTranslations(t *testing.T) {
 	texts := sourceTexts(t)
 	for _, l := range i18n.Languages()[2:] {
-		have, ok := translations[l.Lang]
-		if !ok {
+		texted := translations[l.Lang]
+		if texted == nil {
 			t.Errorf("%s has no texts registered", l.Name)
+			continue
 		}
+		have := texted()
 		for en, text := range have {
 			if texts[en] == nil {
 				t.Errorf("%s: the app has no text %q", l.Lang, en)
@@ -152,7 +154,9 @@ func TestWriteTexts(t *testing.T) {
 	}
 	texts := sourceTexts(t)
 	for _, en := range slices.Sorted(maps.Keys(texts)) {
-		texts[en].Text = translations[l][en]
+		if texted := translations[l]; texted != nil {
+			texts[en].Text = texted()[en]
+		}
 		list.Android = append(list.Android, texts[en])
 	}
 	f, err := os.Create(out)
@@ -183,6 +187,10 @@ func TestTextsInFurtherLanguages(t *testing.T) {
 		{"hi", "दिसंबर", "21:07", "3", "1.5"},
 		{"pt-BR", "dezembro", "21:07", "3", "1,5"},
 		{"zh-CN", "2026年12月5日", "21:07", "3", "1.5"},
+		{"ms", "Disember", "21:07", "3", "1.5"},
+		{"ja", "2026年12月5日", "21:07", "3", "1.5"},
+		{"de", "5. Dezember 2026", "21:07", "3", "1,5"},
+		{"tr", "Aralık", "21:07", "3", "1,5"},
 	} {
 		setLang(c.lang)
 		if got := []string{dayName(then, now), clock(then), countText(3), size(1_500_000_000)}; !strings.Contains(got[0], c.day) ||
@@ -198,6 +206,21 @@ func TestTextsInFurtherLanguages(t *testing.T) {
 		if got := trf("tanpa terjemahan %d", "without a translation %d", 7); c.lang != "id" && got != "without a translation 7" {
 			t.Errorf("%s: %q", c.lang, got)
 		}
+	}
+}
+
+// A new profile speaks the phone's language, and keeps it once the phone has
+// another.
+func TestLanguageOfThePhone(t *testing.T) {
+	t.Cleanup(func() { setLang("id") })
+	root := t.TempDir()
+	a, tt := start(t, root, &fakeEngine{}, &fakePhone{languages: []string{"es-MX", "en-US"}})
+	if a.prefs.Peek().Language != "es" || !tt.HasText(spanish()["Settings"]) {
+		t.Fatalf("speaks %q: %q", a.prefs.Peek().Language, tt.Texts())
+	}
+	b, _ := start(t, root, &fakeEngine{}, &fakePhone{languages: []string{"ru-RU"}})
+	if got := b.prefs.Peek().Language; got != "es" {
+		t.Fatalf("after a restart: %q", got)
 	}
 }
 

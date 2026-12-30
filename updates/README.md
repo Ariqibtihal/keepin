@@ -10,9 +10,11 @@ An installed final version reads Stable, and a pre-release reads Beta. Up to
 one: publish every final version on both.
 
 Keepin for Android reads `android-stable.json` and `android-beta.json`,
-which name an APK. Neither product takes the other's manifest.
+which name an APK. Keepin for Linux reads `linux-stable.json` and
+`linux-beta.json`, which name the `.deb` for amd64; it only tells of the release
+and opens its page. No product takes another's manifest.
 
-All four channels have manifests: Beta since 0.5.0-beta.2, Stable since
+The channels of Windows and Android have manifests: Beta since 0.5.0-beta.2, Stable since
 0.5.0. The original 0.5.0-beta.1 packages have no embedded update
 keys and require a manual upgrade.
 Use the [release guide](../docs/RELEASING.md) for signing and verification.

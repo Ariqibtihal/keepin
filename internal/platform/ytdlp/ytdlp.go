@@ -39,6 +39,7 @@ import (
 	"keepin.my.id/desktop/internal/components"
 	"keepin.my.id/desktop/internal/link"
 	"keepin.my.id/desktop/internal/media/mp4probe"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
 	"keepin.my.id/desktop/internal/platform/youtube"
@@ -78,6 +79,9 @@ type Client struct {
 	// RetryIPFamilies retries YouTube runs with -4 and -6 on refusal or
 	// network failure, pinning matching streams to the winning IP family.
 	RetryIPFamilies bool
+	// Net is the way out that yt-dlp is told to take; nil leaves it to the
+	// environment. DNS over HTTPS is the one part yt-dlp cannot follow.
+	Net *netroute.Route
 
 	httpMu      sync.Mutex
 	httpClients map[string]*http.Client
@@ -132,8 +136,16 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 			}
 		}
 	}
+	way, err := c.wayOut(l.URL)
+	if err != nil {
+		return nil, err
+	}
 	families := []string{""}
-	if l.Platform == link.YouTube && c.RetryIPFamilies {
+	switch {
+	case way.proxied: // the proxy's own connection is not Keepin's to choose
+	case c.Net != nil && c.Net.IP() != "":
+		families = []string{c.Net.IP()}
+	case l.Platform == link.YouTube && c.RetryIPFamilies:
 		families = []string{"", "tcp4", "tcp6"}
 	}
 	deadline := time.Now().Add(cmp.Or(c.Timeout, 2*time.Minute))
@@ -145,6 +157,9 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 		}
 		if err == nil {
 			return m, nil
+		}
+		if l.Platform == link.TikTok && l.ID == "" && apperr.Is(err, apperr.NoVideo) {
+			return c.shortSlideshow(ctx, yt.Exe, l, deadline, err)
 		}
 		if ctx.Err() != nil || (!apperr.Is(err, apperr.SourceRefused) && !apperr.Is(err, apperr.Offline)) {
 			return nil, err
@@ -173,6 +188,13 @@ func (c *Client) attempt(ctx context.Context, exe string, deno *components.Lease
 	if noJS && apperr.RefusalOf(err) == apperr.VerifyHuman {
 		return nil, apperr.NeedTool(string(components.Deno), "the client YouTube may still answer needs a JavaScript runtime")
 	}
+	if l.Platform == link.TikTok {
+		// yt-dlp itself gives only the music of a slideshow, or fails.
+		if m := slideshow(out, l); m != nil {
+			return m, nil
+		}
+		out = answer(out)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +222,7 @@ func (c *Client) shared(ctx context.Context, l link.Link) (link.Link, error) {
 			if ctx.Err() != nil {
 				return l, ctx.Err()
 			}
-			return l, apperr.New(apperr.Offline, "Instagram could not be reached")
+			return l, apperr.Unreached(err, "Instagram could not be reached")
 		}
 		resp.Body.Close()
 		to, err := resp.Location()
@@ -266,6 +288,36 @@ var extractors = map[link.Platform]string{
 	link.YouTube: `youtube.*`, link.TikTok: `(vm\.)?tiktok.*`, link.Instagram: `instagram.*`, link.Facebook: `facebook.*`, link.X: `twitter.*`,
 }
 
+// wayOut is how one run of yt-dlp reaches the site: proxied tells that the
+// page itself is asked for through the proxy.
+type wayOut struct {
+	args, env []string
+	proxied   bool
+}
+
+// wayOut asks the route about the site of page. The proxy goes in the
+// environment, which other users of the computer do not see as they do the
+// arguments: it may hold a password.
+func (c *Client) wayOut(page string) (wayOut, error) {
+	if c.Net == nil {
+		return wayOut{}, nil
+	}
+	u, err := url.Parse(page)
+	if err != nil {
+		return wayOut{}, apperr.New(apperr.InvalidLink, "the page's address")
+	}
+	p, except, err := c.Net.Program(u)
+	if err != nil {
+		return wayOut{}, err
+	}
+	if p == nil {
+		return wayOut{args: []string{"--proxy", ""}}, nil // not the system's either
+	}
+	// The names in lower case win over others inherited.
+	return wayOut{env: []string{"http_proxy=" + p.String(), "https_proxy=" + p.String(), "all_proxy=" + p.String(), "no_proxy=" + strings.Join(except, ",")},
+		proxied: !slices.Contains(except, strings.ToLower(u.Hostname()))}, nil
+}
+
 func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l link.Link, pot string, dialNet string, deadline time.Time) ([]byte, []byte, error) {
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -297,7 +349,12 @@ func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l 
 			args = append(args, "--extractor-args", ea)
 		}
 	}
-	env := []string{"DENO_NO_UPDATE_CHECK=1"}
+	way, err := c.wayOut(l.URL)
+	if err != nil {
+		return nil, nil, err
+	}
+	args = append(args, way.args...)
+	env := append([]string{"DENO_NO_UPDATE_CHECK=1"}, way.env...)
 	// A private folder for this run, or no run: without one Deno would
 	// keep its cache in a folder of its own choosing.
 	work, err := os.MkdirTemp(c.TempRoot, "keepin-ytdlp-")
@@ -309,7 +366,12 @@ func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l 
 	// The JavaScript runtime's script goes there too: a run that is ended
 	// early does not remove it.
 	env = append(env, "DENO_DIR="+filepath.Join(work, "deno"), "TMPDIR="+work)
-	args = append(args, "--use-extractors", extractors[l.Platform], "--no-playlist", "--socket-timeout", "30", "-J", "--", l.URL)
+	address := l.URL
+	if l.Platform == link.TikTok {
+		address = videoAddress(l)
+		args = append(args, showPages...)
+	}
+	args = append(args, "--use-extractors", extractors[l.Platform], "--no-playlist", "--socket-timeout", "30", "-J", "--", address)
 	stdout := &tool.Limited{Max: maxJSON}
 	stderr := &tool.Limited{Max: maxStderr}
 	err = c.Runner.Run(ctx, tool.Command{Path: exe, Args: args, Env: env, Stdout: stdout, Stderr: stderr})
@@ -322,7 +384,7 @@ func (c *Client) run(ctx context.Context, exe string, deno *components.Lease, l 
 		}
 		var exit *tool.ExitError
 		if errors.As(err, &exit) {
-			return nil, stderr.Bytes(), classify(stderr.Bytes())
+			return stdout.Bytes(), stderr.Bytes(), classify(stderr.Bytes(), way.proxied)
 		}
 		return nil, nil, apperr.Wrap(apperr.Internal, err, "starting yt-dlp")
 	}
@@ -347,8 +409,12 @@ var rules = []struct {
 	{regexp.MustCompile(`(?i)logged.?in|log ?in|sign ?in|cookies|authenticat|private|age.?restrict|members.?only|not available in your country|geo.?restrict`), apperr.Restricted, "the media needs access the user did not give"},
 	{regexp.MustCompile(`(?i)DRM|protected`), apperr.Restricted, "the media is protected"},
 	{regexp.MustCompile(`(?i)HTTP Error 404|Video unavailable|No video (could be )?found|not available|no longer available|removed|does not exist|deleted`), apperr.Unavailable, "the media is unavailable"},
+	{regexp.MustCompile(`(?i)HTTP Error 5\d\d|retrieve guest token|querying API|empty JSON|Failed to parse JSON`), apperr.ServiceDown, "the platform's own service does not answer as it should"},
 	{regexp.MustCompile(`(?i)urlopen error|getaddrinfo|timed out|Connection (reset|refused|aborted)|Network is unreachable|Unable to download (webpage|API)`), apperr.Offline, "the platform could not be reached"},
 }
+
+// proxyTrouble is what yt-dlp says when the proxy it was given fails.
+var proxyTrouble = regexp.MustCompile(`(?i)proxy|socks|actively refused|connection refused`)
 
 var verifyHumanRe = regexp.MustCompile(`(?i)not a bot|confirm you.re not`)
 
@@ -385,7 +451,7 @@ func youtubeExtractorArgs(clients, pot string) string {
 
 // classify maps yt-dlp's last error line to a code. The line itself, which
 // may hold addresses or titles, is not kept.
-func classify(stderr []byte) error {
+func classify(stderr []byte, proxied bool) error {
 	var last string
 	for _, l := range strings.Split(string(stderr), "\n") {
 		if strings.HasPrefix(l, "ERROR:") {
@@ -398,6 +464,9 @@ func classify(stderr []byte) error {
 	extractor := ""
 	if m := regexp.MustCompile(`^ERROR: \[([\w:]+)\]`).FindStringSubmatch(last); m != nil {
 		extractor = m[1]
+	}
+	if proxied && proxyTrouble.MatchString(last) {
+		return apperr.New(apperr.ProxyFailed, "yt-dlp [%s]: the proxy does not work", extractor)
 	}
 	for _, r := range rules {
 		if r.re.MatchString(last) {
@@ -908,6 +977,8 @@ type probeReport struct {
 	ran, fragmented, failed, retried, refused, skippedKept, skippedDropped int
 	// limited, down and offline count the failures that may pass.
 	limited, down, offline int
+	// lost is the first of offline's.
+	lost error
 	// signIn counts the refusals that ask to sign in.
 	signIn int
 	// lostVideo tells that a file with a picture, or that may have one, was
@@ -940,7 +1011,7 @@ func (r probeReport) passing(ctx context.Context, p link.Platform) error {
 	case r.down > 0:
 		return apperr.New(apperr.ServiceDown, "%s's media server does not work", p)
 	}
-	return apperr.New(apperr.Offline, "%s's media server did not answer", p)
+	return apperr.Unreached(r.lost, "%s's media server did not answer", p)
 }
 
 // hasSufficientMeta reports whether yt-dlp already gave enough metadata
@@ -1120,6 +1191,7 @@ func (c *Client) probeAll(ctx context.Context, m *platform.Media, idx []int) pro
 					rep.down++
 				case !definite(err):
 					rep.offline++
+					rep.lost = cmp.Or(rep.lost, err)
 				}
 				passing := !definite(err) && led == ""
 				rep.lostVideo = rep.lostVideo || passing && s.HasVideo() && !hasSufficientMeta(*s)
@@ -1223,6 +1295,10 @@ func (c *Client) httpClient(dialNet string) *http.Client {
 		tr = http.DefaultTransport.(*http.Transport).Clone()
 	case *http.Transport:
 		tr = t.Clone()
+	case *netroute.Transport:
+		hc := *base
+		hc.Transport = t.Over(dialNet)
+		return c.keepClient(dialNet, &hc)
 	default:
 		return base
 	}
@@ -1232,11 +1308,16 @@ func (c *Client) httpClient(dialNet string) *http.Client {
 	}
 	hc := *base
 	hc.Transport = tr
+	return c.keepClient(dialNet, &hc)
+}
+
+// keepClient keeps hc for dialNet. The caller holds c.httpMu.
+func (c *Client) keepClient(dialNet string, hc *http.Client) *http.Client {
 	if c.httpClients == nil {
 		c.httpClients = map[string]*http.Client{}
 	}
-	c.httpClients[dialNet] = &hc
-	return &hc
+	c.httpClients[dialNet] = hc
+	return hc
 }
 
 // statusError is an HTTP status a probe got instead of the file's bytes.
@@ -1263,7 +1344,7 @@ func definite(err error) bool {
 // server it does not know. "" for any other failure.
 func redirectRefused(err error) apperr.Code {
 	var ae *apperr.Error
-	if errors.As(err, &ae) {
+	if errors.As(err, &ae) && !ae.Code.Network() { // that is the way out failing
 		return ae.Code
 	}
 	return ""
@@ -1334,11 +1415,23 @@ func (c *Client) Download(ctx context.Context, page, formatID, dst string, progr
 	if err != nil {
 		return err
 	}
+	// On Linux yt-dlp unpacks itself there, some 85 MB that a run ended early
+	// does not remove.
+	work, err := os.MkdirTemp(c.TempRoot, "keepin-ytdlp-")
+	if err != nil {
+		return apperr.Wrap(apperr.FolderDenied, err, "creating the run's temporary folder")
+	}
+	defer removeRunDir(work)
 	args := []string{"--ignore-config", "--no-plugin-dirs", "--no-js-runtimes", "--no-cache-dir", "--no-playlist",
 		"--use-extractors", extractors[l.Platform]}
 	if c.CookiesFile != "" {
 		args = append(args, "--cookies", c.CookiesFile)
 	}
+	way, err := c.wayOut(l.URL)
+	if err != nil {
+		return err
+	}
+	args = append(args, way.args...)
 	args = append(args, "--socket-timeout", "30", "--retries", "2", "--fragment-retries", "2",
 		"--fixup", "never", "--ffmpeg-location", dst+".no-ffmpeg",
 		"--no-mtime", "--no-continue", "--no-part", "--no-overwrites",
@@ -1347,7 +1440,7 @@ func (c *Client) Download(ctx context.Context, page, formatID, dst string, progr
 		"-f", formatID, "-o", dst, "--", page)
 	stderr := &tool.Limited{Max: maxStderr}
 	out := &progressLines{fn: progress}
-	err = c.Runner.Run(ctx, tool.Command{Path: yt.Exe, Args: args, Env: []string{"DENO_NO_UPDATE_CHECK=1"}, Stdout: out, Stderr: stderr})
+	err = c.Runner.Run(ctx, tool.Command{Path: yt.Exe, Args: args, Env: append([]string{"DENO_NO_UPDATE_CHECK=1", "TMPDIR=" + work}, way.env...), Stdout: out, Stderr: stderr})
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -1357,7 +1450,7 @@ func (c *Client) Download(ctx context.Context, page, formatID, dst string, progr
 			if regexp.MustCompile(`(?i)Requested format is not available`).Match(stderr.Bytes()) {
 				return apperr.New(apperr.RestartNeeded, "the format is no longer offered")
 			}
-			return classify(stderr.Bytes())
+			return classify(stderr.Bytes(), way.proxied)
 		}
 		return apperr.Wrap(apperr.Internal, err, "starting yt-dlp")
 	}

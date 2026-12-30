@@ -1,7 +1,7 @@
 # Keepin architecture
 
-Keepin is one Go codebase for Windows (Phases 1–5) and Android (Phase 6, a
-preview so far). This page says which code is shared, which is tied to an
+Keepin is one Go codebase for Windows (Phases 1–5), Android (Phase 6, a
+preview so far) and Linux (a beta). This page says which code is shared, which is tied to an
 operating system or a UI, and how the two meet.
 
 The UI framework is **MyGo native UI** (`github.com/egoist/mygo/ui`), the
@@ -14,7 +14,7 @@ run time. The comparison that preceded the decision is kept in
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ Hosts: cmd/keepin (Windows app)  cmd/keepin-engine (CLI)      │
+│ Hosts: cmd/keepin (Windows, Linux)  cmd/keepin-engine (CLI)   │
 │        cmd/keepin-release (owner's offline release tool)      │
 │        cmd/keepin-mobile (Android app, preview)               │
 ├───────────────────────────────────────────────────────────────┤
@@ -29,7 +29,7 @@ run time. The comparison that preceded the decision is kept in
 │   engine · platform/youtube · platform/ytdlp · planner        │
 │   transfer · media/mp4mux · media/mp4check · media/mp4probe   │
 │   media/mp3check · media/webm · components · tool             │
-│   link · fsutil · apperr · platform                           │
+│   link · clip (a part of a media) · fsutil · apperr · platform│
 │   jobs (queue, queue.json) · history · settings · i18n        │
 │   update (signed manifest, checks) · diag (local logs)        │
 │   owned (ledger of Keepin's own files) · pictures (JPEG       │
@@ -48,6 +48,20 @@ through `tool.Runner`, which the host supplies. Progress reaches the host throug
 callback, cancellation through `context.Context`, and storage through the
 `engine.Storage` interface. It knows no UI framework and no OS API.
 
+**A part of a video.** `internal/clip` is a range on a media's timeline and
+the byte spans of a source that hold it. For a job with a part
+(`engine.Job.Part`) the engine first reads each source's index: `sidx` or
+`moov` in `mp4mux.Plan`, `Cues` in `webm.Plan`, the segment lengths of an HLS
+playlist. It downloads those spans one after another into a smaller file and
+records them with the resume point (`Track.Cut`), so a run that goes on asks
+for the same bytes. A source without an index before its media, or one that
+takes no ranges, and what yt-dlp transfers, is downloaded whole
+(`Progress.Whole`). `mp4mux.Part` and `webm.Cut` then cut without re-encoding:
+the picture starts at the key frame before the part, and an edit list hides
+what comes before its start. A player that ignores edit lists shows those
+frames, in step with their sound. Opus is cut at packets of up to 20 ms, the
+start made exact with the codec delay.
+
 **OS adapters.** Code that only one system has, selected by build
 constraints (`_windows.go`, `//go:build !windows`). Today that is
 `internal/hostfs`: the Downloads folder (`SHGetKnownFolderPath`), free
@@ -62,6 +76,17 @@ arguments, no console and a minimal environment, created suspended and
 put in its own Job Object before it runs, so canceling a job, a tool
 leaving a process behind, or Keepin exiting ends the whole process tree.
 
+**Linux.** `cmd/keepin` is the app there too, with its own part of the
+adapters. `internal/hostfs` finds the XDG folders. `internal/hostexec` starts a
+component at the head of a process group, kills the group when the job is
+canceled or the tool is done. Should Keepin be killed, the kernel asks the tool
+to end (`PR_SET_PDEATHSIG`), and a small shell in the group, waiting on a pipe of
+Keepin's, kills the rest. `cmd/keepin/system_other.go` has the desktop open
+files, folders and addresses, through MyGo. The package manager owns the
+program, so `internal/selfupdate` is left out: `update.Checker` checks the
+product `linux`, refuses to download, and the interface opens the release's
+page.
+
 **Core state for the UI (Phase 2).** `internal/jobs` runs the queue: at
 most four jobs at once (two lookups), ordered snapshots throttled to
 250 ms for bytes and immediate for state changes, speed and ETA, cancel,
@@ -74,6 +99,39 @@ the defaults too, and is read again before a change is saved to it; a newer
 schema is never overwritten. `internal/i18n` holds the interface's strings in every language and
 number formats. `internal/link` splits pasted text into lines for bulk
 paste. None of these import MyGo, so Android can reuse them.
+
+**Posts of pictures.** A reader that finds a post without a video gives its
+pictures as streams of the container `platform.Picture`, numbered by
+`Stream.Photo`; the clip of a live photo has its picture's number. The planner
+makes one option of them (`planner.Photo`, ID `photos`, or `photos-1.3` for
+some), so the queue, its file and a new reading of the post work as for a
+video. `Engine.Run` hands such a job to `photos.go`: three transfers side by
+side, each file checked by its own header, size and end
+(`internal/media/piccheck`) and named by what it is, never by what the server
+calls it. Names are claimed and written down for all files before the first is
+put in place (`Checkpoint.Files`), so a stop in between ends with every file or
+is finished at the next start. A picture is small: one cut off starts over, the
+complete ones stay. The history keeps one entry with the names of its files
+(`Entry.Files`, all in the folder of `Path`).
+**The way out.** `internal/netroute` (core) is the one route of every
+request: the system's proxy, none, or the user's own; IPv4, IPv6 or both;
+the system's DNS or a resolver over HTTPS. `Route.Transport` is an
+`http.RoundTripper` with one inner transport per proxy and per state of the
+settings, so a change applies from the next connection on and no connection
+of an earlier choice is used again. HTTP(S), SOCKS5 and SOCKS4(a) proxies
+are dialed here, without a module of their own; SOCKS5 and SOCKS4a resolve
+names themselves. The loopback is always direct. What fails gives a
+`*netroute.Failure` under `proxy_failed` or `dns_failed` and is never
+replaced by a direct connection or the system's DNS. The host gives it
+`System` (`netproxy` of MyGo on the desktop, the phone plugin on Android)
+and `Secrets` (`mygo.Secrets`), the only place a proxy's password is
+written. yt-dlp gets the same route through its environment, never its command
+line: a page on the list of hosts without a proxy is named in `no_proxy`, and
+the other hosts yt-dlp asks still go by the proxy. New code makes no
+`http.Client` without `Route.Client` or `Route.Transport`. It does not reach
+players of the system (a video watched at its address, Android's player),
+Android's WebView, or Android's own daily look for an update, which *Settings →
+Network* says.
 
 **Hosts and UI.** Programs that wire the core and adapters together and
 present them: `cmd/keepin` (the Windows app, Phase 2) and the Phase 1 test
@@ -181,7 +239,7 @@ hashes at start off the window's thread, running no process.
 | Need | Now | Planned home | Phase |
 | --- | --- | --- | --- |
 | Storage of results | `engine.Storage`, `hostfs.Local` on the desktop and, in the app's private folder, on Android; `phone.Gallery` copies a result to MediaStore | — | 1 / 6 |
-| HTTP and DNS | `*http.Client` fields on `engine.Engine` and `youtube.Client` | host may pass its own dialer (Android DNS, proxies) | 1 / 6 |
+| HTTP, proxies and DNS | `netroute.Route` (`Engine.Net`), over which every client goes; the host sets its `System` proxy and its `Secrets` | — | 1 / 6 |
 | Atomic JSON state | `settings.Store` with `Replace` from `hostfs` (Phase 2) | same pattern for queue and history | 2 / 4 |
 | External tools (yt-dlp, FFmpeg, Deno) | `tool.Runner`, desktop `hostexec.Runner` (Job Objects); `components.Manager` approves, installs and leases them | Android carries yt-dlp and converts MP3 itself (see below) | 3 |
 | Clipboard, Explorer, folder dialog | MyGo clipboard (`OnPaste`), `hostfs.Reveal`, `mygo.Dialog.Open` in `cmd/keepin` | — | 2 |
@@ -235,4 +293,7 @@ JDK 17 (`mygo.json`, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
   is downloaded before the user chooses. The service holds a wake lock only
   while the queue works. Android 15 ends it after six hours, which pauses
   the downloads.
-- **Network.** Go's own HTTP client, with cgo for the system's DNS.
+- **Network.** Go's own HTTP client, with cgo for the system's DNS. The
+  proxy of the network the phone is on comes from the plugin
+  (`ConnectivityManager.defaultProxy`), asked for again as the network
+  changes and as the user returns to Keepin.

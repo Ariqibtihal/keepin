@@ -48,7 +48,7 @@ func collect(d *Downloader, src Source, start int, refresh Refresh) ([]string, e
 		return nil, err
 	}
 	var got []string
-	err = d.FetchParts(context.Background(), src, parts, start, func(i int, b []byte) error {
+	err = d.FetchParts(context.Background(), src, parts, start, len(parts), func(i int, b []byte) error {
 		if i != start+len(got) {
 			return fmt.Errorf("part %d after %d", i, len(got))
 		}
@@ -179,7 +179,7 @@ func TestStoppedParts(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	stored := 0
-	err = d.FetchParts(ctx, src, parts, 0, func(int, []byte) error {
+	err = d.FetchParts(ctx, src, parts, 0, len(parts), func(int, []byte) error {
 		if stored++; stored == 5 {
 			cancel()
 		}

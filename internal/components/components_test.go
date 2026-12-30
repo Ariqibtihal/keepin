@@ -613,24 +613,9 @@ func TestTamperedInstallIsNeverRun(t *testing.T) {
 	}
 }
 
-// The embedded manifest names the owner's approved builds, and the key
-// embedded for yt-dlp verifies the publisher's real signature.
+// The embedded manifest names the owner's approved builds for each system,
+// and the key embedded for yt-dlp verifies the publisher's real signature.
 func TestEmbeddedManifestAndRealPublisherFiles(t *testing.T) {
-	rels, err := Manifest()
-	if err != nil {
-		t.Fatal(err)
-	}
-	byName := map[Name]Release{}
-	for _, r := range rels {
-		byName[r.Name] = r
-	}
-	if len(byName) != 3 {
-		t.Fatalf("manifest has %d components", len(byName))
-	}
-	k, err := key(byName[YtDlp].Sums.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
 	read := func(n string) []byte {
 		b, err := os.ReadFile(filepath.Join("testdata", n))
 		if err != nil {
@@ -638,27 +623,61 @@ func TestEmbeddedManifestAndRealPublisherFiles(t *testing.T) {
 		}
 		return b
 	}
-	sums := read("yt-dlp-2026.12.12-SHA2-256SUMS")
-	if err := checkSignature(sums, read("yt-dlp-2026.12.12-SHA2-256SUMS.sig"), k); err != nil {
-		t.Fatalf("yt-dlp's real signature: %v", err)
-	}
-	altered := bytes.Clone(sums)
-	altered[10] ^= 1
-	if err := checkSignature(altered, read("yt-dlp-2026.12.12-SHA2-256SUMS.sig"), k); err == nil {
-		t.Error("an altered list verified")
-	}
-	for _, c := range []struct {
-		name Name
-		file string
-	}{{YtDlp, "yt-dlp-2026.12.12-SHA2-256SUMS"}, {FFmpeg, "ffmpeg-autobuild-2026-11-30-12-45-checksums.sha256"}, {Deno, "deno-2.9.9.zip.sha256sum"}} {
-		r := byName[c.name]
-		h, err := officialHash(read(c.file), r.Sums.Format, r.Asset)
-		if err != nil || h != r.SHA256 {
-			t.Errorf("%s: official %s, approved %s (%v)", c.name, h, r.SHA256, err)
+	const ytSums = "yt-dlp-2026.12.12-SHA2-256SUMS"
+	for _, sys := range []struct{ goos, goarch, name, ffmpeg, deno string }{
+		{"windows", "amd64", "Windows x64", "win64-lgpl-shared", "deno-2.9.9.zip.sha256sum"},
+		{"windows", "arm64", "Windows x64", "win64-lgpl-shared", "deno-2.9.9.zip.sha256sum"},
+		{"linux", "amd64", "Linux x64", "linux64-lgpl", "deno-2.9.9-linux-x64.zip.sha256sum"},
+		{"linux", "arm64", "Linux ARM64", "linuxarm64-lgpl", "deno-2.9.9-linux-arm64.zip.sha256sum"},
+	} {
+		rels, err := ManifestFor(sys.goos, sys.goarch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		byName := map[Name]Release{}
+		for _, r := range rels {
+			byName[r.Name] = r
+			if r.System() != sys.name {
+				t.Errorf("%s for %s on %s runs on %s", r.Name, sys.goos, sys.goarch, r.System())
+			}
+			if r.InstalledSize < r.Size {
+				t.Errorf("%s for %s: %d bytes installed of %d", r.Name, sys.name, r.InstalledSize, r.Size)
+			}
+		}
+		if len(byName) != 3 || len(rels) != 3 {
+			t.Fatalf("the manifest has %d components for %s", len(rels), sys.name)
+		}
+		k, err := key(byName[YtDlp].Sums.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sums := read(ytSums)
+		if err := checkSignature(sums, read(ytSums+".sig"), k); err != nil {
+			t.Fatalf("yt-dlp's real signature: %v", err)
+		}
+		altered := bytes.Clone(sums)
+		altered[10] ^= 1
+		if err := checkSignature(altered, read(ytSums+".sig"), k); err == nil {
+			t.Error("an altered list verified")
+		}
+		for _, c := range []struct {
+			name Name
+			file string
+		}{{YtDlp, ytSums}, {FFmpeg, "ffmpeg-autobuild-2026-11-30-12-45-checksums.sha256"}, {Deno, sys.deno}} {
+			r := byName[c.name]
+			h, err := officialHash(read(c.file), r.Sums.Format, r.Asset)
+			if err != nil || h != r.SHA256 {
+				t.Errorf("%s for %s: official %s, approved %s (%v)", c.name, sys.name, h, r.SHA256, err)
+			}
+		}
+		if r := byName[FFmpeg]; !strings.Contains(r.URL, "autobuild-2026-11-30-12-45") || !strings.Contains(r.Asset, sys.ffmpeg) {
+			t.Errorf("FFmpeg is not the owner's build: %s", r.URL)
 		}
 	}
-	if r := byName[FFmpeg]; !strings.Contains(r.URL, "autobuild-2026-11-30-12-45") || !strings.Contains(r.Asset, "win64-lgpl-shared") {
-		t.Errorf("FFmpeg is not the owner's build: %s", r.URL)
+	for _, sys := range [][2]string{{"linux", "386"}, {"darwin", "arm64"}} {
+		if rels, err := ManifestFor(sys[0], sys[1]); err == nil {
+			t.Errorf("%v gets %d components of another system", sys, len(rels))
+		}
 	}
 }
 
@@ -700,6 +719,8 @@ func TestManifestRules(t *testing.T) {
 		"http sums":    func(r *Release) { r.Sums.URL = "http://h/S" },
 		"extra plain":  func(r *Release) { r.Files = append(r.Files, File{"b", "b"}) },
 		"exe unlisted": func(r *Release) { r.Exe = "c.exe" },
+		"half system":  func(r *Release) { r.OS = "linux" },
+		"rar":          func(r *Release) { r.Archive = "rar" },
 	} {
 		r := good
 		r.Files = append([]File(nil), good.Files...)

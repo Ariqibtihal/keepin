@@ -20,6 +20,7 @@ import (
 	"keepin.my.id/desktop/internal/apperr"
 	"keepin.my.id/desktop/internal/fsutil"
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/planner"
 )
 
@@ -49,9 +50,6 @@ const (
 	TintOrchid = "orchid"
 )
 
-// Tints are the tints in the order they are offered.
-func Tints() []string { return []string{TintKeepin, TintSea, TintForest, TintDusk, TintOrchid} }
-
 // Font choices: the typeface of the interface.
 const (
 	FontFigtree   = ""
@@ -75,9 +73,20 @@ type Settings struct {
 	Language string `json:"language"`
 	// Theme is system, light or dark.
 	Theme string `json:"theme"`
-	// Tint is one of Tints, "" for Keepin's own colors. A newer member of
-	// schema 1.
+	// Tint is one of Tints or of OwnTint, "" for Keepin's own colors. A newer
+	// member of schema 1.
 	Tint string `json:"tint,omitempty"`
+	// TintDark is another one for the dark (DarkTint), "" for the same. A
+	// newer member of schema 1.
+	TintDark string `json:"tintDark,omitempty"`
+	// Backdrop is what shows behind the pages. A newer member of schema 1.
+	Backdrop Backdrop `json:"backdrop,omitzero"`
+	// Glass lets the backdrop through the cards. A newer member of schema 1.
+	Glass bool `json:"glass,omitempty"`
+	// Rows is how solid the card behind each download is in glass, in percent;
+	// 0 is none and missing means RowsDefault (RowsShare). A newer member of
+	// schema 1, for phones.
+	Rows *int `json:"rows,omitempty"`
 	// FollowPicture is whether the colors follow the picture of the video
 	// opened or downloading, and Tint shows without one. A newer member of
 	// schema 1.
@@ -118,6 +127,10 @@ type Settings struct {
 	Gallery    bool   `json:"gallery,omitempty"`
 	CopyTo     string `json:"copyTo,omitempty"`
 	CopyToName string `json:"copyToName,omitempty"`
+	// Network is the way out of Keepin's requests, without the password of
+	// its proxy, which only the system's password store keeps. A newer member
+	// of schema 1.
+	Network netroute.Config `json:"network,omitzero"`
 	// SeenVersion is the Keepin version whose start was last recorded: a
 	// newer one shows What's New once. Missing in a profile of Keepin
 	// 0.5.0-beta.1 and before.
@@ -176,9 +189,7 @@ func (s Settings) Normalize() Settings {
 	default:
 		s.Theme = d.Theme
 	}
-	if !slices.Contains(Tints(), s.Tint) {
-		s.Tint = TintKeepin
-	}
+	normalLook(&s)
 	if !slices.Contains(Fonts(), s.Font) {
 		s.Font = FontFigtree
 	}
@@ -197,6 +208,8 @@ func (s Settings) Normalize() Settings {
 	if !strings.HasPrefix(s.CopyTo, "content://") {
 		s.CopyTo, s.CopyToName = "", ""
 	}
+	s.Network = s.Network.Normalize()
+	s.Network.Proxy.Password = ""
 	var versions []VersionChange
 	for _, v := range s.Versions {
 		if v.To != "" {
@@ -227,6 +240,9 @@ type Store struct {
 	// Replace moves src over dst in one step; os.Rename when nil. The
 	// Windows host passes MoveFileEx with write-through.
 	Replace func(src, dst string) error
+	// Language is asked for the language of a new profile, that of the
+	// device; nil leaves the default.
+	Language func() string
 	// readOnly is set when the file was written by a newer Keepin.
 	readOnly bool
 	// unread is why the file could not be read; nil once it was.
@@ -272,7 +288,11 @@ func (st *Store) load(tries int) (Settings, error) {
 		raw, err = os.ReadFile(st.Path)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return Defaults(), nil
+		s := Defaults()
+		if st.Language != nil {
+			s.Language = st.Language()
+		}
+		return s.Normalize(), nil
 	}
 	st.existed = true
 	if err != nil {
@@ -384,10 +404,15 @@ func clone(s Settings) Settings {
 		h := *s.History
 		s.History = &h
 	}
+	if s.Rows != nil {
+		r := *s.Rows
+		s.Rows = &r
+	}
 	if s.AutoUpdate != nil {
 		a := *s.AutoUpdate
 		s.AutoUpdate = &a
 	}
+	s.Network.Bypass = slices.Clone(s.Network.Bypass)
 	if s.Versions != nil {
 		s.Versions = append([]VersionChange(nil), s.Versions...)
 	}

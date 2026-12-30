@@ -38,14 +38,18 @@ Lee los [problemas conocidos](README.md#known-issues) (en inglés) antes de inst
 ## Funciones
 
 - **Doce plataformas:** YouTube, TikTok, Instagram, Facebook, X, Threads, Pinterest, Douyin, Bilibili, Bstation, Shopee Video y RedNote. [Detalles, en inglés](README.md#platforms).
+- **Publicaciones de fotos:** las de TikTok, Douyin y RedNote se guardan como imágenes, todas o solo las que elijas.
+- **Solo la parte que quieras:** indica el inicio y el final, y se guarda esa parte sin recodificar.
 - **Reproductor propio:** mira lo que guardaste dentro de Keepin y muchos vídeos antes de guardarlos.
 - **Mira antes de guardar:** cada enlace muestra las calidades que el vídeo ofrece de verdad, hasta 4K, con su tamaño.
 - **Archivos que se reproducen en cualquier parte:** los vídeos de YouTube se guardan en MP4 sin recodificar.
 - **Audio** en M4A, WebM/Opus o MP3 (en Windows, el MP3 necesita FFmpeg, que es opcional).
 - **Cola** con pausa, reanudación y reintento. Una descarga interrumpida continúa desde los datos ya guardados.
 - **Historial** con búsqueda y filtro por plataforma.
+- **A tu gusto:** diecisiete temas, un color propio y un fondo, también con una imagen tuya.
+- **Red:** proxy (HTTP, HTTPS, SOCKS), solo IPv4 o IPv6, y DNS sobre HTTPS.
 - **Pequeño y nativo:** un único programa en Go con [MyGo](https://github.com/egoist/mygo), sin motor de navegador.
-- La aplicación está en siete idiomas, entre ellos español, con tema claro y oscuro.
+- La aplicación está en diecisiete idiomas, entre ellos español, con tema claro y oscuro.
 
 <a id="download"></a>
 
@@ -56,6 +60,10 @@ Todos los paquetes están en la [página de versiones](https://github.com/fraxzu
 ## Android
 
 La aplicación necesita Android 8 o posterior en un teléfono ARM64. Las descargas siguen en segundo plano; la aplicación admite enlaces desde el menú Compartir y puede copiar los archivos a la galería o a Música (Android 10 o posterior). Para instalarla, abre el APK en el teléfono y permite que el navegador o el gestor de archivos instale aplicaciones. Se ha probado en un teléfono con Android 15 y, en su mayor parte, en un emulador con Android 9; Android 8 y del 10 al 14 no se han probado.
+
+## Linux (beta)
+
+Desde la 0.6.0 hay Keepin para Linux x64 y ARM64 con GTK 4.14 o posterior, como Ubuntu 24.04, Debian 13 o Fedora 40. Se distribuye como `.deb`, `.rpm`, `PKGBUILD` para Arch y un archivo con `install.sh`. Keepin avisa cuando hay una versión nueva y tú la instalas desde la página de la versión. [Cómo instalarlo (en inglés)](README.md#linux-beta).
 
 <a id="privacy"></a>
 

@@ -783,9 +783,9 @@ func NetworkError(ctx context.Context, err error, what string) error {
 	}
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
-		return apperr.Wrap(apperr.Offline, err, "%s timed out", what)
+		return apperr.Lost(err, "%s timed out", what)
 	}
-	return apperr.Wrap(apperr.Offline, err, "%s", what)
+	return apperr.Lost(err, "%s", what)
 }
 
 func retryAfter(h http.Header) int {

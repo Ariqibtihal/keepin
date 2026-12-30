@@ -73,9 +73,81 @@ jobs:
           core=$(go list ./internal/... | grep -v '/internal/ui$' | grep -v '/internal/archtest$')
           go build $core
           go vet $core
-          for p in engine jobs settings history i18n media/mp4mux media/mp4check media/mp4probe media/mp3check media/webm transfer planner link platform/youtube platform/ytdlp components tool fsutil update diag owned; do
+          for p in engine jobs settings history i18n media/mp4mux media/mp4check media/mp4probe media/mp3check media/webm transfer planner link platform/youtube platform/ytdlp components tool fsutil update diag owned xz; do
             go test -c -o "$RUNNER_TEMP/android-$(basename "$p").test" "./internal/$p"
           done
+
+  # Keepin for Linux, a beta: the packages as a release has them, and a real
+  # start. ubuntu-24.04 has GTK 4.14, the oldest Keepin runs on. The runner has
+  # no GPU, so the window is drawn on the CPU.
+  linux:
+    name: Linux · vet, test, build, start (beta)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install GTK, a virtual display and FFmpeg for the tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-1 at-spi2-core xvfb xauth dbus-x11 xdotool x11-apps desktop-file-utils rpm ffmpeg fonts-dejavu-core
+
+      - name: go vet, x64 and ARM64
+        run: |
+          go vet ./...
+          GOARCH=arm64 go vet ./...
+
+      - name: go test
+        run: xvfb-run -a dbus-run-session -- go test -count=1 ./...
+
+      # As a release has them, so that those tried below are those released: a
+      # release takes them from the run of its commit on main. The key is the
+      # public half of the one that signs the update manifests; every Keepin
+      # carries it.
+      - name: Build the packages
+        env:
+          UPDATE_KEYS: 4ao+Nh5PMQg3rjeOYrjU+tHHxUPT6o2zXcPNt+OyQlw=
+        run: |
+          version=$(jq -r .version cmd/keepin/mygo.json)
+          export MYGO_LDFLAGS="-X main.version=$version -X main.updateKeys=$UPDATE_KEYS -X main.updateThreshold=1"
+          mygo=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
+          go run "github.com/egoist/mygo/cmd/mygo@$mygo" build -platform linux/amd64,linux/arm64 cmd/keepin
+          ls -l dist/linux/linux-*
+
+      # The .deb is installed as a user does, with what it depends on, and no
+      # more of GStreamer than that.
+      - name: Install the package and start Keepin
+        run: |
+          rpm -qip --requires dist/linux/linux-amd64/keepin-*.x86_64.rpm
+          sudo apt-get install -y --no-install-recommends ./dist/linux/linux-amd64/keepin_*_amd64.deb
+          desktop-file-validate /usr/share/applications/keepin.desktop
+          xvfb-run -a dbus-run-session -- sh scripts/linux-start.sh /usr/bin/keepin "$(jq -r .version cmd/keepin/mygo.json)"
+
+      - name: Gather the packages
+        run: |
+          mkdir release
+          for arch in amd64 arm64; do
+            mkdir "release/$arch"
+            (cd "dist/linux/linux-$arch" && cp -- *.deb *.rpm *.tar.gz PKGBUILD install.sh keepin-*x*.png "$GITHUB_WORKSPACE/release/$arch/")
+          done
+          cd release
+          sha256sum -- */* | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keepin-linux
+          path: release
+          if-no-files-found: error
+          retention-days: 30
 
   # The race detector needs cgo and so a C compiler: the runner's MinGW-w64
   # gcc. Only this job enables cgo; Keepin itself builds with CGO_ENABLED=0.

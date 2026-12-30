@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/settings"
 	"keepin.my.id/desktop/internal/update"
 )
@@ -20,6 +21,8 @@ const (
 	bannerNotes = "https://github.com/fraxzu/keepin/releases/tag/v0.6.0"
 	bannerTitle = "Keepin 0.6.0 tersedia (21,0 MB)"
 	bannerClose = "Tutup pemberitahuan pembaruan"
+	bannerReady = "Versi 0.6.0 sudah diunduh dan diverifikasi. Dipasang saat Keepin ditutup tanpa unduhan yang belum selesai."
+	restartNow  = "Mulai ulang sekarang"
 )
 
 func offer060() *update.Artifact {
@@ -43,7 +46,7 @@ func bannerHarness(t *testing.T, w, h float32, dark bool, up *fakeUpdates, path 
 	}
 	hs := &harness{t: t, looker: &fakeLooker{}, jobs: &fakeJobs{}}
 	d := Deps{Looker: hs.looker, Jobs: hs.jobs, Settings: store, Initial: initial, DefaultDir: `C:\Users\Anda\Downloads\Keepin`,
-		Version: "0.5.0-test", Clock: func() time.Time { return p4Now }, Updates: up}
+		Version: "0.5.0-test", Clock: func() time.Time { return p4Now }, Updates: up, Restart: func() { hs.restarts++ }}
 	if o != nil {
 		d.OpenURL = o.open
 	}
@@ -58,6 +61,9 @@ func (h *harness) banner(title string) bool {
 	return ok
 }
 
+// ready tells whether the banner says that the update is downloaded.
+func (h *harness) ready() bool { return h.banner(bannerTitle) && h.tt.HasText(bannerReady) }
+
 func (h *harness) tabTo(name string) {
 	h.t.Helper()
 	for range 30 {
@@ -70,8 +76,9 @@ func (h *harness) tabTo(name string) {
 }
 
 // The day's check shows the update as soon as it is found, with the
-// download's progress and the way to it in Settings; the banner goes once
-// the update is ready, and a focus in it moves to the link field.
+// download's progress and the way to it in Settings; once the update is ready
+// the banner says so and offers the restart, and a focus in it moves to the
+// link field.
 func TestUpdateBannerDuringTheAutomaticDownload(t *testing.T) {
 	up := &fakeUpdates{on: true, offer: offer060(), hold: make(chan struct{})}
 	h := bannerHarness(t, 960, 680, false, up, "", &opened{})
@@ -101,9 +108,14 @@ func TestUpdateBannerDuringTheAutomaticDownload(t *testing.T) {
 	h.until("banner again", func() bool { return h.banner(bannerTitle) })
 	h.tabTo("Lihat progres")
 	close(up.hold)
-	h.until("ready", func() bool { return !h.banner(bannerTitle) && h.app.m.updBusy.Peek() == "" })
+	h.until("ready", func() bool { return h.ready() && h.tt.HasText(restartNow) && h.app.m.updBusy.Peek() == "" })
 	if !h.tt.Focused("Tempel tautan") {
-		t.Error("the focus went with the banner")
+		t.Error("the focus went with the button")
+	}
+	for _, gone := range []string{"Unduh pembaruan", "Lihat progres"} {
+		if h.tt.HasText(gone) {
+			t.Errorf("%q is offered for an update that is here", gone)
+		}
 	}
 	if got := h.tt.Announcements(); len(got) != 1 || !strings.Contains(got[0], "0.6.0 sudah diunduh") {
 		t.Errorf("ready: announced %q", got)
@@ -158,13 +170,64 @@ func TestUpdateBannerAfterAManualCheck(t *testing.T) {
 	if err := h.tt.Click("Unduh pembaruan"); err != nil {
 		t.Fatal(err)
 	}
-	h.until("ready", func() bool { return !h.banner(bannerTitle) })
+	h.until("ready", h.ready)
 	if up.downloads != 2 {
 		t.Errorf("%d downloads", up.downloads)
 	}
 }
 
-// What an earlier run found shows from the start, unless it is ready or
+// An update that is ready is told of until Keepin runs it: with the restart
+// once the queue is done, with why the last close did not put it in place, and
+// not at all once closed. A click meant for the button before restarts nothing.
+func TestUpdateBannerWhenReady(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	here := func() *fakeUpdates {
+		return &fakeUpdates{on: true, offer: offer060(), st: update.State{Available: offer060(), CheckedAt: p4Now, Ready: "Keepin-x.exe"}}
+	}
+	h := bannerHarness(t, 960, 680, false, here(), path, nil)
+	if !h.ready() {
+		t.Fatalf("shown: %q", h.tt.Texts())
+	}
+	h.tt.Click(restartNow)
+	if h.restarts != 0 {
+		t.Error("a click as the button appears restarts Keepin")
+	}
+	time.Sleep(650 * time.Millisecond)
+	h.app.m.jobs.Set([]jobs.Job{{ID: 1, State: jobs.Downloading, Title: "Video uji"}})
+	h.tt.Frame()
+	if h.tt.HasText(restartNow) {
+		t.Error("the restart would cut a download")
+	}
+	h.app.m.jobs.Set([]jobs.Job{{ID: 1, State: jobs.Done, Title: "Video uji"}})
+	h.until("restart offered", func() bool { return h.tt.HasText(restartNow) })
+	time.Sleep(650 * time.Millisecond)
+	h.tabTo(restartNow)
+	h.app.m.checkUpdate(true) // the hourly check
+	h.until("checked", func() bool { return h.app.m.updBusy.Peek() == "" })
+	if !h.ready() || !h.tt.Focused(restartNow) {
+		t.Error("a check moves the banner or its focus")
+	}
+	h.tt.Key(0, ui.KeyEnter)
+	if h.restarts != 1 {
+		t.Errorf("%d restarts", h.restarts)
+	}
+	if err := h.tt.Click(bannerClose); err != nil {
+		t.Fatal(err)
+	}
+	h.until("closed", func() bool { return !h.banner(bannerTitle) })
+	if h = bannerHarness(t, 960, 680, false, here(), path, nil); h.banner(bannerTitle) {
+		t.Error("a closed banner comes back at the next start")
+	}
+
+	h = bannerHarness(t, 960, 680, false, here(), "", nil)
+	h.app.m.d.ApplyFailed = [2]string{"start", "0.6.0"}
+	h.app.m.lang.Set(i18n.EN)
+	h.until("why it is not in place", func() bool {
+		return h.tt.HasText("Version 0.6.0 could not be put in place: it did not start when tested. It is tried again when Keepin closes.")
+	})
+}
+
+// What an earlier run found shows from the start, ready or not, unless
 // nothing is offered; a build without a channel shows nothing.
 func TestUpdateBannerFromTheStateAtStart(t *testing.T) {
 	for _, c := range []struct {
@@ -174,7 +237,7 @@ func TestUpdateBannerFromTheStateAtStart(t *testing.T) {
 	}{
 		{"available", &fakeUpdates{on: true, st: update.State{Available: offer060(), CheckedAt: p4Now}}, true},
 		{"none", &fakeUpdates{on: true, st: update.State{CheckedAt: p4Now}}, false},
-		{"ready", &fakeUpdates{on: true, st: update.State{Available: offer060(), Ready: "Keepin-x.exe"}}, false},
+		{"ready", &fakeUpdates{on: true, st: update.State{Available: offer060(), Ready: "Keepin-x.exe"}}, true},
 		{"off", &fakeUpdates{st: update.State{Available: offer060()}}, false},
 	} {
 		h := bannerHarness(t, 960, 680, false, c.up, "", nil)
@@ -325,7 +388,9 @@ func TestUpdateBannerInEnglishAndDark(t *testing.T) {
 	}
 	h.until("progress", func() bool { return h.tt.HasText("Downloading the update… 50%") && h.tt.HasText("View progress") })
 	close(up.hold)
-	h.until("ready", func() bool { return !h.banner("Keepin 0.6.0 is available (21.0 MB)") })
+	h.until("ready", func() bool {
+		return h.tt.HasText("Version 0.6.0 is downloaded and verified. It is put in place when Keepin closes with no download left unfinished.") && h.tt.HasText("Restart now")
+	})
 }
 
 // In the smallest window the banner leaves the link field and its buttons
@@ -356,7 +421,11 @@ func TestUpdateBannerInTheSmallestWindow(t *testing.T) {
 	h.app.m.clear()
 	h.until("banner back", func() bool { return h.banner(bannerTitle) })
 	close(up.hold)
-	h.until("ready", func() bool { return !h.banner(bannerTitle) })
+	h.until("ready", h.ready)
+	h.tt.Frame()
+	for _, name := range []string{restartNow, "Catatan rilis", bannerClose, "Tempel tautan", "Tempel", "Cari"} {
+		inView(name)
+	}
 }
 
 // Pictures for the review of the banner; KEEPIN_SHOTS names the folder.
@@ -392,6 +461,13 @@ func TestUpdateBannerShots(t *testing.T) {
 				h.until("failed", func() bool { return h.app.m.updErr.Peek() != "" })
 				h.tt.Frame()
 				h.shot(name + "-4failed")
+				up.mu.Lock()
+				up.err, up.hold = nil, nil
+				up.mu.Unlock()
+				h.app.m.downloadUpdate()
+				h.until("ready", h.app.m.updReady)
+				h.tt.Frame()
+				h.shot(name + "-5ready")
 			}
 		}
 	}

@@ -4,11 +4,14 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
+	pics "keepin.my.id/desktop/internal/pictures"
+	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
 )
 
@@ -42,7 +45,19 @@ func mutedText() s.Attr {
 }
 
 func cardStyle() s.Attr {
-	return s.Of(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(14), s.Gap(12))
+	return s.Of(s.Width(s.Fill), kui.Pane(), s.Radius(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Padding(14), s.Gap(12))
+}
+
+// pillEdge is the edge of a pill that lies on the page itself. The theme's own
+// would be lost on a background of about its lightness.
+func (a *app) pillEdge() s.Attr {
+	glassy := kui.Glassy()
+	return s.Dynamic(func() s.Attr {
+		if glassy() || a.prefs.Get().Backdrop.Kind == settings.BackdropNone {
+			return s.BorderColor(s.Palette.Border)
+		}
+		return s.BorderColor(s.Palette.TextMuted.Alpha(0.4))
+	})
 }
 
 var (
@@ -75,8 +90,8 @@ func (a *app) view() {
 		}
 	})
 	ui.Effect(a.inputChanged)
-	tint := ui.NewMemo(a.tint)
-	ui.Watch(tint.Get, func(_, _ string) { a.dress() })
+	tint := ui.NewMemo(func() [2]string { return [2]string{a.tint(false), a.tint(true)} })
+	ui.Watch(tint.Get, func(_, _ [2]string) { a.dress() })
 	type look struct {
 		lang  i18n.Lang
 		scale float32
@@ -94,8 +109,16 @@ func (a *app) view() {
 		face := ui.NewMemo(func() string { return a.prefs.Get().Font })
 		// Other colors or another font alone leave the pages as they are.
 		ui.Effect(func() {
-			light, dark := kui.Theme(tint.Get(), false), kui.Theme(tint.Get(), true)
+			light, dark := kui.Theme(tint.Get()[0], false), kui.Theme(tint.Get()[1], true)
 			light.FontSize, dark.FontSize = sizeBody*l.scale, sizeBody*l.scale
+			if a.prefs.Get().Backdrop.Kind == settings.BackdropPicture {
+				kui.WithPhoto(light)
+				kui.WithPhoto(dark)
+			}
+			if a.prefs.Get().Glass {
+				kui.WithGlass(light)
+				kui.WithGlass(dark)
+			}
 			light.Font = kui.FontFamily(face.Get())
 			dark.Font = light.Font
 			c.SetThemes(light, dark)
@@ -107,13 +130,15 @@ func (a *app) view() {
 // toasts shows what was just done above the navigation, which it would
 // otherwise cover.
 func (a *app) toasts(barHeight func() float32) {
-	safe := ui.Current().SafeArea()
+	safe, glassy := ui.Current().SafeArea(), kui.Glassy()
 	ui.ToastViewportBase(func(v ui.Element) {
 		v.Style(s.Position(s.Absolute), s.Left(gutter), s.Right(gutter), s.Align(s.Center), s.Gap(8), s.Dynamic(func() s.Attr {
 			// The layer of messages reaches under Android's bar or keyboard.
 			up := safe.Get().Bottom + 12
 			if safe.Get().Bottom <= keyboard {
-				up += barHeight()
+				if up += barHeight(); glassy() {
+					up += 8
+				}
 			}
 			return s.Of(s.Bottom(up))
 		}))
@@ -131,29 +156,73 @@ func (a *app) toasts(barHeight func() float32) {
 func (a *app) shell() {
 	// No background here: the window fills itself with that color already, and
 	// a phone's GPU would shade every pixel of the screen twice.
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		// Every page stays made, hidden, so that it is found as it was left.
-		for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center)).
-				Hidden(func() bool { return a.page.Get() != i }).Children(page)
+	c := ui.Current()
+	safe := c.SafeArea()
+	// left is what a sheet that stands over the page leaves of the window, or 0
+	// for all of it.
+	left := func() float32 {
+		if top := a.sheet.top.Get(); top > 0 {
+			return top + underSheet
 		}
-		bar := a.navigation()
-		a.toasts(func() float32 { return bar.Size().Get().Height })
+		return 0
+	}
+	// What fades as a whole is drawn once and kept, and each frame puts it down
+	// as one picture: the page stands still behind a sheet that moves.
+	kept := s.Opacity(0.999)
+	whole := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).OnPressInside(a.stir.Stir)
+	whole.Children(func() {
+		// All of the window, where the page keeps clear of Android's bars, of a
+		// camera and of the keyboard: the background is behind them, too, and
+		// stays where it is as they come and go.
+		ui.Box().Style(s.Dynamic(func() s.Attr {
+			in, size := safe.Get(), c.Size().Get()
+			at := s.Of(s.Position(s.Absolute), s.Left(-in.Left), s.Top(-in.Top), s.Width(size.Width), s.Height(size.Height))
+			if h := left(); h > 0 {
+				return s.Of(at, kept, s.Height(min(h, size.Height)), s.Overflow(s.Clip))
+			}
+			if a.sheet.over.Get() {
+				return s.Of(at, kept)
+			}
+			return at
+		})).Children(func() {
+			ui.Box().Style(s.Dynamic(func() s.Attr {
+				size := c.Size().Get()
+				return s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(size.Width), s.Height(size.Height))
+			})).PassThrough(true).Children(a.backdrop)
+			ui.Column().Style(s.Dynamic(func() s.Attr {
+				in, size := safe.Get(), c.Size().Get()
+				return s.Of(s.Position(s.Absolute), s.Left(in.Left), s.Top(in.Top),
+					s.Width(max(size.Width-in.Left-in.Right, 0)), s.Height(max(size.Height-in.Top-in.Bottom, 0)))
+			})).Children(func() {
+				// Every page stays made, hidden, so that it is found as it was left.
+				for i, page := range []func(){a.downloadPage, a.queuePage, a.historyPage, a.settingsPage} {
+					ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.Basis(0), s.MinHeight(0), s.Align(s.Center)).
+						Hidden(func() bool { return a.page.Get() != i }).Children(page)
+				}
+				bar := a.navigation()
+				a.toasts(func() float32 { return bar.Size().Get().Height })
+			})
+		})
 	})
 	// Back leads to the first page, and from there out of the app, which goes
 	// on downloading.
 	ui.Show(func() bool { return a.page.Get() != pageDownload }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.page.Set(pageDownload) })
 	})
+	ui.Watch(a.page.Get, func(_, _ int) { a.swiped.close() })
 	a.sheet.view()
 	ui.Watch(a.sheet.open.Get, func(on, _ bool) {
-		if field := a.field.Peek(); on && field != nil {
+		if on && a.fieldSet != nil {
 			// The keyboard would cover the sheet: busy puts it away.
-			field.Update(a.input.Peek(), true, false)
+			a.fieldSet(a.input.Peek(), true, false)
 		}
 		if seen := a.seen; !on && seen != nil {
 			a.seen = nil
 			seen()
+		}
+		if !on {
+			a.onUI(a.sheetClosed)
+			pics.GiveBackSoon() // what it showed, as the picture placed or looked at
 		}
 	})
 	a.wholePlayer()
@@ -171,18 +240,40 @@ func followThumb() ui.Element {
 	return ui.Column().DragAxis(s.Horizontal).OnPointer(func(ui.PointerEvent) {}).PassThrough(true).Role(ui.RoleNone)
 }
 
+// barRoom is what the navigation takes from the end of a page in glass, where it
+// floats over it.
+const barRoom = 78
+
 // scroll is a page that scrolls as a whole, its last item clear of the
 // navigation below it.
 func scroll(content func()) ui.Element {
+	glassy := kui.Glassy()
 	var page ui.Element
 	followThumb().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		page = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.Padding(12, gutter, 24, gutter), s.Gap(16)).Children(content)
+				ui.Show(glassy, func() { ui.Box().Style(s.Height(barRoom)) })
 			})
 		})
 	})
 	return page
+}
+
+// intoSight is content that has just appeared, to which the page scrolls as
+// little as shows it clear of the navigation. MyGo takes what goes on behind
+// Android's bar to be in sight.
+func intoSight(content func()) {
+	safe, glassy := ui.Current().SafeArea(), kui.Glassy()
+	ui.ZStack().Style(s.Width(s.Fill)).Children(func() {
+		content()
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Dynamic(func() s.Attr {
+			if glassy() {
+				return s.Bottom(-barRoom - safe.Get().Bottom)
+			}
+			return s.Bottom(-12)
+		})).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &ui.Animation{Duration: 200 * time.Millisecond}})
+	})
 }
 
 // disabled is el while when is true: it takes no press, and lets a finger
@@ -218,18 +309,37 @@ func (a *app) navigation() ui.Element {
 		{tr("Unduh", "Download"), kui.IconDownload}, {tr("Antrean", "Queue"), kui.IconQueue},
 		{tr("Riwayat", "History"), kui.IconHistory}, {tr("Pengaturan", "Settings"), kui.IconSettings},
 	}
-	fill := s.Palette.Background
-	bar := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Background(fill), s.Align(s.Center)).Role(ui.RoleTabList).
+	fill := kui.NavFill(func(t *ui.Theme) s.Color { return t.Background })
+	// In glass it is a pane that floats over the page, which shows through it bent.
+	glassy := kui.Glassy()
+	bar := ui.Column().Style(s.NoShrink(true), s.Align(s.Center), s.Dynamic(func() s.Attr {
+		if glassy() {
+			at := s.Of(s.Position(s.Absolute), s.Left(14), s.Right(14), s.Bottom(8), s.Radius(32))
+			if a.sheet.over.Get() {
+				return s.Of(at, s.Background(fill()))
+			}
+			return at
+		}
+		return s.Width(s.Fill)
+	})).MaterialFunc(func() ui.Material {
+		if glassy() && !a.sheet.over.Get() {
+			return glass.Glass{}
+		}
+		return nil
+	}).Role(ui.RoleTabList).
 		Label(tr("Navigasi utama", "Main navigation"))
 	// The keyboard takes its place, as with the system's own bars.
 	bar.Hidden(func() bool { return safe.Get().Bottom > keyboard })
 	bar.Children(func() {
-		// The fill goes on under Android's own bar, which the content stays
-		// above.
-		ui.Box().Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(safe.Get().Bottom), s.Background(fill))
-		}))
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+		// The fill goes on under Android's own bar and past the sides, which the
+		// content stays clear of.
+		ui.Show(func() bool { return !glassy() }, func() {
+			ui.Box().Style(s.Dynamic(func() s.Attr {
+				in := safe.Get()
+				return s.Of(s.Position(s.Absolute), s.Left(-in.Left), s.Right(-in.Right), s.Top(0), s.Bottom(-in.Bottom), s.Background(fill()))
+			}))
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+		})
 		ui.Row().Style(s.Width(s.Fill), s.MaxWidth(maxWidth), s.PaddingX(4)).Children(func() {
 			for i, it := range items {
 				on := func() bool { return a.page.Get() == i }
@@ -315,8 +425,10 @@ func empty(ic *ui.SVG, head, body string) ui.Element {
 // thumbnail is the picture of a row, cut to a square; ic stands for one that
 // is not there, or not yet.
 func (a *app) thumbnail(id, media string, ic *ui.SVG, side float32) ui.Element {
-	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	box := ui.ZStack().Style(s.Width(side), s.Height(side), s.Radius(12), s.Background(s.Palette.SurfaceHover), s.Overflow(s.Clip), s.NoShrink(true)).AccessHidden(true)
+	// The picture is round itself: a cut around it costs much where the page is
+	// stretched (swipeRow).
+	fill := s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Radius(12))
+	box := ui.ZStack().Style(s.Width(side), s.Height(side), s.Radius(12), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).AccessHidden(true)
 	return box.Children(func() {
 		picture := func() *ui.Bitmap { return a.pictures.get(id, media) }
 		ui.Show(func() bool { return picture() != nil }, func() {
@@ -372,7 +484,25 @@ type sheet struct {
 	open *ui.Signal[bool]
 	body *ui.Signal[*sheetBody]
 	pace *pace
+	// top is where it begins in the window while it stands still, or 0. What it
+	// covers is not drawn then: the background and the cards cost a phone's GPU
+	// each frame for no one to see.
+	top *ui.Signal[float32]
+	// over says that it is in the window, also on its way up and down. The
+	// navigation is no glass then, which blurs what is behind it anew with each
+	// frame: a sheet that follows a finger lost most of its frames to that.
+	over *ui.Signal[bool]
 }
+
+// sheetRests is how long after its last move a sheet surely stands still.
+const sheetRests = 500 * time.Millisecond
+
+// sheetGoes is how long a sheet takes on its way down, and a little.
+const sheetGoes = 450 * time.Millisecond
+
+// underSheet is how much of the page is drawn under the edge of a sheet: past
+// its round corners, and what a quick finger uncovers before the next frame.
+const underSheet = 90
 
 // pace keeps frames coming while the sheet follows a finger. MyGo asks for the
 // next frame ahead only for what scrolls or animates: a sheet dragged would
@@ -382,8 +512,14 @@ type pace struct {
 	moved time.Time
 }
 
-func (p *pace) start() {
-	p.loop = ui.OnFrame(func(f ui.Frame) bool { return f.Now.Sub(p.moved) < 100*time.Millisecond })
+// start has frames come while the sheet moves, each of which it tells moves, and
+// that it stopped.
+func (p *pace) start(tell func(moves bool)) {
+	p.loop = ui.OnFrame(func(f ui.Frame) bool {
+		moves := f.Now.Sub(p.moved) < 100*time.Millisecond
+		tell(moves)
+		return moves
+	})
 }
 
 // move tells that the sheet moved, at now.
@@ -398,7 +534,7 @@ type sheetBody struct {
 }
 
 func newSheet() sheet {
-	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}}
+	return sheet{ui.NewSignal(false), ui.NewSignal[*sheetBody](nil), &pace{}, ui.NewSignal[float32](0), ui.NewSignal(false)}
 }
 
 func (h sheet) show(label string, content func()) {
@@ -412,12 +548,37 @@ func (h sheet) view() {
 	c := ui.Current()
 	tall := ui.NewSignal[float32](320)
 	// A message at the bottom would cover the last actions.
+	gone := func() {}
+	ui.OnCleanup(func() { gone() })
+	if on := h.open.Peek(); h.over.Peek() != on { // another language came as it went
+		h.over.Set(on)
+	}
 	ui.Watch(h.open.Get, func(on, _ bool) {
+		gone()
 		if on {
 			c.CloseToast(toastID)
+			h.over.Set(true)
+			return
 		}
+		h.top.Set(0)
+		gone = c.After(sheetGoes, func() { h.over.Set(h.open.Peek()) })
 	})
-	h.pace.start()
+	// The slide up goes on after the last height asked for.
+	still := func() {}
+	var held ui.Element
+	ui.OnCleanup(func() { still() })
+	h.pace.start(func(moves bool) {
+		still()
+		if moves {
+			h.top.Set(0)
+			return
+		}
+		still = c.After(sheetRests, func() {
+			if h.open.Peek() && held.Valid() {
+				h.top.Set(max(held.Bounds().Y, 1))
+			}
+		})
+	})
 	mobile.Sheet(h.open, mobile.SheetOptions{NoGrabber: true, DetentsFunc: func() []float32 {
 		// MyGo asks for the heights again with each move of the finger.
 		h.pace.move(c.Now())
@@ -425,7 +586,7 @@ func (h sheet) view() {
 		window := max(c.Size().Get().Height, 1)
 		return []float32{min((tall.Get()+28+c.SafeArea().Get().Bottom)/window, 0.9)}
 	}}, func() {
-		followThumb().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+		followThumb().Ref(&held).Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
 			// MyGo's own grabber, here so that it follows a thumb, too.
 			ui.Box().Style(s.Width(36), s.Height(5), s.Radius(2.5), s.Background(s.Palette.TextMuted.Alpha(0.35)), s.AlignSelf(s.Center), s.NoShrink(true), s.Top(8))
 			ui.Box().Style(s.Height(12), s.NoShrink(true))

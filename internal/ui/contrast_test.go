@@ -34,11 +34,17 @@ func contrast(a, b string) float64 {
 // themes of every tint and hue, on every surface the text sits on.
 func TestContrast(t *testing.T) {
 	for _, name := range settings.Tints() {
-		c, ok := tints[name]
-		if !ok {
+		c := colorsOf(name)
+		if name != settings.TintKeepin && c == colorsOf(settings.TintKeepin) {
 			t.Fatalf("no colors for %q", name)
 		}
 		t.Run("tint "+name, func(t *testing.T) { checkContrast(t, c) })
+	}
+	for hue := 0; hue < 360; hue += 15 { // and what a user mixes
+		for _, strength := range []int{0, 50, 100} {
+			name := settings.OwnTint(hue, strength)
+			t.Run(name, func(t *testing.T) { checkContrast(t, colorsOf(name)) })
+		}
 	}
 	for name, c := range hues { // what a video's picture may ask for
 		t.Run(name, func(t *testing.T) { checkContrast(t, c) })
@@ -92,6 +98,24 @@ func checkContrast(t *testing.T, c colors) {
 			t.Logf("%-28s %-5s %5.2f:1", k.name, theme, got)
 			if got < k.min {
 				t.Errorf("%s (%s): %.2f:1, needs %.1f:1", k.name, theme, got, k.min)
+			}
+		}
+	}
+}
+
+// Two tints that share a background and a pressed color would show each other's
+// navigation (lookKey).
+func TestTintsAreToldApart(t *testing.T) {
+	seen := map[lookKey]string{}
+	for _, name := range settings.Tints() {
+		for i := range 2 {
+			key, m := colorsOf(name).more(i)
+			if was := seen[key]; was != "" {
+				t.Errorf("%s looks like %s", name, was)
+			}
+			seen[key] = name
+			if moreOf[key] != m {
+				t.Errorf("%s has the navigation of another tint", name)
 			}
 		}
 	}

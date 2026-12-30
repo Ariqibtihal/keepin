@@ -35,7 +35,7 @@ type fakeComps struct {
 }
 
 func newFakeComps(t *testing.T) *fakeComps {
-	rels, err := components.Manifest()
+	rels, err := components.ManifestFor("windows", "amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestToolFailureKeepsItsRecovery(t *testing.T) {
 
 // PRD 9.3: each component's state and actions in Settings.
 func TestSettingsComponents(t *testing.T) {
-	h, comps := newToolHarness(t, 960, 1800, false, settings.Defaults())
+	h, comps := newToolHarness(t, 960, 2600, false, settings.Defaults())
 	comps.set(components.YtDlp, func(s *components.Status) {
 		s.Phase, s.Decision, s.Users = components.Ready, components.Granted, 1
 		s.Installed = &components.Installed{Version: s.Release.Version, Publisher: s.Release.Publisher, Asset: s.Release.Asset}
@@ -383,7 +383,7 @@ func TestMP3SaysItNeedsFFmpeg(t *testing.T) {
 
 // Perbarui in Settings installs the newer version (PRD 9.3).
 func TestSettingsUpdateInstalls(t *testing.T) {
-	h, comps := newToolHarness(t, 960, 1800, false, settings.Defaults())
+	h, comps := newToolHarness(t, 960, 2600, false, settings.Defaults())
 	comps.set(components.Deno, func(s *components.Status) {
 		s.Phase, s.Decision = components.Ready, components.Granted
 		s.Installed = &components.Installed{Version: "2.9.8"}

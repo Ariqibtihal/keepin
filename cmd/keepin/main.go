@@ -30,7 +30,9 @@ import (
 	"keepin.my.id/desktop/internal/history"
 	"keepin.my.id/desktop/internal/hostexec"
 	"keepin.my.id/desktop/internal/hostfs"
+	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/owned"
 	"keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/planner"
@@ -85,7 +87,7 @@ func main() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	store := &settings.Store{Replace: hostfs.Replace}
+	store := &settings.Store{Replace: hostfs.Replace, Language: func() string { return string(i18n.Best(mygo.App.PreferredLanguages())) }}
 	// KEEPIN_DATA_DIR gives a test or benchmark its own profile (PRD 12.2),
 	// so it never reads or writes the user's.
 	dataDir := os.Getenv("KEEPIN_DATA_DIR")
@@ -93,15 +95,19 @@ func main() {
 		dataDir, _ = hostfs.DataDir()
 	}
 	if dataDir != "" {
+		// Made here, for the user alone: what is saved is nobody else's. One
+		// that is there stays as it is, and a failure shows as it is written to.
+		_ = os.MkdirAll(dataDir, 0o700)
 		store.Path = filepath.Join(dataDir, "settings.json")
 	}
 
 	// A new version is put in place when Keepin closes and taken back if
 	// it does not start (PRD 9.4). That is settled first: a version taken
-	// back ends here, before it reads anything.
+	// back ends here, before it reads anything. apply is nil where Keepin
+	// does not replace itself.
 	var apply *selfupdate.Updater
 	var notice *selfupdate.Notice
-	if dataDir != "" {
+	if dataDir != "" && replacesItself {
 		exe, err := os.Executable()
 		if err == nil {
 			exe, err = filepath.EvalSymlinks(exe)
@@ -141,6 +147,7 @@ func main() {
 
 	eng := engine.New(hostfs.Local{})
 	eng.PlaysH265 = hostfs.PlaysH265
+	readyRoute(eng.Net, dataDir, initial.Network)
 	mgr := jobs.New(eng, initial.MaxActive)
 
 	// Local diagnostics: codes, platforms, stages and versions only
@@ -170,7 +177,7 @@ func main() {
 			return
 		}
 		if err := hist.Add(history.Entry{Key: j.Key, Title: j.Title, Platform: j.Platform, Format: formatName(j),
-			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, At: time.Now().UTC()}); err != nil {
+			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, Files: history.Names(j.Paths), Part: j.Part, At: time.Now().UTC()}); err != nil {
 			log.Printf("keepin: history: %v", err)
 		}
 	}
@@ -202,7 +209,7 @@ func main() {
 	lastComp := map[components.Name]string{}
 	if dataDir != "" {
 		runner := hostexec.Runner{}
-		c, err := components.New(components.Config{Dir: dataDir, Runner: runner,
+		c, err := components.New(components.Config{Dir: dataDir, HTTP: eng.Net.Client(), Runner: runner,
 			Decisions: decisions{store}, Replace: hostfs.Replace, Owned: ledger})
 		if err != nil {
 			log.Printf("keepin: components unavailable: %v", err)
@@ -214,7 +221,7 @@ func main() {
 			compsErr = nil
 			comps = c
 			eng.Tools, eng.Runner = comps, runner
-			eng.YtDlp = &ytdlp.Client{Runner: runner, Tools: comps, HTTP: eng.HTTP, RetryIPFamilies: true}
+			eng.YtDlp = &ytdlp.Client{Runner: runner, Tools: comps, HTTP: eng.HTTP, Net: eng.Net, RetryIPFamilies: true}
 			mgr.Missing = func(tool string) bool {
 				return !comps.Status(components.Name(tool)).Usable()
 			}
@@ -271,6 +278,13 @@ func main() {
 
 	var letSleep func() // while a video plays
 	deps := kui.Deps{
+		Network: eng.Net,
+		NetworkChanged: func() {
+			go func() {
+				eng.NetworkChanged()
+				mgr.NetworkBack() // what waited may go on by the new way
+			}()
+		},
 		ComponentsErr: compsErr,
 		Looker:        eng,
 		Components:    uiComponents(comps),
@@ -288,8 +302,18 @@ func main() {
 			}
 			return paths[0], nil
 		},
-		Reveal: hostfs.Reveal,
-		Play:   hostfs.Play,
+		ChoosePicture: func() (string, error) {
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Parent: win, Filters: []mygo.FileFilter{{Name: "JPEG, PNG, WebP", Extensions: []string{"jpg", "jpeg", "png", "webp"}}},
+			})
+			if err != nil || len(paths) == 0 {
+				return "", err
+			}
+			return paths[0], nil
+		},
+		Reveal:      reveal,
+		Play:        play,
+		ReadPicture: hostfs.ReadPicture,
 		Playback: func(path string) (kui.Playback, error) {
 			// The player would call a file that is gone one it cannot decode.
 			if err := hostfs.MediaFile(path); err != nil {
@@ -342,7 +366,7 @@ func main() {
 		Focused: func() bool { return win != nil && win.IsFocused() },
 		Notify: func(title, body, key string) {
 			go func() {
-				opts := mygo.NotificationOptions{ID: "queue", Title: title, Body: body}
+				opts := mygo.NotificationOptions{ID: "queue", Title: title, Body: noticeBody(body)}
 				if pics != nil && key != "" {
 					opts.Image = pics.Get(key)
 				}
@@ -374,7 +398,8 @@ func main() {
 		Appearance: appearance,
 		Version:    version,
 		WhatsNew:   whatsNew,
-		OpenURL:    hostfs.OpenURL,
+		OpenURL:    openURL,
+		Linux:      product == update.Linux,
 		HistoryErr: histErr,
 		QueueErr:   queueErr,
 		SaveFile: func(name string) (string, error) {
@@ -390,6 +415,7 @@ func main() {
 	}
 	if pics != nil {
 		deps.Pictures = pics
+		deps.Backdrop = pictures.NewBackdrop(ledger, hostfs.Replace)
 	}
 	if diagLog != nil {
 		deps.Diag = diagLog
@@ -409,8 +435,12 @@ func main() {
 			log.Printf("keepin: updates off: %v", kerr) // a doubtful build checks nothing
 		}
 		updDir := filepath.Join(dataDir, "updates")
-		if r := apply.Record(); r.Failed != "" {
-			deps.ApplyFailed = [2]string{r.Failed, r.FailedVersion}
+		var skip func(update.Artifact) bool
+		if apply != nil {
+			if r := apply.Record(); r.Failed != "" {
+				deps.ApplyFailed = [2]string{r.Failed, r.FailedVersion}
+			}
+			skip = func(a update.Artifact) bool { return apply.Refused(a.SHA256) }
 		}
 		if notice != nil {
 			deps.RolledBack = [2]string{notice.Failed, notice.Back}
@@ -422,8 +452,8 @@ func main() {
 		if manifests == "" {
 			manifests = update.Official
 		}
-		updates = update.New(update.Config{URL: manifests, Keys: keys, Running: version,
-			Dir: updDir, Replace: hostfs.Replace, Skip: func(a update.Artifact) bool { return apply.Refused(a.SHA256) }, Owned: ledger})
+		updates = update.New(update.Config{URL: manifests, Keys: keys, Product: product, Running: version, HTTP: eng.Net.Client(),
+			Dir: updDir, Replace: hostfs.Replace, Skip: skip, Owned: ledger})
 		deps.Updates = updates
 		// An update being downloaded stops with nothing left of it, also as
 		// Windows ends the session, when Run may not return.
@@ -432,7 +462,7 @@ func main() {
 			defer cancel()
 			_ = updates.Shutdown(ctx)
 		})
-		if updates.On() && apply.Exe() != "" {
+		if updates.On() && apply != nil && apply.Exe() != "" {
 			deps.Restart = func() {
 				restart.Store(true)
 				win.Close()
@@ -513,7 +543,9 @@ func main() {
 				select {
 				case <-drawing.Done():
 				case <-time.After(3 * time.Second):
-					drawMissing(drawing, pics, hist, store, hostfs.Thumbnail)
+					if draw := drawer(comps, hostexec.Runner{}); draw != nil {
+						drawMissing(drawing, pics, hist, store, draw)
+					}
 				}
 			})
 		}
@@ -594,6 +626,7 @@ func removeData(dir string) int {
 		return 2
 	}
 	rep, err := dataclean.Remove(clean)
+	_ = netroute.Clear(secrets(clean))
 	fmt.Printf("removed %d files, kept %d\n", len(rep.Removed), len(rep.Kept))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "keepin:", err)
@@ -615,6 +648,9 @@ func queueDone(js []jobs.Job) bool {
 // formatName describes a result for the history, the same in every
 // language: "MP4 · 1080p", "MP3".
 func formatName(j jobs.Job) string {
+	if j.Option.Kind == planner.Photo {
+		return history.Types(j.Paths)
+	}
 	name := strings.ToUpper(strings.TrimPrefix(filepath.Ext(j.Path), "."))
 	if j.Option.Kind == planner.Video && j.Option.Class > 0 {
 		name += fmt.Sprintf(" · %dp", j.Option.Class)

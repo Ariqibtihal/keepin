@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"keepin.my.id/desktop/cmd/keepin-mobile/phone"
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/history"
@@ -24,6 +26,8 @@ import (
 	"keepin.my.id/desktop/internal/i18n"
 	"keepin.my.id/desktop/internal/jobs"
 	"keepin.my.id/desktop/internal/link"
+	"keepin.my.id/desktop/internal/media/piccheck"
+	"keepin.my.id/desktop/internal/netroute"
 	pics "keepin.my.id/desktop/internal/pictures"
 	"keepin.my.id/desktop/internal/planner"
 	"keepin.my.id/desktop/internal/platform"
@@ -39,8 +43,9 @@ import (
 // after a restart sees the same choices.
 type nativeEngine struct {
 	*engine.Engine
-	tool  *ytdlpTool // nil in a build without yt-dlp
-	guard *botGuard  // nil without yt-dlp or a phone
+	tool  *ytdlpTool  // nil in a build without yt-dlp
+	guard *botGuard   // nil without yt-dlp or a phone
+	proxy *phoneProxy // nil without a phone
 }
 
 // NetworkChanged also drops the session BotGuard's tokens belong to. It does
@@ -49,6 +54,12 @@ func (e nativeEngine) NetworkChanged() {
 	e.Engine.NetworkChanged()
 	e.guard.reset()
 }
+
+// Route is the way out of the engine's requests.
+func (e nativeEngine) Route() *netroute.Route { return e.Net }
+
+// ProxyMayDiffer has the phone asked for its proxy again.
+func (e nativeEngine) ProxyMayDiffer() { e.proxy.forget() }
 
 // YtDlpVersion is the version of the yt-dlp in the app, "" without one. The
 // first call after an update unpacks it, which takes a moment.
@@ -98,17 +109,21 @@ type app struct {
 	dir, root string
 	version   string
 	engine    jobs.Engine
+	route     *netroute.Route  // the way out of the engine's requests, nil for an engine without one
+	network   *kui.NetworkForm // Settings > Network as last shown, nil before
 	queue     *jobs.Manager
 	phone     device
 	service   *service
 	history   *history.Store
 	settings  *settings.Store
+	unread    bool // the settings could not be read yet: the defaults are in use
 	pictures  *pictures
 	diag      *diag.Log
 	updates   *updates
 	fresh     bool                   // a new installation
 	news      []releasenotes.Release // to show once the user has nothing else to look at
 	seen      func()                 // notes that what opened by itself was seen, as it is closed
+	swiped    swiped                 // the download moved aside to show its actions
 	// fontAt is the file fontFile last wrote, of the font fontOf.
 	fontOf, fontAt string
 
@@ -134,18 +149,26 @@ type app struct {
 	input, status *ui.Signal[string]
 	wrong         *ui.Signal[bool]
 	field         *ui.Signal[*phone.LinkField]
-	looking       *ui.Signal[bool]
-	connection    *ui.Signal[phone.Connection]
-	noGallery     *ui.Signal[bool] // Android 8 and 9
-	diagnostic    *ui.Signal[string]
-	details       *ui.Signal[bool] // the diagnostic is unfolded
-	refused       *ui.Signal[string]
-	lookup        *ui.Signal[*engine.Lookup]
-	selected      *ui.Signal[int]
-	thumb         *ui.Signal[*ui.Bitmap]
-	thumbErr      *ui.Signal[bool]
-	thumbTint     *ui.Signal[string] // the colors it asks for, "" without it
-	jobs          *ui.Signal[[]jobs.Job]
+	// fieldSet is its Update, nil without one.
+	fieldSet    func(text string, busy, focus bool)
+	looking     *ui.Signal[bool]
+	connection  *ui.Signal[phone.Connection]
+	noGallery   *ui.Signal[bool] // Android 8 and 9
+	diagnostic  *ui.Signal[string]
+	details     *ui.Signal[bool] // the diagnostic is unfolded
+	refused     *ui.Signal[string]
+	lookup      *ui.Signal[*engine.Lookup]
+	selected    *ui.Signal[int]
+	photos      *ui.Signal[*kui.Photos] // of the post found, nil for a video
+	photoPick   *ui.Signal[string]      // the option of those chosen, "" for none
+	part        *kui.Part               // the part of the video shown to keep
+	thumb       *ui.Signal[*ui.Bitmap]
+	thumbErr    *ui.Signal[bool]
+	thumbTint   *ui.Signal[string] // the colors it asks for, "" without it
+	backVersion *ui.Signal[int]    // grows with each picture chosen for the background
+	savesPower  *ui.Signal[bool]   // the phone saves its battery, as last asked
+	stir        kui.Stirrer        // of the background
+	jobs        *ui.Signal[[]jobs.Job]
 	// listed is the history, files what Keepin's folder holds.
 	listed, files *ui.Signal[[]row]
 	// day is the date by now the lists were last made at.
@@ -161,6 +184,7 @@ type app struct {
 	pending      string // the key of the link being looked up
 	checkedInput string
 	recent       lookupCache
+	named        moment
 	shot         *shot // the picture of the result shown
 	// Only an explicit check can retry the last verification. Android can
 	// deliver the same shared link again when returning from YouTube.
@@ -182,13 +206,15 @@ func newApp(root string, eng jobs.Engine, ph device) *app {
 		looking:    ui.NewSignal(false),
 		diagnostic: ui.NewSignal(""), details: ui.NewSignal(false),
 		connection: ui.NewSignal(phone.Connection{}), refused: ui.NewSignal(""), noGallery: ui.NewSignal(false),
-		lookup: ui.NewSignal[*engine.Lookup](nil), selected: ui.NewSignal(0),
-		thumb: ui.NewSignal[*ui.Bitmap](nil), thumbErr: ui.NewSignal(false), thumbTint: ui.NewSignal(""),
+		lookup: ui.NewSignal[*engine.Lookup](nil), selected: ui.NewSignal(0), part: kui.NewPart(),
+		photos: ui.NewSignalFunc[*kui.Photos](nil, nil), photoPick: ui.NewSignal(""),
+		thumb: ui.NewSignal[*ui.Bitmap](nil), thumbErr: ui.NewSignal(false), thumbTint: ui.NewSignal(""), backVersion: ui.NewSignal(0), savesPower: ui.NewSignal(false),
 		jobs:   ui.NewSignalFunc[[]jobs.Job](nil, nil),
 		listed: ui.NewSignalFunc[[]row](nil, nil), files: ui.NewSignalFunc[[]row](nil, nil),
 		day: ui.NewSignal(""), now: time.Now,
 	}
 	a.loadSettings()
+	a.follow()
 	a.updates = newUpdates(update.New(update.Config{Product: update.Android}))
 	a.loadHistory()
 	a.loadBack()
@@ -238,6 +264,11 @@ func sweep(dir string, saved jobs.Saved) {
 		keep[r.Key] = true
 		if r.Resume != nil && r.Resume.Final != "" {
 			keep[filepath.Base(r.Resume.Final)] = true
+		}
+		if r.Resume != nil {
+			for _, f := range r.Resume.Files { // of a post of pictures
+				keep[filepath.Base(f.Final)] = true
+			}
 		}
 	}
 	entries, err := os.ReadDir(dir)
@@ -317,11 +348,19 @@ func (a *app) settle(js []jobs.Job) {
 // returned is called as Keepin comes back to the front, maybe days later in
 // a process that lived on.
 func (a *app) returned() {
+	a.proxyMayDiffer() // the user may come from Android's settings
+	a.askPower()
 	a.newDay()
 	if !a.goBack(a.service.sight(true)) {
 		a.welcome()
 	}
 	a.autoCheck()
+}
+
+func (a *app) proxyMayDiffer() {
+	if e, ok := a.engine.(interface{ ProxyMayDiffer() }); ok {
+		e.ProxyMayDiffer()
+	}
 }
 
 // goBack shows what went wrong while Keepin was out of sight, with the jobs
@@ -342,6 +381,7 @@ func (a *app) goBack(missed []jobs.Job, copies []copyFailure) bool {
 // left is called as Keepin goes out of sight.
 func (a *app) left() {
 	a.linked = false
+	pics.GiveBackSoon()
 	if p := a.player.now.Peek(); p != nil {
 		p.Pause()
 	}
@@ -532,8 +572,8 @@ func (a *app) stopLookup() {
 }
 
 func (a *app) syncField() {
-	if field := a.field.Peek(); field != nil {
-		field.Update(a.input.Peek(), a.looking.Peek(), false)
+	if a.fieldSet != nil {
+		a.fieldSet(a.input.Peek(), a.looking.Peek(), false)
 	}
 }
 
@@ -551,8 +591,14 @@ func (a *app) clear() {
 	a.details.Set(false)
 	a.refused.Set("")
 	a.say("")
-	if field := a.field.Peek(); field != nil {
-		field.Update("", false, true)
+	a.syncField() // empty, it lets go of the keyboard
+}
+
+// another clears the field for the next link, which the keyboard waits for.
+func (a *app) another() {
+	a.clear()
+	if a.fieldSet != nil {
+		a.fieldSet("", false, true)
 	}
 }
 
@@ -590,12 +636,19 @@ func (a *app) paste(text string) {
 	if text == a.input.Peek() {
 		return
 	}
-	if l, err := link.ParseText(text); err == nil && a.reads(l.Platform) {
+	if links, _ := a.linksOf(text); len(links) > 0 {
 		a.share(text)
 		return
 	}
 	a.replaceInput(text)
 	a.say("")
+}
+
+// moment is the part of a video its link named. A shared link is shown
+// without it.
+type moment struct {
+	key  string
+	part clip.Range
 }
 
 // share checks a shared link once. A previous verification needs a manual retry.
@@ -607,7 +660,13 @@ func (a *app) share(text string) {
 	if a.toTop != nil {
 		a.toTop()
 	}
-	if l, err := link.ParseText(text); err == nil {
+	var again bool // the video shown, from another moment
+	if links, _ := a.linksOf(text); len(links) > 1 {
+		// Android's field shows them beside each other.
+		text = strings.Join(strings.Fields(text), " ")
+	} else if l, err := a.oneLink(text); err == nil {
+		a.named = moment{keyOf(l), l.Part}
+		again = l.Part != clip.Range{} && a.lookup.Peek() != nil && a.recent.key == keyOf(l)
 		if keyOf(l) == a.pending {
 			return
 		}
@@ -630,6 +689,9 @@ func (a *app) share(text string) {
 	a.stopLookup()
 	a.replaceInput(strings.TrimSpace(text))
 	a.check()
+	if r := a.lookup.Peek(); again && r != nil {
+		a.part.Reset(r.Media.Duration, a.named.part)
+	}
 }
 
 // pauseAll pauses what transfers or waits its turn, saved bytes kept.
@@ -729,6 +791,7 @@ func (c lookupCache) holds(key string) bool {
 func (a *app) connectionChanged(state phone.Connection) {
 	before := a.connection.Peek()
 	a.connection.Set(state)
+	a.proxyMayDiffer()
 	if state.Transport == "offline" {
 		a.diagnostic.Set("")
 		if a.looking.Peek() {
@@ -760,6 +823,9 @@ func (a *app) inputChanged() {
 	if a.input.Get() == a.checkedInput {
 		return
 	}
+	if a.checkedInput == "" && a.wrong.Peek() {
+		a.say("") // what search said of the empty field
+	}
 	if a.looking.Peek() {
 		a.stopLookup()
 	}
@@ -773,6 +839,22 @@ func (a *app) inputChanged() {
 	}
 }
 
+// search is the button's. On an empty field it says what is missing, for a
+// moment or until there is something in it.
+func (a *app) search() {
+	if strings.TrimSpace(a.input.Peek()) != "" {
+		a.check()
+		return
+	}
+	missing := tr("Tempel tautan videonya dulu.", "Paste the video's link first.")
+	a.fail(missing)
+	a.ctx.After(4*time.Second, func() {
+		if a.status.Peek() == missing {
+			a.say("")
+		}
+	})
+}
+
 func (a *app) check() {
 	if a.looking.Peek() {
 		return
@@ -780,7 +862,17 @@ func (a *app) check() {
 	a.checkedInput = a.input.Peek()
 	a.diagnostic.Set("")
 	a.refused.Set("")
-	l, err := link.ParseText(a.checkedInput)
+	if links, others := a.linksOf(a.checkedInput); len(links) > 1 {
+		a.lookup.Set(nil)
+		a.dropPicture()
+		a.say("")
+		a.askSeveral(links, others)
+		return
+	}
+	l, err := a.oneLink(a.checkedInput)
+	if err == nil && (l.Part != clip.Range{} || a.named.key != keyOf(l)) {
+		a.named = moment{keyOf(l), l.Part}
+	}
 	if err == nil && a.recent.holds(keyOf(l)) {
 		if a.lookup.Peek() == nil {
 			a.show(a.recent.result)
@@ -791,7 +883,7 @@ func (a *app) check() {
 	a.lookup.Set(nil)
 	if err != nil {
 		if strings.TrimSpace(a.checkedInput) == "" {
-			a.fail(tr("Tempel tautan videonya dulu.", "Paste the video's link first."))
+			a.say("") // the keyboard's key on an empty field asks for nothing
 			return
 		}
 		a.fail(message(err))
@@ -848,7 +940,13 @@ func (a *app) check() {
 
 func (a *app) show(r *engine.Lookup) {
 	a.selected.Set(firstChoice(r.Options, planner.Preference(a.prefs.Peek().Quality)))
+	a.part.Reset(r.Media.Duration, a.named.part)
 	a.loadThumb(r.Media)
+	p := kui.PostPhotos(r, a.engine, lang, a.onUI, a.photoPick.Set)
+	a.photos.Set(p)
+	if p != nil {
+		a.photoPick.Set(p.ID())
+	}
 	a.lookup.Set(r)
 }
 
@@ -937,12 +1035,19 @@ func (a *app) cancelLookup() {
 }
 
 func (a *app) download() {
-	r, i := a.lookup.Peek(), a.selected.Peek()
-	if r == nil || i < 0 || i >= len(r.Options) {
+	r := a.lookup.Peek()
+	if r == nil {
 		return
 	}
-	opt := r.Options[i]
-	j, err := a.queue.AddChosen(r.Media, opt, a.dir)
+	var opt planner.Option
+	if !ui.Untrack(func() (ok bool) { opt, ok = a.chosen(r.Options); return ok }) {
+		return
+	}
+	part, problem := a.part.Range()
+	if problem != "" {
+		return // the button is off, and the times say why
+	}
+	j, err := a.queue.AddPart(r.Media, opt, part, a.dir)
 	switch {
 	case errors.Is(err, jobs.ErrDuplicate):
 		a.fail(tr("Unduhan ini sudah ada di antrean.", "This download is already in the queue."))
@@ -993,11 +1098,16 @@ func jobText(j jobs.Job) string {
 		if j.Interrupted {
 			s = tr("Terhenti saat Keepin ditutup", "Stopped when Keepin closed")
 		}
-		if j.Done > 0 {
+		if files := partsText(j); files != "" {
+			s += " · " + trf("%s tersimpan", "%s saved", files)
+		} else if j.Done > 0 {
 			s += " · " + trf("%s tersimpan", "%s saved", size(j.Done))
 		}
 		return s
 	case jobs.WaitingNetwork:
+		if j.Err == apperr.ProxyFailed || j.Err == apperr.NameFailed {
+			return i18n.Error(lang(), j.Err) // the user's own setting is what fails
+		}
 		return tr("Koneksi terputus. Dilanjutkan otomatis saat tersambung.", "The connection dropped. It goes on by itself once connected.")
 	case jobs.Done:
 		return size(j.Size)
@@ -1029,6 +1139,9 @@ func progressText(j jobs.Job) string {
 	if j.Total > 0 {
 		s = fmt.Sprintf("%s %d%% · %s / %s", tr("Mengunduh", "Downloading"), int(100*j.Fraction()), size(j.Done), size(j.Total))
 	}
+	if files := partsText(j); files != "" {
+		s += " · " + files
+	}
 	if j.Speed > 0 {
 		s += " · " + i18n.Speed(lang(), j.Speed)
 	}
@@ -1050,7 +1163,7 @@ func mimeOf(name string) string {
 	case ".webm":
 		return "audio/webm" // Keepin saves WebM for audio only
 	}
-	return "application/octet-stream"
+	return cmp.Or(piccheck.Types[strings.ToLower(filepath.Ext(name))], "application/octet-stream")
 }
 
 // service keeps the phone's notification in step with the queue. The

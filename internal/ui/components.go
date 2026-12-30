@@ -27,10 +27,12 @@ var (
 	ghostPill = s.Of(pillBase, s.Background(s.Transparent), s.TextColor(s.Palette.Text),
 		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Pressed(s.Background(s.Palette.SurfacePressed)))
 	smallPill = s.Of(s.Height(32), s.MinHeight(32), s.PaddingX(14), s.FontSize(sizeMeta))
-
-	card = s.Of(s.Width(s.Fill), s.Background(s.Palette.Surface), s.Radius(resultRadius),
-		s.BorderWidth(1), s.BorderColor(hairline), s.Padding(20), s.Gap(16))
 )
+
+// card is the style of a card of a page.
+func card() s.Attr {
+	return s.Of(s.Width(s.Fill), Pane(), s.Radius(resultRadius), s.BorderWidth(1), s.BorderColor(hairline), s.Padding(20), s.Gap(16))
+}
 
 // button makes a pill button of a kind: "primary", "secondary" or
 // "ghost", with an optional leading icon. The text binding names it for

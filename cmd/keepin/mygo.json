@@ -1,0 +1,24 @@
+{
+  "name": "Keepin",
+  "slug": "keepin",
+  "identifier": "id.my.keepin.desktop",
+  "version": "0.6.0",
+  "copyright": "Copyright © 2026 Keepin Desktop contributors",
+  "license": "MIT OR GPL-3.0-only",
+  "icon": "../../resources/icon.png",
+  "out": "../../dist/linux",
+  "i18n": { "dir": "locales", "source": "en" },
+  "resources": ["../../LICENSE-MIT", "../../LICENSE-GPL", "../../THIRD_PARTY_NOTICES.md"],
+  "linux": {
+    "maintainer": "Keepin Desktop contributors",
+    "comment": "Save videos and music from links",
+    "categories": ["AudioVideo", "Network"],
+    "webview": false,
+    "command": "keepin",
+    "depends": {
+      "deb": ["ca-certificates"],
+      "rpm": ["ca-certificates"],
+      "arch": ["ca-certificates"]
+    }
+  }
+}

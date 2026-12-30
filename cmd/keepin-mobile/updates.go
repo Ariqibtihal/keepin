@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"keepin.my.id/desktop/internal/diag"
 	"keepin.my.id/desktop/internal/hostfs"
 	"keepin.my.id/desktop/internal/i18n"
+	"keepin.my.id/desktop/internal/netroute"
 	"keepin.my.id/desktop/internal/releasenotes"
 	"keepin.my.id/desktop/internal/settings"
 	kui "keepin.my.id/desktop/internal/ui"
@@ -51,12 +53,12 @@ func manifestURL(version string) string {
 	return strings.ReplaceAll(updateAddress(), "{channel}", update.Served(update.Android, update.DefaultChannel(version)))
 }
 
-func newUpdater(root, version string) updater {
+func newUpdater(root, version string, hc *http.Client) updater {
 	keys, err := update.ParseKeys(updateKeys, updateThreshold)
 	if err != nil && (updateKeys != "" || updateURL != "") {
 		log.Printf("keepin: updates off: %v", err) // a doubtful build checks nothing
 	}
-	return update.New(update.Config{URL: updateAddress(), Keys: keys, Product: update.Android, Running: version,
+	return update.New(update.Config{URL: updateAddress(), Keys: keys, Product: update.Android, Running: version, HTTP: hc,
 		Dir: filepath.Join(root, "updates"), Replace: hostfs.Replace})
 }
 
@@ -80,6 +82,8 @@ type updates struct {
 	said    string // the version a message told of
 	// tapped tells that the user waits for the update a notification told of.
 	tapped bool
+	// waiting is a check that an open sheet held back.
+	waiting bool
 
 	// notice is what the phone is to know; sending keeps the last one last.
 	notice  atomic.Pointer[phone.Updates]
@@ -113,10 +117,21 @@ func (a *app) watchUpdates(stop <-chan struct{}) {
 }
 
 // autoCheck leaves an open sheet alone, which may offer what the last check
-// found.
+// found; the check is made once it closes.
 func (a *app) autoCheck() {
-	if a.updates.On() && !a.sheet.open.Peek() && a.prefs.Peek().AutoUpdates() && a.connection.Peek().Transport != "offline" && a.updates.Due() {
+	u := a.updates
+	if u.waiting = u.On() && a.sheet.open.Peek(); u.waiting {
+		return
+	}
+	if u.On() && a.prefs.Peek().AutoUpdates() && a.connection.Peek().Transport != "offline" && u.Due() {
 		a.checkUpdate(false)
+	}
+}
+
+// sheetClosed makes the check that the sheet held back.
+func (a *app) sheetClosed() {
+	if a.updates.waiting && !a.sheet.open.Peek() {
+		a.autoCheck()
 	}
 }
 
@@ -173,6 +188,9 @@ func (a *app) welcome() {
 		a.seen = func() {
 			a.news = nil
 			a.set(func(p *settings.Settings) { p.SeenVersion = a.version })
+			// Someone who skipped a version hears of the newest one now, not
+			// at the next start.
+			a.onUI(a.offerUpdate)
 		}
 		return
 	}
@@ -268,6 +286,7 @@ func (a *app) noteVersion() {
 		return
 	}
 	a.prefs.Set(now)
+	a.readLate()
 }
 
 // showNews shows what changed in the releases, newest first.
@@ -314,11 +333,12 @@ func (a *app) updateTapped() {
 }
 
 // followUpdates has the phone look for a new version while Keepin is closed, or
-// stop that, in the language shown.
+// stop that, in the language shown. Android asks by itself then, and cannot go
+// every way Keepin does.
 func (a *app) followUpdates() {
-	u := a.updates
+	u, way := a.updates, a.prefs.Peek().Network
 	u.notice.Store(&phone.Updates{
-		On: u.On() && a.prefs.Peek().AutoUpdates(), URL: manifestURL(a.version), Told: u.told,
+		On: u.On() && a.prefs.Peek().AutoUpdates() && kui.BackgroundFollows(way), Direct: way.Mode == netroute.None, URL: manifestURL(a.version), Told: u.told,
 		Title: trf("Keepin %s tersedia", "Keepin %s is available", "%s"), // Android puts the version in
 		Text:  tr("Ketuk untuk melihat dan memperbarui.", "Tap to see it and update."), Channel: tr("Pembaruan", "Updates"),
 	})

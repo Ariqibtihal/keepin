@@ -1,4 +1,4 @@
-// Package rednote reads the video of a public RedNote (Xiaohongshu) post
+// Package rednote reads the video or the pictures of a public RedNote (Xiaohongshu) post
 // from the page the site gives a phone, signed out. The site opens many
 // posts only in its app, or for as long as the share link's token lasts;
 // those end the lookup. The file is the one its page plays, with the site's
@@ -7,6 +7,7 @@ package rednote
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -53,12 +54,8 @@ type note struct {
 	User  struct {
 		Name string `json:"nickName"`
 	} `json:"user"`
-	Images []struct {
-		URL    string `json:"url"`
-		Width  int    `json:"width"`
-		Height int    `json:"height"`
-	} `json:"imageList"`
-	Video struct {
+	Images []image `json:"imageList"`
+	Video  struct {
 		Media struct {
 			Stream struct {
 				H264 []stream `json:"h264"`
@@ -98,7 +95,7 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 		} `json:"noteData"`
 	}
 	_, after, ok := bytes.Cut(body, []byte("window.__INITIAL_STATE__="))
-	if !ok || json.NewDecoder(bytes.NewReader(defined(after))).Decode(&page) != nil {
+	if !ok || webpage.Unread(json.NewDecoder(bytes.NewReader(defined(after))).Decode(&page)) {
 		return nil, apperr.New(apperr.SourceRefused, "RedNote's page holds no data")
 	}
 	n := page.Note.Data.Note
@@ -106,13 +103,9 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 	case n.ID != at.ID:
 		return nil, apperr.New(apperr.Unavailable, "RedNote's page does not hold the post")
 	case n.Type != "video":
-		return nil, apperr.New(apperr.NoVideo, "the post holds pictures")
+		return photos(l, n)
 	}
-	caption := n.Title
-	if caption == "" {
-		caption = n.Text
-	}
-	out := ytdlp.Post{ID: n.ID, Title: webpage.Title(caption, "RedNote "+n.ID), Author: n.User.Name,
+	out := ytdlp.Post{ID: n.ID, Title: n.title(), Author: n.User.Name,
 		Duration: time.Duration(n.Video.Media.Video.Duration) * time.Second}
 	for _, i := range n.Images {
 		if u := webpage.Allowed([]string{i.URL}, media...); u != "" {
@@ -127,6 +120,8 @@ func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error
 	}
 	return ytdlp.FromPost(ctx, c.HTTP, l, out, "")
 }
+
+func (n note) title() string { return webpage.Title(cmp.Or(n.Title, n.Text), "RedNote "+n.ID) }
 
 // defined makes JSON of the page's script object: undefined becomes null,
 // but not inside a text.

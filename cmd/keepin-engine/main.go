@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"keepin.my.id/desktop/internal/apperr"
+	"keepin.my.id/desktop/internal/clip"
 	"keepin.my.id/desktop/internal/engine"
 	"keepin.my.id/desktop/internal/hostfs"
 	"keepin.my.id/desktop/internal/media/mp4check"
@@ -42,6 +43,7 @@ Usage:
   keepin-engine info <link> [--json] [--thumb FILE]
   keepin-engine diagnose <youtube-link>
   keepin-engine download <link> [--quality Q | --option ID] [--out DIR]
+                         [--from T] [--to T]
                          [--allow-no-audio] [--cancel-after DUR] [--json]
   keepin-engine check <file.mp4> [--video] [--audio] [--duration SEC]
   keepin-engine mux -o OUT [--audio-only] INPUT...
@@ -49,6 +51,7 @@ Usage:
   keepin-engine version
 
 Quality Q: best, 1080, 720, 480, m4a, opus (default 1080).
+Times T of the part to save: 80, 1:20, 01:02:03 (default: the start, the end).
 Default folder: Downloads\Keepin. Ctrl+C cancels a download cleanly.
 Common: --lang id|en for messages.
 `
@@ -209,6 +212,13 @@ func cmdInfo(ctx context.Context, args []string) error {
 }
 
 func printOptions(opts []planner.Option) {
+	for _, o := range opts {
+		if o.Kind == planner.Photo {
+			// Some of them: --option photos-1.3
+			fmt.Printf("Foto\n  %-14s %-34s %s\n", o.ID, o.Label(), sizeText(o))
+			return // a post of pictures offers nothing else
+		}
+	}
 	fmt.Println("Video")
 	for _, o := range opts {
 		if o.Kind != planner.Video {
@@ -254,6 +264,7 @@ func cmdDownload(ctx context.Context, args []string) error {
 	quality := fs.String("quality", "1080", "")
 	optionID := fs.String("option", "", "")
 	out := fs.String("out", "", "")
+	from, to := fs.String("from", "", ""), fs.String("to", "", "")
 	allowNoAudio := fs.Bool("allow-no-audio", false, "")
 	cancelAfter := fs.Duration("cancel-after", 0, "")
 	asJSON := fs.Bool("json", false, "")
@@ -284,6 +295,10 @@ func cmdDownload(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	part, err := partOf(*from, *to, lk.Media.Duration)
+	if err != nil {
+		return err
+	}
 	var opt planner.Option
 	if *optionID != "" {
 		o, ok := planner.Find(lk.Options, *optionID)
@@ -306,7 +321,7 @@ func cmdDownload(ctx context.Context, args []string) error {
 		fmt.Printf("Simpan ke %s\n", dir)
 	}
 	pr := newProgressPrinter(!*asJSON)
-	res, err := e.Run(ctx, engine.Job{Media: lk.Media, Option: opt, Dir: dir, AllowNoAudio: *allowNoAudio}, pr.show)
+	res, err := e.Run(ctx, engine.Job{Media: lk.Media, Option: opt, Dir: dir, Part: part, AllowNoAudio: *allowNoAudio}, pr.show)
 	pr.done()
 	if err != nil {
 		return err
@@ -316,9 +331,37 @@ func cmdDownload(ctx context.Context, args []string) error {
 		return printJSON(resultJSON(lk, opt, res, elapsed))
 	}
 	fmt.Printf("\nSelesai  %s\n", res.Path)
+	for _, p := range res.Paths[min(1, len(res.Paths)):] {
+		fmt.Printf("         %s\n", p)
+	}
 	fmt.Printf("Ukuran   %s (%d byte) · diunduh %s · %s · URL diperbarui %d kali\n", mb(res.Size), res.Size, mb(res.Downloaded), elapsed.Round(10*time.Millisecond), res.Refreshes)
 	printVerification(res)
 	return nil
+}
+
+// partOf reads --from and --to for a media of length whole, 0 when unknown.
+func partOf(from, to string, whole time.Duration) (clip.Range, error) {
+	if from == "" && to == "" {
+		return clip.Range{}, nil
+	}
+	r := clip.Range{To: whole}
+	for _, v := range []struct {
+		text string
+		d    *time.Duration
+	}{{from, &r.From}, {to, &r.To}} {
+		if v.text == "" {
+			continue
+		}
+		d, ok := clip.Parse(v.text)
+		if !ok {
+			return clip.Range{}, usageError(fmt.Sprintf("%q is not a time", v.text))
+		}
+		*v.d = d
+	}
+	if !r.Set() {
+		return clip.Range{}, usageError("the part must end after it starts")
+	}
+	return r, nil
 }
 
 // cancelAsUser turns a deadline into a plain cancellation, as Ctrl+C.
@@ -535,7 +578,7 @@ func lookupJSON(lk *engine.Lookup, elapsed time.Duration) map[string]any {
 
 func resultJSON(lk *engine.Lookup, opt planner.Option, res *engine.Result, elapsed time.Duration) map[string]any {
 	return map[string]any{
-		"id": lk.Media.ID, "option": opt.ID, "path": res.Path, "size": res.Size, "downloaded": res.Downloaded,
+		"id": lk.Media.ID, "option": opt.ID, "path": res.Path, "paths": res.Paths, "size": res.Size, "downloaded": res.Downloaded,
 		"durationMs": res.Duration.Milliseconds(), "elapsedMs": elapsed.Milliseconds(), "refreshes": res.Refreshes, "mp4": res.MP4, "webm": res.WebM,
 	}
 }

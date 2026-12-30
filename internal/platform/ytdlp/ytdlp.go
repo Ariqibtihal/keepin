@@ -409,6 +409,7 @@ var rules = []struct {
 	{regexp.MustCompile(`(?i)logged.?in|log ?in|sign ?in|cookies|authenticat|private|age.?restrict|members.?only|not available in your country|geo.?restrict`), apperr.Restricted, "the media needs access the user did not give"},
 	{regexp.MustCompile(`(?i)DRM|protected`), apperr.Restricted, "the media is protected"},
 	{regexp.MustCompile(`(?i)HTTP Error 404|Video unavailable|No video (could be )?found|not available|no longer available|removed|does not exist|deleted`), apperr.Unavailable, "the media is unavailable"},
+	{regexp.MustCompile(`(?i)HTTP Error 5\d\d|retrieve guest token|querying API|empty JSON|Failed to parse JSON`), apperr.ServiceDown, "the platform's own service does not answer as it should"},
 	{regexp.MustCompile(`(?i)urlopen error|getaddrinfo|timed out|Connection (reset|refused|aborted)|Network is unreachable|Unable to download (webpage|API)`), apperr.Offline, "the platform could not be reached"},
 }
 

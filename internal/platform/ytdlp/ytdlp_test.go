@@ -399,6 +399,9 @@ func TestErrorsMapToCodes(t *testing.T) {
 		"ERROR: [twitter] 1: Unable to download webpage: HTTP Error 404: Not Found":                                                    apperr.Unavailable,
 		"ERROR: [generic] Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>":                                apperr.Offline,
 		"ERROR: [youtube] x: This video is private":                                                                                    apperr.Restricted,
+		"ERROR: [twitter] 1: Unable to download JSON metadata: HTTP Error 503: Service Unavailable":                                    apperr.ServiceDown,
+		"ERROR: [twitter] 1: Could not retrieve guest token":                                                                           apperr.ServiceDown,
+		"ERROR: [twitter] 1: Error(s) while querying API: Dependency: Unspecified":                                                     apperr.ServiceDown,
 		"ERROR: [youtube] x: something new":                                                                                            apperr.Internal,
 	} {
 		err := classify([]byte("WARNING: noise\n"+line+"\n"), false)

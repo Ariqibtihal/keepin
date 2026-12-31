@@ -17,6 +17,9 @@ keeps every version there listed here.
 - Windows and Linux: the history keeps the creator of a download, so that the
   search finds it by that name and the preview shows it. Entries saved before
   this stay without one.
+- A secure connection that cannot be verified, as when an antivirus or an
+  office network inspects HTTPS or the clock is wrong, is told as a connection
+  problem and tried again, no longer as a refusal by the platform.
 
 ## [0.6.0] - 2026-12-30
 

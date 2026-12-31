@@ -404,6 +404,8 @@ var rules = []struct {
 }{
 	{regexp.MustCompile(`No suitable extractor`), apperr.NoVideo, "the post holds no media of the platform"},
 	{regexp.MustCompile(`(?i)Unsupported URL`), apperr.Unsupported, "yt-dlp does not support this link"},
+	// Before the refusals, whose "verif" is for a human verification.
+	{regexp.MustCompile(`(?i)certificate.?verify`), apperr.Offline, "the secure connection could not be verified"},
 	{regexp.MustCompile(`(?i)IP address is blocked|HTTP Error 403|not a bot|confirm you.re not|captcha|verif`), apperr.SourceRefused, "the platform refused this request"},
 	{regexp.MustCompile(`(?i)HTTP Error 429|Too Many Requests|rate.?limit`), apperr.RateLimited, "the platform asks to wait"},
 	{regexp.MustCompile(`(?i)logged.?in|log ?in|sign ?in|cookies|authenticat|private|age.?restrict|members.?only|not available in your country|geo.?restrict`), apperr.Restricted, "the media needs access the user did not give"},

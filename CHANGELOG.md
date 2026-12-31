@@ -10,6 +10,14 @@ notes the app shows for each version live in
 [`internal/releasenotes/notes.json`](internal/releasenotes/notes.json); a test
 keeps every version there listed here.
 
+## [Unreleased]
+
+### Fixed
+
+- Windows and Linux: the history keeps the creator of a download, so that the
+  search finds it by that name and the preview shows it. Entries saved before
+  this stay without one.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

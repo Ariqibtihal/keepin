@@ -176,8 +176,7 @@ func main() {
 		if hist == nil || !store.Current().KeepHistory() {
 			return
 		}
-		if err := hist.Add(history.Entry{Key: j.Key, Title: j.Title, Platform: j.Platform, Format: formatName(j),
-			Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, Files: history.Names(j.Paths), Part: j.Part, At: time.Now().UTC()}); err != nil {
+		if err := hist.Add(historyEntry(j, time.Now().UTC())); err != nil {
 			log.Printf("keepin: history: %v", err)
 		}
 	}
@@ -643,6 +642,13 @@ func queueDone(js []jobs.Job) bool {
 		}
 	}
 	return true
+}
+
+// historyEntry is what the history keeps of a job finished at the time given.
+func historyEntry(j jobs.Job, at time.Time) history.Entry {
+	return history.Entry{Key: j.Key, Title: j.Title, Platform: j.Platform, Format: formatName(j),
+		Ext: filepath.Ext(j.Path), Size: j.Size, Path: j.Path, Files: history.Names(j.Paths), At: at,
+		Author: j.Author, Seconds: int(j.Lasts().Round(time.Second).Seconds()), Part: j.Part}
 }
 
 // formatName describes a result for the history, the same in every

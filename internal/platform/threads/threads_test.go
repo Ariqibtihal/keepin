@@ -64,6 +64,35 @@ func fetch(t *testing.T, c *Client) (*platform.Media, error) {
 	return c.Fetch(context.Background(), l)
 }
 
+// The app's Share gives a link without the post's code, which the site leads on.
+func TestShareLink(t *testing.T) {
+	to := "/@akun_contoh/post/" + code + "?xmt=abc"
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/share/Bp1":
+			http.Redirect(w, r, to, http.StatusFound)
+		case "/@akun_contoh/post/" + code:
+			fmt.Fprint(w, page(item("RELATED", "lain", "orang_lain", video), item(code, "Roket", "akun_contoh", video)))
+		default:
+			fmt.Fprint(w, page())
+		}
+	})
+	ask := func() (*platform.Media, error) {
+		l, err := link.Parse("https://www.threads.com/share/Bp1?xmt=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Fetch(context.Background(), l)
+	}
+	if m, err := ask(); err != nil || m.ID != code || m.Title != "Roket" {
+		t.Errorf("%+v, %v", m, err)
+	}
+	to = "/"
+	if _, err := ask(); !apperr.Is(err, apperr.Unavailable) {
+		t.Errorf("a share link to no post: %v", err)
+	}
+}
+
 // The page also holds the post answered, the post quoted and related ones.
 func TestFetch(t *testing.T) {
 	quoted := item("QUOTED", "dikutip", "orang_lain", strings.ReplaceAll(video, "/v/a.mp4", "/v/quoted.mp4"))

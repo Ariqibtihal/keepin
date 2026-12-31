@@ -56,16 +56,30 @@ type post struct {
 
 var blocks = regexp.MustCompile(`(?s)<script type="application/json"[^>]*\bdata-sjs\b[^>]*>(.*?)</script>`)
 
-// Fetch reads the post of l.
+// named is the page of a post, to which a share link leads.
+var named = regexp.MustCompile(`^/@[^/]+/post/([A-Za-z0-9_-]+)/?$`)
+
+// Fetch reads the post of l. A share link names none and is followed to it.
 func (c *Client) Fetch(ctx context.Context, l link.Link) (*platform.Media, error) {
+	address := l.URL
+	if l.ID != "" {
+		address = "https://www.threads.com/t/" + l.ID
+	}
 	// The site gives the post's data only to what looks like a page load.
-	body, end, err := webpage.Get(ctx, c.HTTP, "Threads", "https://www.threads.com/t/"+l.ID, map[string]string{
+	body, end, err := webpage.Get(ctx, c.HTTP, "Threads", address, map[string]string{
 		"User-Agent": webpage.Desktop, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9", "Sec-Fetch-Mode": "navigate"})
 	if err != nil {
 		return nil, err
 	}
 	if end.Query().Get("error") != "" {
 		return nil, apperr.New(apperr.Unavailable, "Threads knows no such post")
+	}
+	if l.ID == "" {
+		m := named.FindStringSubmatch(end.Path)
+		if m == nil {
+			return nil, apperr.New(apperr.Unavailable, "the share link leads to no post")
+		}
+		l.ID = m[1]
 	}
 	p, data := find(body, l.ID)
 	switch {

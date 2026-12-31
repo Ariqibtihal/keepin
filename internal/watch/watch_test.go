@@ -160,9 +160,21 @@ func TestAnswersOnlyThePlayer(t *testing.T) {
 	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != http.StatusNotFound {
 		t.Error("another host name:", res, err)
 	}
+	// Close ends the listener in the background: soon, not at once. Another
+	// program may be given the port after that, but it does not know the path.
 	r.Close()
-	if _, err := http.Get(r.URL()); err == nil {
-		t.Error("still answers after Close")
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		res, err := http.Get(r.URL())
+		if err != nil {
+			break
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("still answers after Close")
+		}
 	}
 }
 

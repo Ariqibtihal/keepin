@@ -202,6 +202,7 @@ func TestSiteShapes(t *testing.T) {
 		"https://www.threads.com/@a/post/Ab1/media":       {Threads, "https://www.threads.com/@a/post/Ab1/media", "Ab1"},
 		"http://www.threads.net/t/Ab1/":                   {Threads, "https://www.threads.net/t/Ab1/", "Ab1"},
 		"https://www.threads.com/t/Ab1/embed":             {Threads, "https://www.threads.com/t/Ab1/embed", "Ab1"},
+		"https://www.threads.com/share/Bp-6_x?xmt=1":      {Threads, "https://www.threads.com/share/Bp-6_x", ""},
 
 		"https://id.pinterest.com/pin/123/sent/?invite=x":  {Pinterest, "https://www.pinterest.com/pin/123/", "123"},
 		"https://www.pinterest.co.uk/pin/some-title--123/": {Pinterest, "https://www.pinterest.com/pin/123/", "123"},
@@ -240,6 +241,7 @@ func TestSiteShapes(t *testing.T) {
 			"https://space.bilibili.com/1",
 			"https://www.bilibili.tv/id/play/34613",
 			"https://www.threads.com/@nasa",
+			"https://www.threads.com/share/",
 			"https://www.pinterest.com/someone/board/",
 			"https://sv.shopee.co.id/product/1/2",
 			"https://sv.shopee.co.id/share-video/short",

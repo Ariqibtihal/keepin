@@ -418,6 +418,42 @@ func TestErrorsMapToCodes(t *testing.T) {
 	}
 }
 
+// A certificate that cannot be verified (a network that inspects HTTPS, a
+// wrong clock) is the connection's failure, not a refusal by the platform. The
+// lines are yt-dlp 2026.12.12's own, the first of each pair from Python's ssl
+// and the second from curl, which it uses to look like a browser.
+func TestCertificateFailureIsNotARefusal(t *testing.T) {
+	const python = `[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: %s (_ssl.c:1087)`
+	const curl = `Failed to perform, curl: (60) SSL certificate OpenSSL verify result: %s. See https://curl.se/libcurl/c/libcurl-errors.html first for more details.`
+	for _, c := range []struct{ start, words, why string }{
+		{"[facebook] 1234567890: Unable to download webpage", python, "unable to get local issuer certificate"},
+		{"[TikTok] 1234567890123456789: Unable to download webpage", curl, "unable to get local issuer certificate (20)"},
+		{"[twitter] 1234567890: Unable to download JSON metadata", python, "unable to get local issuer certificate"},
+		{"[Instagram] AAAAAAAAAAA: Unable to download webpage", curl, "unable to get local issuer certificate (20)"},
+		{"[generic] 127.0.0: Unable to download webpage", python, "certificate is not yet valid"},
+		{"[generic] 127.0.0: Unable to download webpage", curl, "certificate is not yet valid (9)"},
+	} {
+		said := fmt.Sprintf(c.words, c.why)
+		line := "ERROR: " + c.start + ": " + said + " (caused by CertificateVerifyError('" + said + "')); please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U"
+		for _, proxied := range []bool{false, true} {
+			if err := classify([]byte(line+"\n"), proxied); apperr.CodeOf(err) != apperr.Offline {
+				t.Errorf("%q (proxied %v) → %v, want %s", line, proxied, err, apperr.Offline)
+			}
+		}
+	}
+	for _, line := range []string{
+		"ERROR: [youtube] x: Sign in to confirm you're not a bot",
+		"ERROR: [youtube] x: Video unavailable. YouTube is requiring a captcha challenge before playback",
+		"ERROR: [TikTok] 1: Verify you are human",
+		"ERROR: [Instagram] C1: Please complete the verification to go on",
+		"ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 403: Forbidden",
+	} {
+		if err := classify([]byte(line+"\n"), false); apperr.CodeOf(err) != apperr.SourceRefused {
+			t.Errorf("%q → %v, want %s", line, err, apperr.SourceRefused)
+		}
+	}
+}
+
 func TestCookieHeader(t *testing.T) {
 	s := "a=1; Domain=.tiktok.com; Path=/; Secure; Expires=9; b=2; Domain=www.tiktok.com; Path=/; c=3; Path=/; d=4; Domain=.evil.com"
 	for host, want := range map[string]string{

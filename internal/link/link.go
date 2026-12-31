@@ -218,6 +218,8 @@ var shapes = map[Platform][]*regexp.Regexp{
 	Threads: {
 		regexp.MustCompile(`^(?:www\.)?threads\.(?:com|net)/@[A-Za-z0-9._]+/post/([A-Za-z0-9_-]+)(?:/(?:embed|media))?/?$`),
 		regexp.MustCompile(`^(?:www\.)?threads\.(?:com|net)/t/([A-Za-z0-9_-]+)(?:/embed)?/?$`),
+		// What the app's Share gives; the site tells which post it is.
+		regexp.MustCompile(`^(?:www\.)?threads\.(?:com|net)/share/[A-Za-z0-9_-]+/?$`),
 	},
 	Pinterest: {
 		regexp.MustCompile(`^(?:[a-z]{2,3}\.)?pinterest\.[a-z.]{2,6}/pin/(?:[^/]*--)?(\d+)(?:/sent)?/?$`),

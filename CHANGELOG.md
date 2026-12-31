@@ -20,6 +20,8 @@ keeps every version there listed here.
 - A secure connection that cannot be verified, as when an antivirus or an
   office network inspects HTTPS or the clock is wrong, is told as a connection
   problem and tried again, no longer as a refusal by the platform.
+- Threads: a link from the app's own Share, `threads.com/share/…`, was called
+  invalid. Keepin follows it to its post.
 
 ## [0.6.0] - 2026-12-30
 
